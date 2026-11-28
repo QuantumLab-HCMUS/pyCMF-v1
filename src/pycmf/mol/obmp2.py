@@ -44,6 +44,7 @@ References:
 
 import numpy
 from pyscf import lib, scf
+from pyscf.data import elements
 from pyscf.lib import logger
 
 from pycmf.core import amplitudes, occupation, scf_loop
@@ -129,12 +130,14 @@ class OBMP2Base(lib.StreamObject):
         self.verbose = self.mol.verbose
         self.stdout = self.mol.stdout
         self.max_memory = mf.max_memory
-        if frozen is not None and not isinstance(frozen, (int, numpy.integer)):
-            raise TypeError('frozen must be the number of lowest occupied orbitals '
-                            'excluded from the amplitudes (an int).')
-        if frozen is not None and frozen < 0:
+        if frozen == 'auto':
+            pass
+        elif frozen is not None and not isinstance(frozen, (int, numpy.integer)):
+            raise TypeError("frozen must be the number of lowest occupied orbitals "
+                            "excluded from the amplitudes (an int) or 'auto'.")
+        elif frozen is not None and frozen < 0:
             raise ValueError('frozen must be non-negative.')
-        self.frozen = int(frozen) if frozen else None
+        self.frozen = frozen if frozen == 'auto' else (int(frozen) if frozen else None)
         self.with_df = getattr(mf, 'with_df', None) or None
 
         self.mo_energy = None
@@ -167,9 +170,14 @@ class OBMP2Base(lib.StreamObject):
         orbitals of a spin channel.  These orbitals are still relaxed by the
         correlated Fock operator (the correlation potential keeps their rows),
         the convention of :class:`pycmf.pbc.kobmp2.KOBMP2`.  Frozen core
-        changes the model; it does not reduce the cost.
+        changes the model; it does not reduce the cost.  ``frozen='auto'``
+        takes the chemical core of PySCF (:func:`pyscf.data.elements.chemcore`,
+        which accounts for ECPs), the default of PySCF's frozen-core MP2.
         '''
-        n = self.frozen or 0
+        if self.frozen == 'auto':
+            n = elements.chemcore(self.mol)
+        else:
+            n = self.frozen or 0
         if n and n >= min(nocc):
             raise ValueError('frozen = %d leaves no correlated occupied orbital '
                              '(nocc = %s).' % (n, list(nocc)))
@@ -257,10 +265,9 @@ class OBMP2Base(lib.StreamObject):
             # frozen core: no amplitude carries a frozen occupied index; the
             # correlation potential still has rows for the frozen orbitals,
             # as in KOBMP2
-            for x, y, t, tb in blocks:
-                for arr in ((t,) if tb is t else (t, tb)):
-                    arr[:ncore[x]] = 0.
-                    arr[:, :, :ncore[y]] = 0.
+            for x, y, t, _ in blocks:
+                t[:ncore[x]] = 0.
+                t[:, :, :ncore[y]] = 0.
         v, c0, rdm = bch.correlation_potential(
             ints, blocks, fock_hf, nocc, self.bch_order, weight=self._occ)
         e_c = c0 + self._occ * sum(numpy.trace(x[:n, :n]) for x, n in zip(v, nocc))

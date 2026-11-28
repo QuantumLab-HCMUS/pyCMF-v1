@@ -15,7 +15,8 @@ REF_RO = {
     'nh2': (-55.616924799431196, -55.61452640654551),
 }
 
-# RO-O2BMP2, c_os = 1.2: (BCH2, BCH1)
+# RO-O2BMP2, c_os = 1.2: (BCH2, BCH1); the independent implementation of the
+# optimize/memory-speed branch gives the same values to 4e-14 Ha
 REF_RO2 = {
     'oh': (-75.42857328477410, -75.44239462889968),
     'ch2': (-38.94936529464335, -38.95824320545880),
@@ -58,6 +59,12 @@ def test_roo2bmp2(mf_cache, name):
         warnings.simplefilter('ignore')
         m1 = ROO2BMP2(mf, c_os=1.2).set(bch_order=1, conv_tol=1e-10, max_cycle=300)
     assert abs(m1.kernel() - REF_RO2[name][1]) < 1e-8
+
+
+def test_roo2bmp2_requires_c_os(mf_cache):
+    from pycmf.mol.roobmp2 import ROO2BMP2
+    with pytest.raises(ValueError, match='c_os'):
+        ROO2BMP2(mf_cache('oh', 'rohf'))
 
 
 @pytest.mark.filterwarnings('ignore::pycmf.core.status.ExperimentalWarning')

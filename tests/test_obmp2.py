@@ -153,6 +153,22 @@ def test_frozen_core_converged(mf_cache):
     assert abs(m0.kernel() - REF_U['oh'][0]) < 1e-8
 
 
+def test_frozen_auto(mf_cache):
+    '''frozen='auto' is the chemical core of PySCF (1 orbital for H2O), also
+    with an ECP, and its first cycle is PySCF frozen-core MP2.'''
+    from pyscf import gto, scf
+    from pyscf.data import elements
+    mf = mf_cache('h2o', 'rhf')
+    m = pycmf.OBMP2(mf, frozen='auto', max_cycle=1)
+    m.verbose = 0
+    assert m._ncore([5]) == [1]
+    assert abs(m.kernel() - mp.MP2(mf, frozen=1).run().e_tot) < 1e-9
+    mol = gto.M(atom='I 0 0 0; H 0 0 1.61', basis={'I': 'def2-svp', 'H': 'def2-svp'},
+                ecp={'I': 'def2-svp'}, verbose=0)
+    m = pycmf.OBMP2(scf.RHF(mol), frozen='auto')
+    assert m._ncore([mol.nelectron // 2]) == [elements.chemcore(mol)] == [4]
+
+
 def test_input_checks(mf_cache):
     mf = mf_cache('h2o', 'rhf')
     with pytest.raises(TypeError):

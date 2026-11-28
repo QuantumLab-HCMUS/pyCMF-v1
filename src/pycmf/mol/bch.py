@@ -34,10 +34,13 @@ References:
 import numpy
 from pyscf import lib
 
+from pycmf.core.amplitudes import get_tbar
+
 
 def _group_tbar(blocks):
     tbar = {}
-    for x, y, _, tb in blocks:
+    for block in blocks:
+        x, y, tb = block[0], block[1], get_tbar(block)
         tbar[x, y] = tbar[x, y] + tb if (x, y) in tbar else tb
     return tbar
 
@@ -50,7 +53,8 @@ def first_order(ints, blocks, fock, nocc, weight=1.):
         c1 : list of (unsymmetrised) one-body matrices, one per spin channel
     '''
     c0, c1 = ints.first_order(_group_tbar(blocks), weight)
-    for x, y, _, tb in blocks:
+    for block in blocks:
+        x, y, tb = block[0], block[1], get_tbar(block)
         nx, ny = nocc[x], nocc[y]
         c1[y][:ny, ny:] += 2 * lib.einsum('iajb,ia->jb', tb, fock[x][:nx, nx:])
     return c0, c1
@@ -72,13 +76,18 @@ def second_order(blocks, fock, nocc, weight=1.):
 
     # singles-like term f_ia tbar tbar
     y1 = [0] * nchan
-    for x, y, _, tb in blocks:
+    for block in blocks:
+        x, y, tb = block[0], block[1], get_tbar(block)
         y1[y] = y1[y] + lib.einsum('ia,iajb->jb', fock[x][:nocc[x], nocc[x]:], tb)
-    for x, y, _, tb in blocks:
+    for block in blocks:
+        x, y, tb = block[0], block[1], get_tbar(block)
         nx = nocc[x]
         c1[x][:nx, nx:] += lib.einsum('iajb,jb->ia', tb, y1[y])
+    tb = None
 
-    for x, y, t, tb in blocks:
+    for block in blocks:
+        x, y, t = block[:3]
+        tb = get_tbar(block)
         nx, ny = nocc[x], nocc[y]
         fx = fock[x]
         shape = tb.shape
@@ -101,6 +110,7 @@ def second_order(blocks, fock, nocc, weight=1.):
         # Density intermediates
         r_occ[x] = r_occ[x] + lib.einsum('iajb,kajb->ik', t, tb)
         r_vir[x] = r_vir[x] + lib.einsum('iajb,icjb->ac', t, tb)
+        tb = None
 
     for s in range(nchan):
         if isinstance(r_occ[s], numpy.ndarray):
@@ -158,7 +168,8 @@ def density_intermediates(blocks, nchan):
     '''
     r_occ = [0] * nchan
     r_vir = [0] * nchan
-    for x, y, t, tb in blocks:
+    for block in blocks:
+        x, t, tb = block[0], block[2], get_tbar(block)
         r_occ[x] = r_occ[x] + lib.einsum('iajb,kajb->ik', t, tb)
         r_vir[x] = r_vir[x] + lib.einsum('iajb,icjb->ac', t, tb)
     return r_occ, r_vir

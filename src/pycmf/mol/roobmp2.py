@@ -154,25 +154,14 @@ class ROOBMP2(UOBMP2):
         return [e.mo_ea, e.mo_eb], [self.mo_coeff, self.mo_coeff], list(self._last.nocc)
 
 
-class ROO2BMP2(ROOBMP2):
-    '''Spin-opposite-scaled RO-OBMP2 (experimental).
+def ROO2BMP2(mf, c_os=None, frozen=None, mo_coeff=None, mo_occ=None, **kwargs):
+    '''Spin-opposite-scaled RO-OBMP2 (experimental): only opposite-spin
+    amplitudes, scaled by ``c_os``, on a ROHF reference.  The determinant
+    stays a spin eigenfunction.
 
-    Only opposite-spin amplitudes are retained, scaled by ``c_os``.  The
-    same-spin amplitudes are zero, so <S^2> = S(S+1) exactly.
-
-    Args:
-        mf : a converged ROHF object
-        c_os : opposite-spin scaling factor (must be given explicitly)
+    There is no universal value of ``c_os``; it has to be given explicitly.
+    Keyword arguments are set as attributes.
     '''
-
-    def __init__(self, mf, c_os=None, frozen=None, mo_coeff=None, mo_occ=None):
-        if c_os is None:
-            raise ValueError('ROO2BMP2 needs an explicit c_os (e.g. c_os=1.2).')
-        ROOBMP2.__init__(self, mf, frozen, mo_coeff, mo_occ)
-        self.c_os = c_os
-        self.c_ss = 0.
-
-    def spin_square(self, correlated=False):
-        '''<S^2> and 2S+1.  Exact under SOS (c_ss = 0).'''
-        s = self.mol.spin / 2
-        return s * (s + 1), 2 * s + 1
+    if c_os is None:
+        raise ValueError('ROO2BMP2 needs an explicit c_os (e.g. c_os=1.2).')
+    return ROOBMP2(mf, frozen, mo_coeff, mo_occ).set(c_os=c_os, c_ss=0., **kwargs)
