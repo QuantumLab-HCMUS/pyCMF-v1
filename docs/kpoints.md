@@ -113,6 +113,16 @@ c itself. `self_energy(scaling='hylleraas')` evaluates the self-energy with
 2c − c², so that both halves are weighted alike; the default `'linear'`
 reproduces the IPEA numbers. For c_os = c_ss = 1 there is no difference.
 
+Symmetry. With `symmetry=True` (default) the sum over the k-point pairs
+(ki, ka) runs over their orbits under the operations that leave the target
+k-point fixed (`kqp.pair_orbits`). Only the average of the self-energy over a
+degenerate level is invariant under these operations (an individual band of
+a degenerate level is off by up to 0.25 eV in diamond), so the treated bands
+are completed to whole levels and averaged; the result equals the full sum
+to 1e-8 Hartree at the band energies, 1.7-2 times faster for diamond on a
+3x3x3 mesh. The frequency grid is evaluated point by point, without a
+(bands x grid x i x a x b) array.
+
 Feeding the quasiparticle energies back into the denominators (eigenvalue
 self-consistency) was tried and lowers the gaps, because the denominators
 already contain the large gap of the OBMP2 eigenvalues.

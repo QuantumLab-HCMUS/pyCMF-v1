@@ -40,6 +40,14 @@ Rewrite of the molecular methods on a common core, prepared for publication.
 * `mol/bch.py`: the two Fock-amplitude products of the second-order term are written as
   (batched) GEMMs; identical results, 1.1-1.5x faster for that function.
 
+* `pbc/kqp.py` (from the pbc branch, corrected): the self-energy sums over the orbits of the
+  k-point pairs under the little group of the target k-point (`symmetry=True`, default;
+  `kqp.pair_orbits`) and averages over complete degenerate levels. The pbc branch weighted
+  individual bands of a degenerate level by the orbit sizes, which is wrong by up to 0.25 eV
+  for diamond (only the level average is invariant). The tables equal the full sum to 1e-8 Ha
+  at the band energies; 1.7-2 times faster for diamond 3x3x3. The frequency grid is looped
+  over instead of building a (bands x grid x i x a x b) array.
+
 ### Fixed
 * CI: the workflow ran on pushes to `master`, which does not exist in this repository; it now
   runs on `main`. Two lint errors that made `ruff check` fail were removed.

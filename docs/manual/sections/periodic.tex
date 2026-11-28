@@ -336,7 +336,12 @@ of lowest virtual and highest occupied bands that are treated
 (\code{nocc=1, nvir=1} is enough for the gap); \code{kpts_index} selects
 $k$-points (default: the irreducible ones); \code{grid} gives the frequency
 offsets (default 41 points within $\pm0.4$~Hartree or 1.4 times the gap);
-\code{scaling} is \code{'linear'} or \code{'hylleraas'}.
+\code{scaling} is \code{'linear'} or \code{'hylleraas'}. With \code{symmetry=True} (default) the
+sum over the $k$-point pairs runs over the orbits under the operations that
+leave the target $k$-point fixed (up to 48 times fewer pairs at $\Gamma$ of a
+cubic crystal); only the average over a degenerate level is invariant, so the
+treated bands are completed to whole levels and averaged. The tables equal
+those of the full sum to $10^{-8}$~Hartree at the band energies.
 
 \paragraph{Spin-component scaling.} The amplitudes enter the potential
 linearly with the factor $c$ and quadratically with $c^2$, so the half inside

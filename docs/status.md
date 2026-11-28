@@ -115,6 +115,18 @@ numbers has been re-run with this version yet.
   rebuilds the full canonical amplitudes. The branch's frozen core (correlation potential set
   to zero on the frozen orbitals) differs from the KOBMP2 convention by 1.5e-4 Ha for the
   Γ-point test cell and was replaced by the convention above.
+- Not merged from the k-point optimizations of the pbc branch (A2-A5, THC):
+  the cache of momentum-diagonal amplitudes in `kpeom.py` (11% of the calls
+  hit for diamond 2x2x2, no change in time, up to min(Nk², 2000) stored
+  o²v² blocks); the LRU cache of AO tensors in `kintegrals.py` (with the cyclic
+  access pattern of KOBMP2 it reads up to 5 times more tensors than the
+  current policy when the cache holds 90% of them); `_triple_pair` in `kbch.py`
+  (the same work in an extra function); the Fourier interpolation `kinterp.py`
+  (its band energies omitted the overlap, 2.4 Ha off at the mesh points;
+  with the overlap the AO-basis interpolation is still not converged from
+  3³-4³ meshes, where even S(k) is off by 0.3-0.06, so a Wannier-type
+  interpolation is needed); and `thc.py`, which its authors mark as not
+  calibrated.
 - Not carried over: the second-order correction to Koopmans ionization
   potentials and electron affinities (`make_IPEA`), the CAS variants
   (`obmp2_cas.py`, `uobmp2_cas.py`, `uobmp2_cas_scf.py`), the unused

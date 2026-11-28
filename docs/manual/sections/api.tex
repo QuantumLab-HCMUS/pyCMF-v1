@@ -167,7 +167,7 @@ with_df=None)}, \code{get_ovlp()}, \code{build(mo_energy, mo_coeff, nocc)},
 \code{get_fock()}, \code{ip_koopmans()}, \code{ea_koopmans()},
 \code{band_gap()}, \code{init_from_scf()},
 \code{ipea(nvir=4, kpts_index=None)},
-\code{self_energy(nvir=2, kpts_index=None, grid=None, mo_energy=None, nocc=None, scaling='linear')},
+\code{self_energy(nvir=2, kpts_index=None, grid=None, mo_energy=None, nocc=None, scaling='linear', symmetry=True)},
 \code{quasiparticle_gap(scheme='static', reference='obmp2')},
 \code{peom_mp2(kpt_v=0, kpts_c=None, symmetry=True)},
 \code{downfold(ncas, nelecas, cas_list=None)}.}
@@ -191,10 +191,11 @@ Methods: \code{build()}, \code{get_h1eff()}, \code{get_cderi(k1, k2)},
 \code{quasiparticle_gap(scheme='dynamic')}, \code{supercell(tol=1e-6)},
 \code{as_scf()}, \code{kernel(ci0=None, **kwargs)}.}
 
-\apientry{kqp.self_energy(mp, nvir=2, kpts_index=None, grid=None, mo_energy=None, nocc=None, scaling='linear')}{%
+\apientry{kqp.self_energy(mp, nvir=2, kpts_index=None, grid=None, mo_energy=None, nocc=None, scaling='linear', symmetry=True)}{%
 List over the $k$-points of dictionaries with \code{'occ'}, \code{'e'},
 \code{'grid'}, \code{'A'}, \code{'B'}, \code{'A0'}, \code{'B0'},
-\code{'dA'}, \code{'dB'} (\code{None} for $k$-points not treated).}
+\code{'dA'}, \code{'dB'} (\code{None} for $k$-points not treated).
+\code{kqp.pair_orbits(sym, kt)} lists the orbits of the $k$-point pairs.}
 \apientry{kqp.quasiparticle(se, scheme='static', reference='obmp2', e_ref=None)}{%
 \code{(e_qp, z)}, lists over the $k$-points.}
 \apientry{kqp.band_edges(se, e_qp)}{Quasiparticle energies of the valence and conduction band edges per $k$-point.}
