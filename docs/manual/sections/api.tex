@@ -20,7 +20,8 @@ Returns \code{UOBMP2} for a UHF or ROHF reference and \code{ROBMP2}
 otherwise. \code{mo_coeff} and \code{mo_occ} replace the starting orbitals and
 occupations of \code{mf}. \code{frozen=n} (an int) removes the $n$ lowest
 occupied orbitals of each spin channel from the amplitudes; they are still
-relaxed by the correlated Fock operator. Keyword arguments are set as
+relaxed by the correlated Fock operator. \code{frozen='auto'} takes the chemical
+core of \pyscf{} (\code{pyscf.data.elements.chemcore}, ECPs included). Keyword arguments are set as
 attributes.}
 
 \apientry{O2BMP2(mf, c_os=None, frozen=None, mo_coeff=None, mo_occ=None, **kwargs)}{%
@@ -124,14 +125,14 @@ Module functions \code{noci.solve(H, S, lindep=1e-7)} and
 \code{ROOBMP2(mf, frozen=None, mo_coeff=None, mo_occ=None)}; ROHF reference,
 experimental.}
 
-\apientry{class roobmp2.ROO2BMP2(ROOBMP2)}{%
-\code{ROO2BMP2(mf, c_os=None, frozen=None, mo_coeff=None, mo_occ=None)};
-RO-OBMP2 with \code{c_ss=0} and the given \code{c_os} (mandatory); experimental.}
+\apientry{roobmp2.ROO2BMP2(mf, c_os=None, frozen=None, **kwargs)}{%
+Also takes \code{mo_coeff}, \code{mo_occ} as \code{ROOBMP2}. Returns \code{ROOBMP2} with \code{c_ss=0} and the given \code{c_os} (mandatory); experimental.}
 
-\apientry{laplace.sos_mp2_energy(mp, c_os=None, nquad=32)}{%
+\apientry{laplace.sos_mp2_energy(mp, c_os=None, nquad=10)}{%
 $c_{\rm OS}E_{\rm OS}$ from Laplace-transformed density fitting on the orbitals
-of \code{mp}; \code{laplace.os_energy(with_df, mo_energy, mo_coeff, nocc, nquad=32)}
-returns $E_{\rm OS}$. Experimental; not used by the self-consistent loop.}
+of \code{mp}; \code{laplace.os_energy(with_df, mo_energy, mo_coeff, nocc, nquad=10)}
+returns $E_{\rm OS}$; \code{laplace.laplace_quadrature(xmin, xmax, n)} is the
+least-squares quadrature of $1/x$. Experimental; not used by the self-consistent loop.}
 
 \section{Properties: \texttt{pycmf.properties}}
 
@@ -216,7 +217,8 @@ Unrestricted $k$-point OBMP2 of version 0.2 with its old interface.}
 Self-consistent driver; returns \code{(converged, e_tot, mo_energy,
 mo_coeff, intermediates)}.}
 \apientry{amplitudes.make_blocks(ints, mo_energy, nocc, c_os=1.0, c_ss=1.0, shift=0.0)}{%
-List of spin blocks \code{(x, y, t, tbar)}.}
+List of spin blocks \code{(x, y, t, same_spin)}; \code{amplitudes.get_tbar(block)}
+builds the antisymmetrised amplitude on demand.}
 \apientry{amplitudes.restrict_to_active(blocks, occ_act, vir_act)}{Blocks with all indices in the active space.}
 \apientry{occupation.select(mo_energy, mo_coeff, nocc, scheme='aufbau', ref_occ=None, s1e=None)}{%
 Reorders the orbitals so that the selected ones come first.

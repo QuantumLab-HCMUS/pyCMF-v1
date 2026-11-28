@@ -95,8 +95,9 @@ Attribute & Default & Meaning \\
 \code{frozen=n} (an int, given to the constructor) removes the $n$ lowest
 occupied orbitals of each spin channel from the amplitudes. As in
 \code{KOBMP2}, these orbitals are still relaxed by the correlated Fock
-operator; frozen core changes the model, not the cost. The first cycle from
-HF orbitals equals frozen-core MP2. OO-DH and OBDF raise
+operator; frozen core changes the model, not the cost. \code{frozen='auto'}
+uses the chemical core of \pyscf{}. The first cycle from HF orbitals equals
+frozen-core MP2. OO-DH and OBDF raise
 \code{NotImplementedError} for a frozen core.
 
 \subsection{Results}

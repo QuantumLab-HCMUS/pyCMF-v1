@@ -113,7 +113,7 @@ in the first-order term. Memory is dominated by the amplitudes,
 $O(o^2v^2)$, and the half-transformed (exact) or $O(N_{\rm aux}ov)$ (DF)
 integrals.
 
-`frozen=n` removes the n lowest occupied orbitals of each spin channel from the amplitudes; they are still relaxed by the correlated Fock operator, as in `KOBMP2`. Frozen core changes the model, not the cost.
+`frozen=n` removes the n lowest occupied orbitals of each spin channel from the amplitudes; they are still relaxed by the correlated Fock operator, as in `KOBMP2`; `frozen='auto'` takes the chemical core of PySCF. Frozen core changes the model, not the cost. Same-spin antisymmetrised amplitudes $\bar t$ are built on demand (`amplitudes.get_tbar`) instead of being stored.
 
 ## 2. O2BMP2
 

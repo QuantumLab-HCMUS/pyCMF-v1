@@ -107,7 +107,14 @@ numbers has been re-run with this version yet.
 - DIIS uses the commutator $[F,D]$ per spin; the history is limited to
   `diis_space` vectors.
 - The integral transformation is restricted to the blocks that are needed.
-- `frozen=n` (molecules): frozen core with the convention of `KOBMP2`; not available for OO-DH and OBDF.
+- `frozen=n` or `frozen='auto'` (molecules): frozen core with the convention of `KOBMP2`; not available for OO-DH and OBDF.
+- Not merged from the `optimize/memory-speed` branch: LPNO-O2BMP2 (`local.py`, `pno.py`,
+  `lpno_bch.py`). Its second-order term keeps only diagonal occupied couplings and its pair
+  amplitudes use the diagonal of the localized Fock matrix, so it does not reproduce O2BMP2
+  when all PNOs are kept (the branch's own tests allow 30–60 mHa for H₂O); the first-order term
+  rebuilds the full canonical amplitudes. The branch's frozen core (correlation potential set
+  to zero on the frozen orbitals) differs from the KOBMP2 convention by 1.5e-4 Ha for the
+  Γ-point test cell and was replaced by the convention above.
 - Not carried over: the second-order correction to Koopmans ionization
   potentials and electron affinities (`make_IPEA`), the CAS variants
   (`obmp2_cas.py`, `uobmp2_cas.py`, `uobmp2_cas_scf.py`), the unused

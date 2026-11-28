@@ -11,21 +11,27 @@ Rewrite of the molecular methods on a common core, prepared for publication.
 
 ### Added
 * `ROO2BMP2` in `pycmf.mol.roobmp2` (experimental): spin-opposite-scaled RO-OBMP2
-  (`ROO2BMP2(mf, c_os=...)`, only opposite-spin amplitudes); the determinant stays a spin
-  eigenfunction. For a closed shell it reproduces O2BMP2 (1e-11 Ha, BCH orders 1 and 2, with
+  (`ROO2BMP2(mf, c_os=...)` returns an `ROOBMP2`, like `O2BMP2`; only opposite-spin
+  amplitudes); the determinant stays a spin eigenfunction. For a closed shell it reproduces O2BMP2 (1e-11 Ha, BCH orders 1 and 2, with
   and without frozen core); the open-shell regression values (OH, CH2, NH2; 6-31G,
-  c_os = 1.2) come from this implementation.
+  c_os = 1.2) agree to 4e-14 Ha with the separate implementation of the optimize/memory-speed
+  branch.
 * Frozen core for molecules (OBMP2, O2BMP2, OBDH, RO-OBMP2): `frozen=n` removes the n lowest
   occupied orbitals of each spin channel from the amplitudes; as in `KOBMP2` they are still
   relaxed by the correlated Fock operator. Checks: first cycle = PySCF frozen-core MP2 (RHF,
   UHF, DF-UHF); first OBDH cycle = B2PLYP with frozen-core MP2; converged energies equal
   Gamma-point KOBMP2 with the same frozen set. Frozen core changes the model, not the cost.
-  OO-DH and OBDF raise `NotImplementedError`.
+  OO-DH and OBDF raise `NotImplementedError`. `frozen='auto'` takes PySCF's chemical core
+  (`pyscf.data.elements.chemcore`, ECPs included).
 * `pycmf.mol.laplace` (experimental): Laplace-transformed DF opposite-spin energy E_OS for fixed
-  orbitals, without the (ia|jb) tensor; equals PySCF DF-MP2 `e_corr_os` to 2e-7 Ha with 32
-  points. Not used by the self-consistent loop.
+  orbitals, without the (ia|jb) tensor (N_aux x N_aux intermediates), with the least-squares
+  quadrature of the optimize/memory-speed branch; equals PySCF DF-MP2 `e_corr_os` to 2e-8 Ha
+  with the default 10 points (H2O, OH, C2H4, Ar). Not used by the self-consistent loop.
 
 ### Changed
+* Amplitude blocks are `(x, y, t, same_spin)`; the antisymmetrised same-spin amplitude is built
+  on demand by `amplitudes.get_tbar` (from the optimize/memory-speed branch). Peak memory of
+  OBMP2 for benzene/cc-pVDZ: RHF 316 -> 285 MB, UHF 449 -> 357 MB; same energies and time.
 * `mol/integrals.py`: `DFInts` stores only B^Q_ia; the general-index three-index tensors of the
   first-order term are rebuilt per auxiliary batch (C2H4/cc-pVTZ: 30 MB -> 2 MB of MO
   three-index tensors, same energy and time).
