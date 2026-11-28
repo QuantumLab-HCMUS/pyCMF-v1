@@ -61,6 +61,7 @@ def second_order(blocks, fock, nocc, weight=1.):
 
     Every term is a contraction of the amplitudes with the Fock matrix, so no
     two-electron integral is needed.  The cost is O(o^2 v^3) per block.
+    The two Fock-amplitude products are written as (batched) GEMMs.
     '''
     nchan = len(fock)
     nmo = [f.shape[0] for f in fock]
@@ -80,11 +81,15 @@ def second_order(blocks, fock, nocc, weight=1.):
     for x, y, t, tb in blocks:
         nx, ny = nocc[x], nocc[y]
         fx = fock[x]
-        fv = lib.einsum('ac,icjd->iajd', fx[nx:, nx:], tb)
+        shape = tb.shape
+        # fv[i,a,j,d] = F[a,c] tb[i,c,j,d]: one batched GEMM over i
+        rest = shape[2] * shape[3]
+        fv = numpy.matmul(fx[nx:, nx:], tb.reshape(nx, shape[1], rest)).reshape(shape)
         c1[y][:ny, :ny] += lib.einsum('iajb,iakb->jk', t, fv)
         c1[x][:nx, :nx] += lib.einsum('iajb,kajb->ik', t, fv)
         c0 -= weight * numpy.dot(t.ravel(), fv.ravel())
-        fo = lib.einsum('ik,kajd->iajd', fx[:nx, :nx], tb)
+        # fo[i,a,j,d] = F[i,k] tb[k,a,j,d]: a single GEMM
+        fo = lib.dot(fx[:nx, :nx], tb.reshape(nx, shape[1] * rest)).reshape(shape)
         c1[y][:ny, :ny] -= lib.einsum('iajb,ialb->jl', t, fo)
         c1[x][nx:, nx:] += lib.einsum('iajb,icjb->ac', t, fo)
         c0 += weight * numpy.dot(t.ravel(), fo.ravel())
@@ -92,6 +97,8 @@ def second_order(blocks, fock, nocc, weight=1.):
         fv = None
         c1[y][ny:, ny:] += lib.einsum('iajb,iajd->bd', t, fo)
         fo = None
+
+        # Density intermediates
         r_occ[x] = r_occ[x] + lib.einsum('iajb,kajb->ik', t, tb)
         r_vir[x] = r_vir[x] + lib.einsum('iajb,icjb->ac', t, tb)
 

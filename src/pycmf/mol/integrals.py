@@ -122,38 +122,42 @@ class IncoreInts(_IntsBase):
 
 
 class DFInts(_IntsBase):
-    '''Density-fitted integrals; three-index MO tensors are held in memory.'''
+    '''Density-fitted integrals; three-index MO tensors are held in memory.
+
+    By default only the occupied-virtual block B^Q_ia is stored, reducing
+    memory from O(N_aux * N^2) to O(N_aux * o * v).  The general-index
+    tensors needed in ``first_order`` are built on the fly from the AO
+    three-index integrals.
+    '''
 
     def __init__(self, mp):
         _IntsBase.__init__(self, mp)
         self.with_df = mp.with_df
-        self._bgv = self._bog = None
+        self._bov_arr = None  # (naux, nocc*nvir) per channel
 
     def update(self, mo_coeff, nocc):
-        '''B^Q_pa (general-virtual) and B^Q_ip (occupied-general).'''
+        '''B^Q_ia (occupied-virtual) per spin channel.'''
         self._set_orbitals(mo_coeff, nocc)
         naux = self.with_df.get_naoaux()
         nchan = len(self.nmo)
-        self._bgv = [numpy.empty((naux, n, n - o)) for n, o in zip(self.nmo, self.nocc)]
-        self._bog = [numpy.empty((naux, o, n)) for n, o in zip(self.nmo, self.nocc)]
+        self._bov_arr = []
+        for s in range(nchan):
+            o, n = self.nocc[s], self.nmo[s]
+            self._bov_arr.append(numpy.empty((naux, o * (n - o))))
         p0 = 0
         for eri1 in self.with_df.loop():
             p1 = p0 + eri1.shape[0]
             for s in range(nchan):
                 c, n, o = self.mo_coeff[s], self.nmo[s], self.nocc[s]
-                if o == n:
+                if o == 0 or o == n:
                     continue
-                self._bgv[s][p0:p1] = _ao2mo.nr_e2(
-                    eri1, c, (0, n, o, n), aosym='s2').reshape(p1 - p0, n, n - o)
-                if o > 0:
-                    self._bog[s][p0:p1] = _ao2mo.nr_e2(
-                        eri1, c, (0, o, 0, n), aosym='s2').reshape(p1 - p0, o, n)
+                self._bov_arr[s][p0:p1] = _ao2mo.nr_e2(
+                    eri1, c, (0, o, o, n), aosym='s2').reshape(p1 - p0, o * (n - o))
             p0 = p1
         return self
 
     def _bov(self, s):
-        naux = self._bgv[s].shape[0]
-        return self._bgv[s][:, :self.nocc[s]].reshape(naux, -1)
+        return self._bov_arr[s]
 
     def ovov(self, x, y):
         return lib.dot(self._bov(x).T, self._bov(y)).reshape(self._shape_ovov(x, y))
@@ -172,9 +176,25 @@ class DFInts(_IntsBase):
             if m is None:
                 continue
             c0 -= weight * numpy.dot(self._bov(y).ravel(), m.ravel())
+            # Build general-index tensors on the fly from AO integrals
             m = m.reshape(-1, no, nv)
-            c1[y][:, :no] += 2 * lib.einsum('Qpl,Qkl->pk', self._bgv[y], m)
-            c1[y][:, no:] -= 2 * lib.einsum('Qkp,Qkl->pl', self._bog[y], m)
+            c = self.mo_coeff[y]
+            n = self.nmo[y]
+            p0 = 0
+            for eri1 in self.with_df.loop():
+                p1 = p0 + eri1.shape[0]
+                # B^Q_pv (general-virtual)
+                bgv = _ao2mo.nr_e2(
+                    eri1, c, (0, n, no, n), aosym='s2').reshape(p1 - p0, n, nv)
+                c1[y][:, :no] += 2 * lib.einsum('Qpl,Qkl->pk', bgv, m[p0:p1])
+                bgv = None
+                # B^Q_io (occupied-general)
+                if no > 0:
+                    bog = _ao2mo.nr_e2(
+                        eri1, c, (0, no, 0, n), aosym='s2').reshape(p1 - p0, no, n)
+                    c1[y][:, no:] -= 2 * lib.einsum('Qkp,Qkl->pl', bog, m[p0:p1])
+                    bog = None
+                p0 = p1
         return c0, c1
 
 
