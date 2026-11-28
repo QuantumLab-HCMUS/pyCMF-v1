@@ -180,6 +180,8 @@ class UOODH(_OBDHMixin, UOBMP2):
     _keys = UOBMP2._keys | _OBDHMixin._obdh_keys | {'e_pt2', 'e_dh'}
 
     def __init__(self, mf, frozen=None, mo_coeff=None, mo_occ=None):
+        if frozen:
+            raise NotImplementedError('Frozen core is not available for OO-DH.')
         status.experimental('OO-DH')
         UOBMP2.__init__(self, mf, frozen, mo_coeff, mo_occ)
 

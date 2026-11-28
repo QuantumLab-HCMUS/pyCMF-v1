@@ -88,3 +88,18 @@ def test_named_functionals(mf_cache):
         pycmf.OBDH(mf).set_functional('pbe')
     with pytest.raises(ValueError):
         pycmf.OBDH(mf, xc='pbe0', ax=0.3)
+
+
+@pytest.mark.parametrize('spin,frozen', [(0, None), (0, 1), (1, 1)])
+def test_first_cycle_is_b2plyp_with_frozen_core(spin, frozen):
+    '''First cycle (BCH order 1) on B2PLYP orbitals = E_KS + 0.27 E_MP2, also
+    with frozen-core MP2 from PySCF.'''
+    from pyscf import gto, mp
+    atom = ('O 0 0 0.1173; H 0 0.7572 -0.4692; H 0 -0.7572 -0.4692' if spin == 0
+            else 'O 0 0 0; H 0 0 0.97')
+    mol = gto.M(atom=atom, basis='6-31g', spin=spin, verbose=0)
+    ks = (dft.RKS if spin == 0 else dft.UKS)(mol, xc='0.53*HF + 0.47*B88, 0.73*LYP')
+    ks.run(conv_tol=1e-12)
+    e_mp2 = (mp.MP2 if spin == 0 else mp.UMP2)(ks, frozen=frozen).run().e_corr
+    m = pycmf.OBDH(ks, xc='B2PLYP', frozen=frozen, bch_order=1, max_cycle=1, verbose=0)
+    assert abs(m.kernel() - (ks.e_tot + 0.27 * e_mp2)) < 1e-9

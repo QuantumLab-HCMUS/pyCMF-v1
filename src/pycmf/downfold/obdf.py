@@ -85,6 +85,8 @@ class OBDF(lib.StreamObject):
             raise NotImplementedError('OBDF is defined for HF-based OBMP2/O2BMP2 only.')
         if mp.mo_energy is None:
             raise RuntimeError('Run the OBMP2 calculation first.')
+        if getattr(mp, 'frozen', None):
+            raise NotImplementedError('OBDF needs an OBMP2 calculation without frozen core.')
         self.mp = mp
         self.mol = mp.mol
         self.verbose = mp.verbose

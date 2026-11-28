@@ -116,10 +116,49 @@ def test_no_diis_gives_same_energy(mf_cache):
     assert abs(e - REF_R['h2o'][0]) < 1e-8
 
 
+@pytest.mark.parametrize('name,kind', [('h2o', 'rhf'), ('oh', 'uhf'), ('ch2', 'uhf')])
+def test_frozen_core_first_cycle_is_frozen_core_mp2(mf_cache, name, kind):
+    mf = mf_cache(name, kind)
+    ref = (mp.MP2 if kind == 'rhf' else mp.UMP2)(mf, frozen=1).run().e_tot
+    m = pycmf.OBMP2(mf, frozen=1, max_cycle=1)
+    m.verbose = 0
+    assert abs(m.kernel() - ref) < 1e-9
+
+
+def test_frozen_core_first_cycle_df(mf_cache):
+    from pyscf.mp import dfump2
+    mf = mf_cache('oh', 'uhf', df=True)
+    ref = dfump2.DFUMP2(mf, frozen=1)
+    ref.with_df = mf.with_df
+    ref.verbose = 0
+    ref.kernel()
+    m = pycmf.OBMP2(mf, frozen=1, max_cycle=1)
+    m.verbose = 0
+    assert abs(m.kernel() - ref.e_tot) < 1e-9
+
+
+def test_frozen_core_converged(mf_cache):
+    mf = mf_cache('oh')
+    m = pycmf.OBMP2(mf, frozen=1, conv_tol=1e-10, max_cycle=200)
+    m.verbose = 0
+    e1 = m.kernel()
+    assert m.converged
+    assert REF_U['oh'][0] < e1 < REF_U['oh'][0] + 2e-3
+    dm = numpy.asarray(m.make_rdm1(correlated=True))
+    assert abs(numpy.einsum('sij,ji->', dm, mf.get_ovlp()) - mf.mol.nelectron) < 1e-10
+    ss = m.spin_square(correlated=True)[0]
+    assert abs(ss - .75) < 1e-2
+    m0 = pycmf.OBMP2(mf, frozen=0, conv_tol=1e-10, max_cycle=200)
+    m0.verbose = 0
+    assert abs(m0.kernel() - REF_U['oh'][0]) < 1e-8
+
+
 def test_input_checks(mf_cache):
     mf = mf_cache('h2o', 'rhf')
-    with pytest.raises(NotImplementedError):
-        pycmf.OBMP2(mf, frozen=1)
+    with pytest.raises(TypeError):
+        pycmf.OBMP2(mf, frozen=[0])
+    with pytest.raises(ValueError):
+        pycmf.OBMP2(mf, frozen=5).kernel()
     with pytest.raises(ValueError):
         pycmf.OBMP2(mf, bch_order=3).kernel()
     with pytest.raises(ValueError):

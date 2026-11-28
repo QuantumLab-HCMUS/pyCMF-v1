@@ -124,15 +124,17 @@ class OBMP2Base(lib.StreamObject):
     _occ = None
 
     def __init__(self, mf, frozen=None, mo_coeff=None, mo_occ=None):
-        if frozen not in (None, 0):
-            raise NotImplementedError('Frozen orbitals are not supported: all '
-                                      'orbitals are relaxed by the correlated Fock operator.')
         self.mol = mf.mol
         self._scf = mf
         self.verbose = self.mol.verbose
         self.stdout = self.mol.stdout
         self.max_memory = mf.max_memory
-        self.frozen = None
+        if frozen is not None and not isinstance(frozen, (int, numpy.integer)):
+            raise TypeError('frozen must be the number of lowest occupied orbitals '
+                            'excluded from the amplitudes (an int).')
+        if frozen is not None and frozen < 0:
+            raise ValueError('frozen must be non-negative.')
+        self.frozen = int(frozen) if frozen else None
         self.with_df = getattr(mf, 'with_df', None) or None
 
         self.mo_energy = None
@@ -158,6 +160,21 @@ class OBMP2Base(lib.StreamObject):
         return [self._occ * c[:, :n].dot(c[:, :n].conj().T) for c, n in zip(mo_coeff, nocc)]
 
     # ---- building blocks
+    def _ncore(self, nocc):
+        '''Number of frozen core orbitals per channel.
+
+        With ``frozen = n`` no amplitude carries one of the n lowest occupied
+        orbitals of a spin channel.  These orbitals are still relaxed by the
+        correlated Fock operator (the correlation potential keeps their rows),
+        the convention of :class:`pycmf.pbc.kobmp2.KOBMP2`.  Frozen core
+        changes the model; it does not reduce the cost.
+        '''
+        n = self.frozen or 0
+        if n and n >= min(nocc):
+            raise ValueError('frozen = %d leaves no correlated occupied orbital '
+                             '(nocc = %s).' % (n, list(nocc)))
+        return [n] * len(nocc)
+
     def dump_flags(self, verbose=None):
         log = logger.new_logger(self, verbose)
         log.info('')
@@ -166,6 +183,8 @@ class OBMP2Base(lib.StreamObject):
         log.info('c_os = %g  c_ss = %g', self.c_os, self.c_ss)
         log.info('level_shift = %g', self.level_shift)
         log.info('occupation = %s', self.occupation)
+        if self.frozen:
+            log.info('frozen = %s', self.frozen)
         log.info('conv_tol = %g', self.conv_tol)
         log.info('max_cycle = %d', self.max_cycle)
         log.info('DIIS = %s, space = %d', self.diis, self.diis_space)
@@ -233,6 +252,15 @@ class OBMP2Base(lib.StreamObject):
 
         ints = self.ao2mo().update(mo_coeff, nocc)
         blocks = self.make_amplitudes(mo_energy, mo_coeff, nocc, ints)
+        ncore = self._ncore(nocc)
+        if any(ncore):
+            # frozen core: no amplitude carries a frozen occupied index; the
+            # correlation potential still has rows for the frozen orbitals,
+            # as in KOBMP2
+            for x, y, t, tb in blocks:
+                for arr in ((t,) if tb is t else (t, tb)):
+                    arr[:ncore[x]] = 0.
+                    arr[:, :, :ncore[y]] = 0.
         v, c0, rdm = bch.correlation_potential(
             ints, blocks, fock_hf, nocc, self.bch_order, weight=self._occ)
         e_c = c0 + self._occ * sum(numpy.trace(x[:n, :n]) for x, n in zip(v, nocc))

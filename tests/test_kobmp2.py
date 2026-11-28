@@ -265,7 +265,8 @@ def test_peom_mp2_against_pyscf(reference):
     Hartree-Fock is not diagonal, which tests the f_ov terms.'''
     from pycmf.pbc import kpeom
     cell = diamond(0.15)
-    mf = scf.KRHF(cell, cell.make_kpts([1, 1, 2], scaled_center=[0.11, 0.23, 0.07]), exxdiv=None).density_fit()
+    kpts = cell.make_kpts([1, 1, 2], scaled_center=[0.11, 0.23, 0.07])
+    mf = scf.KRHF(cell, kpts, exxdiv=None).density_fit()
     mf.conv_tol = 1e-11
     mf.kernel()
     mp = KOBMP2(mf, kpt_symmetry=False)
@@ -337,7 +338,8 @@ def test_rows_on_disk(c112):
 
 
 @pytest.mark.parametrize('opts', [{}, {'c_os': 1.3, 'c_ss': 0.}, {'c_os': 1.2, 'c_ss': 0.4},
-                                  {'level_shift': 0.2}, {'bch_order': 1}])
+                                  {'level_shift': 0.2}, {'bch_order': 1},
+                                  {'frozen': 1}, {'frozen': 1, 'c_os': 1.3, 'c_ss': 0.}])
 def test_gamma_point_equals_molecule(opts, gamma_pair):
     '''One k-point: same result as the molecular code with the same integrals.'''
     kmf, mf = gamma_pair
