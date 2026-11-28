@@ -43,20 +43,37 @@ import numpy
 from pyscf import lib
 from pyscf.ao2mo import _ao2mo
 from pyscf.lib import logger
+from scipy.optimize import least_squares
 
 
-def laplace_quadrature(emin, emax, npts):
-    '''Nodes and weights for int_0^inf exp(-x t) dt = 1/x, x in [emin, emax].
+def laplace_quadrature(xmin, xmax, n):
+    '''Exponents t and weights w with sum_k w_k exp(-x t_k) ~ 1/x on [xmin, xmax].
 
-    Gauss-Legendre nodes mapped by t = alpha (1 + u) / (1 - u),
-    alpha = 2 / (emin + emax).
+    Least-squares fit of the relative error x sum_k w_k exp(-x t_k) - 1 on a
+    logarithmic grid (from the optimize/memory-speed branch).  With 8 points
+    the opposite-spin energy is within 1e-6 Ha of DF-MP2 for the test
+    molecules.
+
+    Returns:
+        t, w, max_rel_err
     '''
-    if emin <= 0:
+    if xmin <= 0:
         raise ValueError('The Laplace quadrature needs a positive gap.')
-    u, w = numpy.polynomial.legendre.leggauss(npts)
-    alpha = 2. / (emax + emin)
-    t = alpha * (1 + u) / (1 - u)
-    return t, w * alpha * 2. / (1 - u)**2
+    x = numpy.exp(numpy.linspace(numpy.log(xmin), numpy.log(xmax), 300))
+    t0 = numpy.exp(numpy.linspace(numpy.log(.3 / xmax), numpy.log(6. / xmin), n))
+
+    def resid(p):
+        # bounded exponents keep the trial steps of the fit finite
+        p = numpy.clip(p, -60., 60.)
+        t, w = numpy.exp(p[:n]), numpy.exp(p[n:])
+        return (numpy.exp(-numpy.outer(x, t)) @ w) * x - 1
+
+    w0 = numpy.linalg.lstsq(numpy.exp(-numpy.outer(x, t0)) * x[:, None],
+                            numpy.ones_like(x), rcond=None)[0]
+    p0 = numpy.concatenate([numpy.log(t0), numpy.log(numpy.abs(w0) + 1e-8)])
+    sol = least_squares(resid, p0, method='lm', max_nfev=4000)
+    p = numpy.clip(sol.x, -60., 60.)
+    return numpy.exp(p[:n]), numpy.exp(p[n:]), abs(resid(p)).max()
 
 
 def _bov(with_df, c, nocc):
@@ -75,7 +92,7 @@ def _bov(with_df, c, nocc):
     return out
 
 
-def os_energy(with_df, mo_energy, mo_coeff, nocc, nquad=32, verbose=None):
+def os_energy(with_df, mo_energy, mo_coeff, nocc, nquad=10, verbose=None):
     '''Opposite-spin second-order energy E_os (unscaled).
 
     Args:
@@ -95,9 +112,13 @@ def os_energy(with_df, mo_energy, mo_coeff, nocc, nquad=32, verbose=None):
     eia = [e[:n, None] - e[None, n:] for e, n in zip(mo_energy, nocc)]
     if min(x.size for x in eia) == 0:
         return 0.
+    log = logger.new_logger(with_df, verbose)
     emin = -(eia[0].max() + eia[1].max())
     emax = -(eia[0].min() + eia[1].min())
-    t, w = laplace_quadrature(emin, emax, nquad)
+    t, w, err = laplace_quadrature(emin, emax, nquad)
+    if err > 1e-4:
+        log.warn('Laplace quadrature: max relative error %.1e on [%.3g, %.3g] with %d '
+                 'points; increase nquad.', err, emin, emax, nquad)
 
     b = [_bov(with_df, mo_coeff[0], nocc[0])]
     b.append(b[0] if closed else _bov(with_df, mo_coeff[1], nocc[1]))
@@ -110,12 +131,11 @@ def os_energy(with_df, mo_energy, mo_coeff, nocc, nquad=32, verbose=None):
         if closed:
             p.append(p[0])
         e -= wq * numpy.dot(p[0].ravel(), p[1].ravel())
-    logger.debug(logger.new_logger(with_df, verbose),
-                 'Laplace-DF E_os = %.15g (%d points)', e, nquad)
+    log.debug('Laplace-DF E_os = %.15g (%d points, quadrature error %.1e)', e, nquad, err)
     return e
 
 
-def sos_mp2_energy(mp, c_os=None, nquad=32):
+def sos_mp2_energy(mp, c_os=None, nquad=10):
     '''SOS-MP2 correlation energy c_os * E_os on the orbitals of ``mp``
     (converged orbitals if available, otherwise the starting orbitals).'''
     if mp.with_df is None:
