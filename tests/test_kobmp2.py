@@ -508,3 +508,26 @@ def test_mpi(tmp_path):
     assert len(res) == 2 and all(r[1] == '2' for r in res)
     for r in res:
         assert abs(float(r[2]) - OLD['c222'][2]) < 1e-8
+
+
+@pytest.mark.parametrize('opts', [{}, {'nocc': 1, 'nvir': 1}])
+def test_self_energy_symmetry(c222, opts):
+    '''Sum over the orbits of the k-point pairs + average over degenerate
+    levels = sum over all pairs.  The default nvir=2 cuts the threefold
+    conduction level at Gamma, which has to be completed internally.'''
+    from pycmf.pbc import kqp
+    mp = run(c222)
+    nk = mp._sym.nkpts
+    for kt in mp._sym.ibz2bz:
+        assert sum(w for _, _, w in kqp.pair_orbits(mp._sym, kt)) == nk * nk
+    assert len(kqp.pair_orbits(mp._sym, 0)) < nk * nk // 4
+    full = kqp.self_energy(mp, symmetry=False, **opts)
+    red = kqp.self_energy(mp, **opts)
+    for k in range(nk):
+        assert numpy.array_equal(red[k]['e'], full[k]['e'])
+        for x in ('A0', 'B0', 'dA', 'dB'):
+            assert abs(red[k][x] - full[k][x]).max() < 1e-8
+    for scheme in ('static', 'dynamic'):
+        g_full = kqp.gaps(full, kqp.quasiparticle(full, scheme)[0])
+        g_red = kqp.gaps(red, kqp.quasiparticle(red, scheme)[0])
+        assert abs(g_full[0] - g_red[0]) < 1e-8 and abs(g_full[1] - g_red[1]) < 1e-8

@@ -76,7 +76,24 @@ def _contract(l_first, l_second):
     return out.reshape(shape)
 
 
-def tabulate(kt, e_p, grid, kconserv, e_o, e_v, ov, l_pv, l_op, alpha, beta):
+def pair_orbits(sym, kt):
+    '''Orbits of the k-point pairs (ki, ka) under the operations that leave
+    k-point ``kt`` fixed.
+
+    Returns:
+        list of (ki, ka, orbit size), one representative per orbit
+    '''
+    nk = sym.nkpts
+    ops = [s for s in sym._ops if sym._k2opk[kt, s] == kt]
+    rep = numpy.arange(nk * nk)
+    for s in ops:
+        k = numpy.asarray(sym._k2opk[:, s], dtype=numpy.int64)
+        rep = numpy.minimum(rep, (k[:, None] * nk + k[None, :]).ravel())
+    reps, counts = numpy.unique(rep, return_counts=True)
+    return [(int(r) // nk, int(r) % nk, int(c)) for r, c in zip(reps, counts)]
+
+
+def tabulate(kt, e_p, grid, kconserv, e_o, e_v, ov, l_pv, l_op, alpha, beta, pairs=None):
     '''Second-order self-energy of the bands p of k-point ``kt`` on a
     frequency grid, from three-index integrals.
 
@@ -89,6 +106,9 @@ def tabulate(kt, e_p, grid, kconserv, e_o, e_v, ov, l_pv, l_op, alpha, beta):
         l_pv : list over kb of L^Q_pb(kt, kb)
         l_op : list over kj of L^Q_jp(kj, kt)
         alpha, beta : (c_ss + c_os)/2 and c_ss/2
+        pairs : list of (ki, ka, weight); default: all pairs with weight 1.
+            With the orbit representatives of :func:`pair_orbits`, only the
+            average over a complete degenerate level of bands is exact.
 
     Returns:
         A, B (bands x grid) and their frequency derivatives at the band
@@ -97,52 +117,77 @@ def tabulate(kt, e_p, grid, kconserv, e_o, e_v, ov, l_pv, l_op, alpha, beta):
     nk = len(e_o)
     grid = numpy.asarray(grid, dtype=float)
     i0 = int(numpy.argmin(abs(grid)))
-    scale = 2. / nk**2
     npb = len(e_p)
-    w_grid = numpy.asarray(e_p)[:, None] + grid[None, :]                 # [p,g]
+    e_p = numpy.asarray(e_p)
     a = numpy.zeros((npb, grid.size))
     b = numpy.zeros((npb, grid.size))
     da = numpy.zeros(npb)
     db = numpy.zeros(npb)
-    for ki in range(nk):
-        for ka in range(nk):
-            l_ia = ov(ki, ka)
-            if l_ia.shape[1] == 0 or l_ia.shape[2] == 0:
-                continue
-            e_ia = e_o[ki][:, None] - e_v[ka][None, :]
-            # ---- 2p1h: (i a | p b)
-            kb = kconserv[ki, ka, kt]
-            g = _contract(l_ia, l_pv[kb])                                   # [i,a,p,b]
-            if beta != 0:
-                gx = _contract(ov(ki, kb), l_pv[ka]).transpose(0, 3, 2, 1)
-                w = scale * ((alpha * g - beta * gx).conj() * g).real
-            else:
-                w = (scale * alpha) * (g.real**2 + g.imag**2)
-            w = w.transpose(2, 0, 1, 3)                                    # [p,i,a,b]
-            d0 = e_ia[:, :, None] - e_v[kb][None, None, :]                  # [i,a,b]
-            den = w_grid[:, :, None, None, None] + d0[None, None]
-            a += numpy.einsum('piab,pgiab->pg', w, 1. / den)
-            da -= numpy.einsum('piab,piab->p', w, 1. / den[:, i0]**2)
-            # ---- 2h1p: (i a | j p)
-            kj = kconserv[ka, ki, kt]
-            g = _contract(l_ia, l_op[kj])                                   # [i,a,j,p]
-            if g.size == 0:
-                continue
-            if beta != 0:
-                gx = _contract(ov(kj, ka), l_op[ki]).transpose(2, 1, 0, 3)
-                w = scale * ((alpha * g - beta * gx).conj() * g).real
-            else:
-                w = (scale * alpha) * (g.real**2 + g.imag**2)
-            w = w.transpose(3, 0, 1, 2)                                    # [p,i,a,j]
-            d0 = -e_ia[:, :, None] - e_o[kj][None, None, :]                 # [i,a,j]
-            den = w_grid[:, :, None, None, None] + d0[None, None]
-            b += numpy.einsum('piaj,pgiaj->pg', w, 1. / den)
-            db -= numpy.einsum('piaj,piaj->p', w, 1. / den[:, i0]**2)
+    if pairs is None:
+        pairs = [(ki, ka, 1) for ki in range(nk) for ka in range(nk)]
+
+    def add(out, dout, w, d0):
+        # one frequency at a time: no (bands x grid x i x a x b) array
+        w = w.reshape(npb, -1)
+        d0 = d0.ravel()
+        for g, x in enumerate(grid):
+            out[:, g] += numpy.einsum('pi,pi->p', w, 1. / ((e_p + x)[:, None] + d0))
+        dout -= numpy.einsum('pi,pi->p', w, 1. / ((e_p + grid[i0])[:, None] + d0)**2)
+
+    for ki, ka, weight in pairs:
+        l_ia = ov(ki, ka)
+        if l_ia.shape[1] == 0 or l_ia.shape[2] == 0:
+            continue
+        scale = 2. * weight / nk**2
+        e_ia = e_o[ki][:, None] - e_v[ka][None, :]
+        # ---- 2p1h: (i a | p b)
+        kb = kconserv[ki, ka, kt]
+        g = _contract(l_ia, l_pv[kb])                                       # [i,a,p,b]
+        if beta != 0:
+            gx = _contract(ov(ki, kb), l_pv[ka]).transpose(0, 3, 2, 1)
+            w = scale * ((alpha * g - beta * gx).conj() * g).real
+        else:
+            w = (scale * alpha) * (g.real**2 + g.imag**2)
+        add(a, da, w.transpose(2, 0, 1, 3), e_ia[:, :, None] - e_v[kb][None, None, :])
+        # ---- 2h1p: (i a | j p)
+        kj = kconserv[ka, ki, kt]
+        g = _contract(l_ia, l_op[kj])                                       # [i,a,j,p]
+        if g.size == 0:
+            continue
+        if beta != 0:
+            gx = _contract(ov(kj, ka), l_op[ki]).transpose(2, 1, 0, 3)
+            w = scale * ((alpha * g - beta * gx).conj() * g).real
+        else:
+            w = (scale * alpha) * (g.real**2 + g.imag**2)
+        add(b, db, w.transpose(3, 0, 1, 2), -e_ia[:, :, None] - e_o[kj][None, None, :])
     return a, b, da, db
 
 
+def _levels(bands, e, pools, tol):
+    '''Complete degenerate levels containing the given bands.
+
+    Returns the bands of these levels (occupied first, ascending) and the
+    list of levels as index arrays into that list.'''
+    ext = []
+    for pool in pools:
+        pool = numpy.asarray(pool)
+        sel = [p for p in pool if any(abs(e[p] - e[q]) < tol for q in bands if q in pool)]
+        ext.extend(sel)
+    ext = numpy.asarray(ext, dtype=int)
+    levels, seen = [], numpy.zeros(len(ext), dtype=bool)
+    for n, p in enumerate(ext):
+        if seen[n]:
+            continue
+        same_pool = [pool for pool in pools if p in pool][0]
+        members = [m for m, q in enumerate(ext)
+                   if not seen[m] and q in same_pool and abs(e[q] - e[p]) < tol]
+        seen[members] = True
+        levels.append(numpy.asarray(members))
+    return ext, levels
+
+
 def self_energy(mp, nvir=2, kpts_index=None, grid=None, mo_energy=None, nocc=None,
-                scaling='linear'):
+                scaling='linear', symmetry=True, degeneracy_tol=1e-6):
     '''Tabulate the diagonal second-order self-energy near the band energies.
 
     Args:
@@ -166,6 +211,13 @@ def self_energy(mp, nvir=2, kpts_index=None, grid=None, mo_energy=None, nocc=Non
             component, the factors with which the correlation potential of
             OBMP2 itself carries the self-energy (see above); the two are the
             same for c_os = c_ss = 1.
+        symmetry : sum only over the orbits of the k-point pairs under the
+            operations that leave the target k-point fixed (factor up to the
+            order of that group, 48 at the Gamma point of a cubic crystal).
+            Only the average of the self-energy over a degenerate level is
+            invariant, so the treated bands are completed to whole levels
+            (bands within ``degeneracy_tol`` Hartree) and averaged.  False:
+            all pairs, every band separately.
 
     Returns:
         list over the k-points of the mesh of dicts (None if not treated) with
@@ -214,17 +266,30 @@ def self_energy(mp, nvir=2, kpts_index=None, grid=None, mo_energy=None, nocc=Non
         raise ValueError('the frequency grid must contain 0')
     targets = [int(k) for k in (sym.ibz2bz if kpts_index is None else kpts_index)]
     out = [None] * nk
+    use_sym = symmetry and not sym.trivial
     for kt in targets:
         n_l = min(nvir, len(vir[kt]))
         occ_t = occ[kt] if nocc is None else occ[kt][len(occ[kt]) - min(nocc, len(occ[kt])):]
         bands = numpy.concatenate([occ_t, vir[kt][:n_l]])
         is_occ = numpy.arange(len(bands)) < len(occ_t)
-        e_p = mo_energy[kt][bands]
-        c_p = mo_coeff[kt][:, bands]
+        if use_sym:
+            calc, levels = _levels(bands, mo_energy[kt], (occ[kt], vir[kt]), degeneracy_tol)
+            pairs = pair_orbits(sym, kt)
+        else:
+            calc, levels, pairs = bands, None, None
+        e_c = mo_energy[kt][calc]
+        c_p = mo_coeff[kt][:, calc]
         l_pv = [ints.block(kt, kb, c_p, mo_coeff[kb][:, vir[kb]]) for kb in range(nk)]
         l_op = [ints.block(kj, kt, mo_coeff[kj][:, occ[kj]], c_p) for kj in range(nk)]
-        a, b, da, db = tabulate(kt, e_p, grid, kconserv, e_o, e_v, ints.ov, l_pv, l_op,
-                                alpha, beta)
+        a, b, da, db = tabulate(kt, e_c, grid, kconserv, e_o, e_v, ints.ov, l_pv, l_op,
+                                alpha, beta, pairs)
+        if use_sym:
+            for lev in levels:
+                for x in (a, b, da, db):
+                    x[lev] = x[lev].mean(axis=0)
+            pos = [int(numpy.where(calc == p)[0][0]) for p in bands]
+            a, b, da, db = a[pos], b[pos], da[pos], db[pos]
+        e_p = mo_energy[kt][bands]
         out[kt] = {'occ': is_occ, 'e': e_p, 'grid': grid, 'A': a, 'B': b,
                    'A0': a[:, i0].copy(), 'B0': b[:, i0].copy(), 'dA': da, 'dB': db, 'gap': gap0}
     if kpts_index is None:

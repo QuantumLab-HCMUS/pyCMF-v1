@@ -459,11 +459,12 @@ class KOBMP2(lib.StreamObject):
         return self
 
     def self_energy(self, nvir=2, kpts_index=None, grid=None, mo_energy=None, nocc=None,
-                    scaling='linear'):
+                    scaling='linear', symmetry=True):
         '''Tabulated second-order self-energy of the band-edge states, see
         :mod:`pycmf.pbc.kqp`.  The result is kept in ``self._se``.'''
         from pycmf.pbc import kqp
-        self._se = kqp.self_energy(self, nvir, kpts_index, grid, mo_energy, nocc, scaling)
+        self._se = kqp.self_energy(self, nvir, kpts_index, grid, mo_energy, nocc, scaling,
+                                   symmetry)
         return self._se
 
     def quasiparticle_gap(self, scheme='static', reference='obmp2'):
