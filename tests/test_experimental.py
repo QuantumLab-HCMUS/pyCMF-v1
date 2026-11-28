@@ -15,6 +15,13 @@ REF_RO = {
     'nh2': (-55.616924799431196, -55.61452640654551),
 }
 
+# RO-O2BMP2, c_os = 1.2: (BCH2, BCH1)
+REF_RO2 = {
+    'oh': (-75.42857328477410, -75.44239462889968),
+    'ch2': (-38.94936529464335, -38.95824320545880),
+    'nh2': (-55.59734930427953, -55.61107622031761),
+}
+
 
 @pytest.mark.parametrize('name', ['oh', 'ch2', 'nh2'])
 def test_roobmp2(mf_cache, name):
@@ -32,6 +39,41 @@ def test_roobmp2(mf_cache, name):
         warnings.simplefilter('ignore')
         m1 = ROOBMP2(mf).set(bch_order=1, conv_tol=1e-10, max_cycle=300)
     assert abs(m1.kernel() - REF_RO[name][1]) < 1e-8
+
+
+@pytest.mark.parametrize('name', ['oh', 'ch2', 'nh2'])
+def test_roo2bmp2(mf_cache, name):
+    from pycmf.mol.roobmp2 import ROO2BMP2
+    mf = mf_cache(name, 'rohf')
+    with pytest.warns(ExperimentalWarning):
+        m = ROO2BMP2(mf, c_os=1.2)
+    m.conv_tol = 1e-10
+    m.max_cycle = 300
+    assert abs(m.kernel() - REF_RO2[name][0]) < 1e-8
+    assert m.converged
+    # <S^2> must be exact under SOS
+    s = mf.mol.spin / 2
+    assert abs(m.spin_square()[0] - s * (s + 1)) < 1e-12
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        m1 = ROO2BMP2(mf, c_os=1.2).set(bch_order=1, conv_tol=1e-10, max_cycle=300)
+    assert abs(m1.kernel() - REF_RO2[name][1]) < 1e-8
+
+
+@pytest.mark.filterwarnings('ignore::pycmf.core.status.ExperimentalWarning')
+@pytest.mark.parametrize('bch_order,frozen', [(2, None), (1, None), (2, 1)])
+def test_ro_closed_shell_limit(mf_cache, bch_order, frozen):
+    '''For a closed shell ROHF = RHF, so RO-OBMP2 / RO-O2BMP2 must reproduce
+    OBMP2 / O2BMP2 (independent of the regression values above).'''
+    import pycmf
+    from pycmf.mol.roobmp2 import ROO2BMP2, ROOBMP2
+    rohf, rhf = mf_cache('h2o', 'rohf'), mf_cache('h2o', 'rhf')
+    kw = dict(bch_order=bch_order, conv_tol=1e-11, max_cycle=300, verbose=0)
+    pairs = [(ROOBMP2(rohf, frozen=frozen), pycmf.OBMP2(rhf, frozen=frozen)),
+             (ROO2BMP2(rohf, c_os=1.2, frozen=frozen), pycmf.O2BMP2(rhf, c_os=1.2, frozen=frozen))]
+    for ro, ref in pairs:
+        assert abs(ro.set(**kw).kernel() - ref.set(**kw).kernel()) < 1e-9
+        assert ro.converged
 
 
 # projection embedding of one water molecule in a water dimer, PBE
@@ -116,7 +158,20 @@ def test_embedding_double_hybrid_in_dft(dimer, dimer_ks):
     assert abs(m.dip_moment(verbose=0)[2]) < 0.5
 
 
+@pytest.mark.filterwarnings('ignore::pycmf.core.status.ExperimentalWarning')
+def test_frozen_core_not_available(mf_cache):
+    import pycmf
+    from pycmf.downfold.obdf import OBDF
+    from pycmf.mol.oodh import UOODH
+    with pytest.raises(NotImplementedError):
+        UOODH(mf_cache('oh'), frozen=1)
+    m = pycmf.OBMP2(mf_cache('h2o', 'rhf'), frozen=1, verbose=0)
+    m.kernel()
+    with pytest.raises(NotImplementedError):
+        OBDF(m, 4, 4)
+
+
 def test_experimental_methods_are_not_exported():
     import pycmf
-    for name in ('ROOBMP2', 'KOBMP2', 'KUOBMP2', 'KOBDF', 'EmbeddedOBDH'):
+    for name in ('ROOBMP2', 'ROO2BMP2', 'KOBMP2', 'KUOBMP2', 'KOBDF', 'EmbeddedOBDH'):
         assert not hasattr(pycmf, name)
