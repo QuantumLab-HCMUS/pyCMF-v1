@@ -50,9 +50,9 @@ def laplace_quadrature(xmin, xmax, n):
     '''Exponents t and weights w with sum_k w_k exp(-x t_k) ~ 1/x on [xmin, xmax].
 
     Least-squares fit of the relative error x sum_k w_k exp(-x t_k) - 1 on a
-    logarithmic grid (from the optimize/memory-speed branch).  With 8 points
-    the opposite-spin energy is within 1e-6 Ha of DF-MP2 for the test
-    molecules.
+    logarithmic grid (from the optimize/memory-speed branch).  With 10 points
+    the opposite-spin energy is within 2e-7 Ha of DF-MP2 for the test
+    molecules; the fit depends slightly on the SciPy version.
 
     Returns:
         t, w, max_rel_err

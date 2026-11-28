@@ -25,8 +25,10 @@ Rewrite of the molecular methods on a common core, prepared for publication.
   (`pyscf.data.elements.chemcore`, ECPs included).
 * `pycmf.mol.laplace` (experimental): Laplace-transformed DF opposite-spin energy E_OS for fixed
   orbitals, without the (ia|jb) tensor (N_aux x N_aux intermediates), with the least-squares
-  quadrature of the optimize/memory-speed branch; equals PySCF DF-MP2 `e_corr_os` to 2e-8 Ha
-  with the default 10 points (H2O, OH, C2H4, Ar). Not used by the self-consistent loop.
+  quadrature of the optimize/memory-speed branch; with the default 10 points it equals PySCF
+  DF-MP2 `e_corr_os` to 2e-8 Ha (H2O, OH, C2H4) and 2e-7 Ha (Ar/aug-cc-pVTZ); the fitted
+  quadrature varies slightly with the SciPy version (1.13 and 1.18 checked). Not used by the
+  self-consistent loop.
 
 ### Changed
 * Amplitude blocks are `(x, y, t, same_spin)`; the antisymmetrised same-spin amplitude is built
