@@ -92,9 +92,12 @@ Attribute & Default & Meaning \\
 \code{verbose}, \code{stdout} & from \code{mol} & output level and stream (\pyscf{} logger) \\
 \end{longtable}
 
-\code{frozen} orbitals are not supported for molecules: all orbitals are
-relaxed by the correlated Fock operator, and a value other than \code{None}
-or \code{0} raises \code{NotImplementedError}.
+\code{frozen=n} (an int, given to the constructor) removes the $n$ lowest
+occupied orbitals of each spin channel from the amplitudes. As in
+\code{KOBMP2}, these orbitals are still relaxed by the correlated Fock
+operator; frozen core changes the model, not the cost. The first cycle from
+HF orbitals equals frozen-core MP2. OO-DH and OBDF raise
+\code{NotImplementedError} for a frozen core.
 
 \subsection{Results}
 
@@ -446,6 +449,10 @@ The additional attribute \code{conv_tol_denom} (default $10^{-6}$) is the
 threshold on the difference between the amplitude denominators and the
 diagonals of the spin Fock matrices. \code{mo_energy} carries the spin
 energies as the tags \code{mo_ea} and \code{mo_eb}.
+
+\code{ROO2BMP2(mf, c_os=...)} is the spin-opposite-scaled variant (only
+opposite-spin amplitudes, scaled by \code{c_os}, which has to be given). For a
+closed shell both classes reproduce OBMP2 and O2BMP2.
 
 \section{Experimental: embedding in DFT}
 \label{sec:embedding}

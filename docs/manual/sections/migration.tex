@@ -72,7 +72,7 @@ e = mp.kernel()
   \item Convergence is tested on the energy and on $\bar f_{ia}$.
   \item DIIS uses the commutator $[F,D]$ per spin, with at most
         \code{diis_space} vectors.
-  \item \code{frozen} orbitals raise \code{NotImplementedError} for molecules.
+  \item \code{frozen=n} gives a frozen core for molecules (convention of \code{KOBMP2}).
   \item Not carried over: the second-order Koopmans correction
         \code{make_IPEA} for molecules, the CAS variants, the
         \code{stabilize_scf} helper (use \code{mf.stability()}), and the

@@ -20,6 +20,9 @@ slower k-point tests (symmetry, larger meshes, MPI; about two minutes). Toleranc
 | Total energies of version 0.2: OBMP2 (BCH 1 and 2, level shift, DF), O2BMP2, SCS-type scaling, MOM excited state, OBDF (5 active spaces, R and U), OBDH/O2BDH | all files | version 0.2 |
 | ⟨S²⟩ (determinant and corrected) and hyperfine couplings of OH | `test_properties.py` | version 0.2 |
 | RO-OBMP2, embedding with and without concentric localization | `test_experimental.py` | version 0.2 |
+| RO-OBMP2 and RO-O2BMP2 of a closed shell = OBMP2 and O2BMP2 (BCH 1 and 2, frozen core); RO-O2BMP2 of OH, CH₂, NH₂ | `test_experimental.py` | internal; open shells: this implementation |
+| Frozen core: first cycle = frozen-core MP2 (RHF, UHF, DF-UHF); first OBDH cycle = B2PLYP with frozen-core MP2; Γ-point KOBMP2 = molecular code | `test_obmp2.py`, `test_obdh.py`, `test_kobmp2.py` | `pyscf.mp`, internal |
+| Laplace-DF opposite-spin energy = DF-MP2 `e_corr_os` | `test_laplace.py` | `pyscf.mp.dfmp2`, `dfump2` |
 | Embedding: all atoms in the subsystem give the high-level method (OBMP2, OBDH); DFT-in-DFT with one functional gives the Kohn–Sham energy | `test_experimental.py` | internal, `pyscf.dft` |
 | OO-DH: analytic orbital gradient = finite differences (B2PLYP, PBE0-DH open shell, OO-MP2); OO-MP2 and OO-B2PLYP against ORCA 4.1 (H₂O, NH₂); $a_c=0$ is hybrid DFT; relaxed dipole = finite field | `test_oodh.py` | ORCA 4.1.0, internal |
 | Named double hybrids are their four parameters; `'PBE0-2'` is not parsed as a difference | `test_obdh.py` | internal |

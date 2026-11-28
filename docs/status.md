@@ -8,13 +8,14 @@ with respect to 0.2.
 
 | Method | Module | Checked against | Open points |
 | --- | --- | --- | --- |
-| OBMP2 (R, U; exact and DF integrals) | `mol/obmp2.py` | MP2 at the first cycle; 0.2 energies to 1e-10 Ha | no frozen core, no analytic gradients |
-| O2BMP2 | `mol/obmp2.py` | 0.2 energies (amplitude scaling) | no O(N⁴) Laplace algorithm; no recommended `c_os` |
+| OBMP2 (R, U; exact and DF integrals) | `mol/obmp2.py` | MP2 at the first cycle (also frozen-core MP2 with `frozen=n`); 0.2 energies to 1e-10 Ha; Γ-point KOBMP2 (also frozen core) | no analytic gradients |
+| O2BMP2 | `mol/obmp2.py` | 0.2 energies (amplitude scaling) | Laplace-DF opposite-spin energy available only as a separate function (`mol/laplace.py`), not in the self-consistent loop; no recommended `c_os` |
 | state-specific (MOM, IMOM) | `core/occupation.py` | 0.2 energies | open-shell singlets are spin-mixed determinants |
 | OBDF | `downfold/obdf.py` | FCI and OBMP2 limits; 0.2 energies | FCIDUMP for restricted references only |
 | OBDH, O2BDH | `mol/obdh.py` | OBMP2 and hybrid-DFT limits; 0.2 energies | parameters of the published double hybrids, not re-optimised; no published benchmark |
 | OO-DH (orbital-optimized double hybrid) | `mol/oodh.py` | orbital gradient = finite differences (1e-8); ORCA 4.1 OO-RI-MP2 (6e-8 Eh) and OO-RI-B2PLYP for H₂O and NH₂ (orbital-optimization lowering to 1e-8 Eh); hybrid-DFT limit; relaxed dipole = finite field | **experimental**: unrestricted only, four-index blocks in memory (no batching), no analytic nuclear gradients, no frozen core |
 | RO-OBMP2 | `mol/roobmp2.py` | 0.2 energies to 1e-10 Ha | **experimental**: no formal derivation, no DIIS, no benchmark |
+| RO-O2BMP2 | `mol/roobmp2.py` (`ROO2BMP2`) | closed-shell limit = O2BMP2 (1e-11 Ha, BCH 1 and 2, with frozen core); ⟨S²⟩ = S(S+1); open-shell energies are regression values of this implementation | **experimental**: open shells not checked against an independent code |
 | embedding + concentric localization | `embed/` | 0.2 energies to 1e-10 Ha; whole system = high-level method; DFT-in-DFT = Kohn–Sham | **experimental**: unrestricted formulation only; no published benchmark |
 | k-point OBMP2 and O2BMP2 (closed shell) | `pbc/kobmp2.py`, `kbch.py`, `kintegrals.py`, `ksymm.py` | previous four-index implementation, cycle by cycle, to 1e-10 Ha; KMP2 at the first cycle; molecular code at the Γ point | **experimental**: rewritten (see [kpoints.md](kpoints.md)), no published benchmark yet |
 | k-point OBMP2 (unrestricted) | `pbc/kuobmp2.py` | — | **experimental**: known inconsistency, see below |
@@ -106,7 +107,7 @@ numbers has been re-run with this version yet.
 - DIIS uses the commutator $[F,D]$ per spin; the history is limited to
   `diis_space` vectors.
 - The integral transformation is restricted to the blocks that are needed.
-- `frozen` orbitals raise `NotImplementedError` instead of failing later.
+- `frozen=n` (molecules): frozen core with the convention of `KOBMP2`; not available for OO-DH and OBDF.
 - Not carried over: the second-order correction to Koopmans ionization
   potentials and electron affinities (`make_IPEA`), the CAS variants
   (`obmp2_cas.py`, `uobmp2_cas.py`, `uobmp2_cas_scf.py`), the unused

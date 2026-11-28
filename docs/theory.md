@@ -107,10 +107,13 @@ version 0.2; the second-order form is the default now.
 One cycle needs the integrals $(ia|jb)$, $(ia|pb)$ and $(ia|jp)$ and
 contractions that scale as $o^2v^2N$ (first order) and $o^2v^3$ (second
 order), i.e. $O(N^5)$ like MP2. With exact integrals the first pair is
-transformed once per cycle, $(ia|\mu\nu)$; with density fitting the
-three-index tensors $B^Q_{pa}$, $B^Q_{ip}$ are used. Memory is dominated by
-the amplitudes, $O(o^2v^2)$, and the three-index or half-transformed
+transformed once per cycle, $(ia|\mu\nu)$; with density fitting only
+$B^Q_{ia}$ is stored, and $B^Q_{pa}$, $B^Q_{ip}$ are rebuilt per auxiliary batch
+in the first-order term. Memory is dominated by the amplitudes,
+$O(o^2v^2)$, and the half-transformed (exact) or $O(N_{\rm aux}ov)$ (DF)
 integrals.
+
+`frozen=n` removes the n lowest occupied orbitals of each spin channel from the amplitudes; they are still relaxed by the correlated Fock operator, as in `KOBMP2`. Frozen core changes the model, not the cost.
 
 ## 2. O2BMP2
 
@@ -120,7 +123,10 @@ $v$, so it changes orbitals and orbital energies and not only the energy.
 There is no universal $c_{\rm OS}$; the published choices are 1.2
 (singlet–triplet gaps, charge-transfer excitations), 1.1 (ionization
 potentials) and 1.7 (inverted singlet–triplet gaps). `pycmf.O2BMP2` therefore
-has no default. A Laplace-transform $O(N^4)$ algorithm is not implemented.
+has no default. The self-consistent loop has no Laplace-transform $O(N^4)$
+algorithm; `pycmf.mol.laplace` (experimental) evaluates the Laplace-DF
+opposite-spin energy $E_{\rm OS}$ for given orbitals, which is
+$(2c - c^2)^{-1}$ times the first-cycle O2BMP2 correlation energy.
 
 ## 3. OBDH and O2BDH
 

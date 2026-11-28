@@ -10,6 +10,33 @@ and this project adheres to Semantic Versioning.
 Rewrite of the molecular methods on a common core, prepared for publication.
 
 ### Added
+* `ROO2BMP2` in `pycmf.mol.roobmp2` (experimental): spin-opposite-scaled RO-OBMP2
+  (`ROO2BMP2(mf, c_os=...)`, only opposite-spin amplitudes); the determinant stays a spin
+  eigenfunction. For a closed shell it reproduces O2BMP2 (1e-11 Ha, BCH orders 1 and 2, with
+  and without frozen core); the open-shell regression values (OH, CH2, NH2; 6-31G,
+  c_os = 1.2) come from this implementation.
+* Frozen core for molecules (OBMP2, O2BMP2, OBDH, RO-OBMP2): `frozen=n` removes the n lowest
+  occupied orbitals of each spin channel from the amplitudes; as in `KOBMP2` they are still
+  relaxed by the correlated Fock operator. Checks: first cycle = PySCF frozen-core MP2 (RHF,
+  UHF, DF-UHF); first OBDH cycle = B2PLYP with frozen-core MP2; converged energies equal
+  Gamma-point KOBMP2 with the same frozen set. Frozen core changes the model, not the cost.
+  OO-DH and OBDF raise `NotImplementedError`.
+* `pycmf.mol.laplace` (experimental): Laplace-transformed DF opposite-spin energy E_OS for fixed
+  orbitals, without the (ia|jb) tensor; equals PySCF DF-MP2 `e_corr_os` to 2e-7 Ha with 32
+  points. Not used by the self-consistent loop.
+
+### Changed
+* `mol/integrals.py`: `DFInts` stores only B^Q_ia; the general-index three-index tensors of the
+  first-order term are rebuilt per auxiliary batch (C2H4/cc-pVTZ: 30 MB -> 2 MB of MO
+  three-index tensors, same energy and time).
+* `mol/bch.py`: the two Fock-amplitude products of the second-order term are written as
+  (batched) GEMMs; identical results, 1.1-1.5x faster for that function.
+
+### Fixed
+* CI: the workflow ran on pushes to `master`, which does not exist in this repository; it now
+  runs on `main`. Two lint errors that made `ruff check` fail were removed.
+
+### Added (rewrite)
 * `pycmf.OODH` (experimental): orbital-optimized double hybrids (B2PLYP, PBE0-DH, ...,
   OO-MP2 as the limit, spin-component scaling), variational in the orbitals with the exact
   orbital gradient; relaxed density. Replaces `oo_dh.py`, whose orbital gradient was not the

@@ -18,8 +18,10 @@ reference; \code{help(pycmf.OBMP2)} prints them.
 \apientry{OBMP2(mf, frozen=None, mo_coeff=None, mo_occ=None, **kwargs)}{%
 Returns \code{UOBMP2} for a UHF or ROHF reference and \code{ROBMP2}
 otherwise. \code{mo_coeff} and \code{mo_occ} replace the starting orbitals and
-occupations of \code{mf}. \code{frozen} must be \code{None} or 0. Keyword
-arguments are set as attributes.}
+occupations of \code{mf}. \code{frozen=n} (an int) removes the $n$ lowest
+occupied orbitals of each spin channel from the amplitudes; they are still
+relaxed by the correlated Fock operator. Keyword arguments are set as
+attributes.}
 
 \apientry{O2BMP2(mf, c_os=None, frozen=None, mo_coeff=None, mo_occ=None, **kwargs)}{%
 OBMP2 with \code{c_ss=0} and the given \code{c_os}. Raises
@@ -121,6 +123,15 @@ Module functions \code{noci.solve(H, S, lindep=1e-7)} and
 \apientry{class roobmp2.ROOBMP2(UOBMP2)}{%
 \code{ROOBMP2(mf, frozen=None, mo_coeff=None, mo_occ=None)}; ROHF reference,
 experimental.}
+
+\apientry{class roobmp2.ROO2BMP2(ROOBMP2)}{%
+\code{ROO2BMP2(mf, c_os=None, frozen=None, mo_coeff=None, mo_occ=None)};
+RO-OBMP2 with \code{c_ss=0} and the given \code{c_os} (mandatory); experimental.}
+
+\apientry{laplace.sos_mp2_energy(mp, c_os=None, nquad=32)}{%
+$c_{\rm OS}E_{\rm OS}$ from Laplace-transformed density fitting on the orbitals
+of \code{mp}; \code{laplace.os_energy(with_df, mo_energy, mo_coeff, nocc, nquad=32)}
+returns $E_{\rm OS}$. Experimental; not used by the self-consistent loop.}
 
 \section{Properties: \texttt{pycmf.properties}}
 
