@@ -8,6 +8,7 @@ from the three-index tensors of the KOBMP2 calculation.
 '''
 
 import numpy
+from pyscf import cc
 from pyscf.pbc import gto, scf
 from pycmf.pbc import KOBMP2
 
@@ -36,7 +37,6 @@ for scheme in ('static', 'linear', 'dynamic'):
 print('h2eff block (k1, k2, k3) = (1, 2, 3): norm %.6f' % numpy.linalg.norm(ham.get_h2eff(1, 2, 3)))
 
 # many-body solvers work on the real Hamiltonian of the supercell (4 unit cells)
-from pyscf import cc
 h1s, h2s, e0, nelec = ham.supercell()
 mf_sc = ham.as_scf().run()
 e_cc = cc.CCSD(mf_sc).run().e_tot / 4
