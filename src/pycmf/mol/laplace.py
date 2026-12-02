@@ -55,34 +55,124 @@ from scipy.optimize import least_squares
 from scipy.special import exprel
 
 
+def _quad_resid(t, w, x):
+    return (numpy.exp(-numpy.outer(x, t)) @ w) * x - 1
+
+
+def _quad_weights(t, x):
+    a = numpy.exp(-numpy.outer(x, t)) * x[:, None]
+    return numpy.linalg.lstsq(a, numpy.ones_like(x), rcond=None)[0]
+
+
+def _quad_extrema(t, w, r, k, ngrid=4000):
+    '''2k+1 alternating extrema of the error on [1, r] (end points included),
+    refined by golden-section search in log x.'''
+    lx = numpy.linspace(0, numpy.log(r), ngrid)
+    e = _quad_resid(t, w, numpy.exp(lx))
+    idx = [0] + list(numpy.nonzero((e[1:-1] - e[:-2]) * (e[2:] - e[1:-1]) <= 0)[0] + 1) \
+        + [ngrid - 1]
+    pts = []
+    for i in idx:
+        if pts and (e[i] > 0) == (e[pts[-1]] > 0):
+            if abs(e[i]) > abs(e[pts[-1]]):
+                pts[-1] = i
+        else:
+            pts.append(i)
+    while len(pts) > 2 * k + 1:
+        pts.pop(0 if abs(e[pts[0]]) < abs(e[pts[-1]]) else -1)
+    g = (numpy.sqrt(5) - 1) / 2
+    xs = []
+    for i in pts:
+        if i in (0, ngrid - 1):
+            xs.append(lx[i])
+            continue
+        lo, hi, sgn = lx[i - 1], lx[i + 1], numpy.sign(e[i])
+        for _ in range(30):
+            c, d = hi - g * (hi - lo), lo + g * (hi - lo)
+            fc, fd = _quad_resid(t, w, numpy.exp([c, d])) * sgn
+            if fc > fd:
+                hi = d
+            else:
+                lo = c
+        xs.append(.5 * (lo + hi))
+    return numpy.exp(xs), abs(e).max()
+
+
+def _quad_remez(t, w, r, k, maxiter=20):
+    '''Remez exchange: exponents and weights for which the relative error
+    equioscillates at 2k+1 points (the minimax solution).  Returns the best
+    (max error, t, w) seen, or None if no alternation set was found.'''
+    sgn = (-1.) ** numpy.arange(2 * k + 1)
+    xa, emax = _quad_extrema(t, w, r, k)
+    best = None
+    e = 0.
+    for _ in range(maxiter):
+        if len(xa) != 2 * k + 1:
+            break
+
+        def eqs(q):
+            q = numpy.clip(q, -80., 80.)
+            return _quad_resid(numpy.exp(q[:k]), numpy.exp(q[k:2 * k]), xa) - sgn * q[-1]
+
+        q0 = numpy.concatenate([numpy.log(t), numpy.log(w), [e]])
+        q = least_squares(eqs, q0, method='lm', xtol=1e-15, ftol=1e-15, gtol=1e-15,
+                          max_nfev=200 * k).x
+        t, w, e = numpy.exp(q[:k]), numpy.exp(q[k:2 * k]), q[-1]
+        xa, emax = _quad_extrema(t, w, r, k)
+        if best is None or emax < best[0]:
+            best = (emax, t, w)
+        if emax <= abs(e) * (1 + 1e-3):
+            break
+    return best
+
+
 def laplace_quadrature(xmin, xmax, n):
     '''Exponents t and weights w with sum_k w_k exp(-x t_k) ~ 1/x on [xmin, xmax].
 
-    Least-squares fit of the relative error x sum_k w_k exp(-x t_k) - 1 on a
-    logarithmic grid (from the optimize/memory-speed branch).  With 10 points
-    the opposite-spin energy is within 2e-7 Ha of DF-MP2 for the test
-    molecules; the fit depends slightly on the SciPy version.
+    The relative error x sum_k w_k exp(-x t_k) - 1 is made small in the max
+    norm.  The fit is done on [1, R], R = xmax/xmin, and scaled.  First the
+    exponents are fitted by least squares with the weights eliminated
+    (variable projection, the weights being the linear least-squares
+    solution for given exponents), starting from the best of a few
+    logarithmically spaced (trapezoid-rule) sets of exponents; then a Remez
+    exchange moves the result to the minimax solution, in which the error
+    equioscillates at 2n+1 points.  For R = 42 the max relative error with
+    6, 8 and 10 points is 9e-5, 2e-6 and 5e-8 (the former plain least-squares
+    fit: 2e-4, 3e-5 and 8e-6).  Without positive weights or when the
+    exchange fails, the least-squares result is kept.
 
     Returns:
         t, w, max_rel_err
     '''
     if xmin <= 0:
         raise ValueError('The Laplace quadrature needs a positive gap.')
-    x = numpy.exp(numpy.linspace(numpy.log(xmin), numpy.log(xmax), 300))
-    t0 = numpy.exp(numpy.linspace(numpy.log(.3 / xmax), numpy.log(6. / xmin), n))
+    r = max(xmax / xmin, 1. + 1e-8)
+    x = numpy.exp(numpy.linspace(0, numpy.log(r), 60 * n + 100))
 
-    def resid(p):
-        # bounded exponents keep the trial steps of the fit finite
-        p = numpy.clip(p, -60., 60.)
-        t, w = numpy.exp(p[:n]), numpy.exp(p[n:])
-        return (numpy.exp(-numpy.outer(x, t)) @ w) * x - 1
+    def resid(lt):
+        t = numpy.exp(numpy.clip(lt, -60., 60.))
+        return _quad_resid(t, _quad_weights(t, x), x)
 
-    w0 = numpy.linalg.lstsq(numpy.exp(-numpy.outer(x, t0)) * x[:, None],
-                            numpy.ones_like(x), rcond=None)[0]
-    p0 = numpy.concatenate([numpy.log(t0), numpy.log(numpy.abs(w0) + 1e-8)])
-    sol = least_squares(resid, p0, method='lm', max_nfev=4000)
-    p = numpy.clip(sol.x, -60., 60.)
-    return numpy.exp(p[:n]), numpy.exp(p[n:]), abs(resid(p)).max()
+    start = None
+    for a in (.02, .05, .1, .2, .4):
+        for b in (1., 2., 4., 8., 16.):
+            lt = numpy.linspace(numpy.log(a / r), numpy.log(b), n)
+            e = abs(resid(lt)).max()
+            if start is None or e < start[0]:
+                start = (e, lt)
+    lt = least_squares(resid, start[1], method='lm', xtol=1e-15, ftol=1e-15, gtol=1e-15,
+                       max_nfev=300 * n).x
+    t = numpy.exp(numpy.clip(lt, -60., 60.))
+    w = _quad_weights(t, x)
+    xf = numpy.exp(numpy.linspace(0, numpy.log(r), 4000))
+    best = (abs(_quad_resid(t, w, xf)).max(), t, w)
+    if (w > 0).all():
+        rem = _quad_remez(t, w, r, n)
+        if rem is not None and rem[0] < best[0]:
+            best = rem
+    err, t, w = best
+    order = numpy.argsort(t)
+    return t[order] / xmin, w[order] / xmin, err
 
 
 def cached_quadrature(cache, xmin, xmax, n, log=None, margin=.15):
@@ -114,6 +204,28 @@ def cached_quadrature(cache, xmin, xmax, n, log=None, margin=.15):
     if cache is not None:
         cache[n] = (lo, hi, t, w, err)
     return t, w, err
+
+
+def natural_aux(b, thresh):
+    '''Natural auxiliary functions: the eigenvectors U of W = sum_s B_s B_s^T
+    with eigenvalue above ``thresh`` (absolute), and the factors U^T B_s.
+
+    (ia|jb) ~ sum_Q (U^T B)_Q,ia (U^T B)_Q,jb drops the components of the
+    auxiliary basis that the occupied-virtual products hardly use; the error
+    of (ia|jb) is bounded by the discarded eigenvalues.  M. Kallay,
+    J. Chem. Phys. 141, 244113 (2014).  For six waters/cc-pVDZ the
+    thresholds 1e-6, 1e-5 and 1e-4 keep 84, 72 and 58% of the functions and
+    change E_os by 7e-9, 2e-7 and 3e-6 Ha.
+
+    Args:
+        b : one array (naux, ...) per spin channel
+    '''
+    naux = b[0].shape[0]
+    flat = [x.reshape(naux, -1) for x in b]
+    w = sum(numpy.dot(x, x.T) for x in flat)
+    ev, u = numpy.linalg.eigh(w)
+    u = u[:, ev > thresh]
+    return [lib.dot(u.T, x).reshape((-1,) + b[i].shape[1:]) for i, x in enumerate(flat)]
 
 
 def _bov(with_df, c, nocc):
@@ -167,7 +279,7 @@ def os_energy(with_df, mo_energy, mo_coeff, nocc, nquad=10, verbose=None):
         p = []
         for s in range(1 if closed else 2):
             bt = b[s] * numpy.exp(eia[s].ravel() * (.5 * tq))
-            p.append(lib.dot(bt, bt.T))
+            p.append(numpy.dot(bt, bt.T))
         if closed:
             p.append(p[0])
         e -= wq * numpy.dot(p[0].ravel(), p[1].ravel())
@@ -176,7 +288,7 @@ def os_energy(with_df, mo_energy, mo_coeff, nocc, nquad=10, verbose=None):
 
 
 def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order=2,
-                          weight=1., ncore=None, nquad=10, verbose=None, quad=None):
+                          weight=1., ncore=None, nquad=8, verbose=None, quad=None, naf=None):
     '''O2BMP2 correlation potential (c_ss = 0) without the amplitudes.
 
     Same result as :func:`pycmf.mol.bch.correlation_potential` for the
@@ -200,6 +312,8 @@ def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order
         ncore : frozen occupied orbitals per channel
         quad : dict that keeps the quadrature between calls
             (:func:`cached_quadrature`)
+        naf : threshold of the natural auxiliary functions used in the
+            factors (:func:`natural_aux`); None keeps the whole basis
 
     Returns:
         v, c0, rdm  as :func:`pycmf.mol.bch.correlation_potential`
@@ -228,6 +342,14 @@ def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order
     sq = -c_os * wq * numpy.exp(-shift * tq)
     naux = ints._bov(0).shape[0]
     b = [ints._bov(s).reshape(naux, nocc[s], nvir[s]) for s in range(nchan)]
+    # the first-order term contracts with the full B; the factors may use
+    # the natural auxiliary functions
+    bfull, naux_full = b, naux
+    if naf:
+        b = natural_aux(b, naf)
+        naux = b[0].shape[0]
+        log.debug('Laplace: %d of %d natural auxiliary functions (threshold %g)',
+                  naux, naux_full, naf)
     ex = []
     for s in range(nchan):
         x = numpy.exp(eia[s][None] * tq[:, None, None])
@@ -269,7 +391,7 @@ def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order
     m = [None] * nchan
     ft = [numpy.zeros(o * v) for o, v in zip(nocc, nvir)]
     for x, y in pairs:
-        bx = b[x].reshape(naux, -1)
+        bx = bfull[x].reshape(naux_full, -1)
         fov = fock[x][:nocc[x], nocc[x]:].ravel()
         for q0, q1, sw in batches():
             lq, rq = facs(x, q0, q1), facs(y, q0, q1)
@@ -300,8 +422,9 @@ def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order
     #   c1_y[oo] += t.d (contracted over i,a,b),  c1_y[vv] -= t.d (over i,a,j)
     #   c1_x[oo] += t.fv (over a,j,b),            c1_x[vv] += t.fo (over i,j,b)
     #   r_occ_x, r_vir_x from t.t,                c0 -= weight <t, d>
-    # For a point p and a batch of points q, sr = R^q R^p.T and sd = L^q d^p.T
-    # are (naux, naux) blocks; yr = sum_q s_q sd.T R^q, yl = sum_q s_q sr.T L^q.
+    # For points p, q: sr = R^q R^p.T and sd = L^q d^p.T are (naux, naux)
+    # blocks; yl^p = sum_q s_q sr.T L^q, yr^p = sum_q s_q sd.T R^q, and
+    # c0 -= weight sum_p s_p <yr^p, R^p>.
     for x, y in pairs:
         ox, vx, oy, vy = nocc[x], nvir[x], nocc[y], nvir[y]
         foo = fock[x][:ox, :ox]
@@ -316,14 +439,14 @@ def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order
             yl = numpy.zeros((naux, ox * vx))
             for q0, q1, sw in batches():
                 lq, rq = facs(x, q0, q1), facs(y, q0, q1)
-                sr = lib.dot(rq, rp.T)
                 sd = lib.dot(lq, dp.T)
-                c0 -= weight * sq[p] * numpy.dot(sw, numpy.einsum('qP,qP->q', sd, sr))
                 sd *= sw[:, None]
-                sr *= sw[:, None]
                 lib.dot(sd.T, rq, 1., yr, 1.)
+                sr = lib.dot(rq, rp.T)
+                sr *= sw[:, None]
                 lib.dot(sr.T, lq, 1., yl, 1.)
                 sd = sr = lq = rq = None
+            c0 -= weight * sq[p] * numpy.dot(yr.ravel(), rp.ravel())
             yr = yr.reshape(naux, oy, vy)
             rp = rp.reshape(naux, oy, vy)
             c1[y][:oy, :oy] += sq[p] * lib.einsum('Qjb,Qkb->jk', yr, rp)
@@ -411,7 +534,8 @@ def os_lagrangian(b, mo_energy, nocc, c_os=1., nquad=10, verbose=None, quad=None
         p = []
         for s in range(2):
             bt = (bov[s] * numpy.exp(eia[s] * (.5 * t))).reshape(naux, -1)
-            p.append(lib.dot(bt, bt.T))
+            # numpy evaluates X X^T with syrk: half the work of a GEMM
+            p.append(numpy.dot(bt, bt.T))
         e_os -= wt * numpy.dot(p[0].ravel(), p[1].ravel())
         for s in range(2):
             no, nv = eo[s].size, ev[s].size

@@ -184,6 +184,9 @@ class UOODH(_OBDHMixin, UOBMP2):
 
     e_pt2 = None
     e_dh = None
+    # the Laplace cost is linear in the number of points here (n_q^2 for the
+    # OBMP2 potential): 10 points, 3e-8 Ha in E_os for six waters/cc-pVDZ
+    laplace_nquad = 10
     _keys = UOBMP2._keys | _OBDHMixin._obdh_keys | {'e_pt2', 'e_dh'}
 
     def __init__(self, mf, frozen=None, mo_coeff=None, mo_occ=None):

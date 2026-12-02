@@ -133,7 +133,14 @@ through the HF Fock matrix; it is not diagonal in the orbitals whose energies
 enter the denominators, so the two quadrature sums do not merge. The same
 holds for O2BDH. OBMP2 and OBDH ($c_{\rm SS}\neq 0$) have no Laplace route:
 the same-spin exchange $(ia|jb)(ib|ja)$ does not factorise over the auxiliary
-index.
+index. The FLOP ratio to the amplitude path is about
+$4n_q^2N_{\rm aux}/(ov)$, 26 for twelve waters/cc-pVDZ, so the Laplace loop
+is slower than the amplitudes for the sizes tested (2.7 times for twelve
+waters). The quadrature is the minimax one (Remez exchange on the relative
+error of $\sum_q w_q e^{-x\tau_q}\approx 1/x$), so 8 points suffice where a
+least-squares fit needed 10; `laplace_naf` further restricts the factors to the
+natural auxiliary functions, the eigenvectors of $\sum_s B_sB_s^{\rm T}$ above a
+threshold (Kállay 2014).
 `pycmf.mol.laplace.sos_mp2_energy` evaluates the Laplace-DF opposite-spin energy
 $E_{\rm OS}$ for given orbitals, which is $(2c - c^2)^{-1}$ times the
 first-cycle O2BMP2 correlation energy.

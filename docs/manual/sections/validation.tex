@@ -64,7 +64,7 @@ $\langle S^2\rangle$ and hyperfine couplings of OH & \code{test_properties.py} &
 RO-OBMP2 and embedding; embedding limits & \code{test_experimental.py} & 0.2, \code{pyscf.dft} \\
 Named double hybrids equal their four parameters & \code{test_obdh.py} & internal \\
 OO-DH: orbital gradient = finite differences; OO-MP2 and OO-B2PLYP against ORCA; $a_c=0$ is hybrid DFT; relaxed dipole = finite field & \code{test_oodh.py} & ORCA 4.1, internal \\
-Laplace-DF: $E_{\mathrm{OS}}$ = DF-MP2; O2BMP2, O2BDH and OO-DH with \code{laplace=True} = amplitude path; OO-DH gradient = finite differences of the Laplace energy; OBDF after a Laplace loop & \code{test_laplace.py} & \code{pyscf.mp}, internal \\
+Laplace-DF: minimax quadrature (equioscillation); $E_{\mathrm{OS}}$ = DF-MP2; natural auxiliary functions; O2BMP2, O2BDH and OO-DH with \code{laplace=True} = amplitude path; OO-DH gradient = finite differences of the Laplace energy; OBDF after a Laplace loop & \code{test_laplace.py} & \code{pyscf.mp}, internal \\
 Transition dipole: L\"owdin pair in the full CI space; $\langle 0|\mu|i\to a\rangle=-\langle i|r|a\rangle$; OB-O2B-simple scripts & \code{test_transition.py} & \code{pyscf.fci}, scripts \\
 NOCI matrices against full CI (exact and direct integrals); diagonals; linear dependency; OB-O2B-simple scripts & \code{test_noci.py} & \code{pyscf.fci}, scripts \\
 KOBDF: KROBDF code, $\Gamma$ point, limits, sum rule, supercell solvers & \code{test_kobdf.py} & KROBDF, \code{pyscf.fci}, \code{pyscf.cc} \\
@@ -201,8 +201,10 @@ Script & Shows \\
   \item The $O(N^4)$ Laplace-transformed loop (\code{laplace=True}) is
         molecular, density-fitted, limited to $c_{\mathrm{SS}}=0$ (O2BMP2,
         O2BDH, OO-DH) and experimental; for O2BMP2 and O2BDH its
-        $n_q^2N_{\mathrm{aux}}^2$ prefactor makes it slower than the
-        amplitudes up to at least 60 occupied orbitals; KO2BMP2 has none.
+        $4n_q^2N_{\mathrm{aux}}^2ov$ cost is about $4n_q^2N_{\mathrm{aux}}/(ov)$
+        times the FLOPs of the amplitudes (26 for twelve waters/cc-pVDZ), so
+        it is slower than the amplitudes up to at least 60 occupied orbitals;
+        KO2BMP2 has none.
   \item Periodic code: closed-shell \code{KRHF} references only (except the
         old KUOBMP2), three-dimensional systems, Gaussian density fitting,
         no GPU path, no real arithmetic for $\Gamma$-only meshes, no

@@ -16,6 +16,19 @@ def test_quadrature(xmin, xmax):
     assert rel < 2e-4 and abs(rel - err) < 1e-4
 
 
+@pytest.mark.parametrize('n,tol', [(6, 1.5e-4), (8, 4e-6), (10, 1e-7)])
+def test_quadrature_minimax(n, tol):
+    '''Minimax quality on [1, 42]: the former least-squares fit gave 2e-4, 3e-5, 8e-6.'''
+    t, w, err = laplace.laplace_quadrature(1.2, 50.4, n)
+    x = numpy.exp(numpy.linspace(numpy.log(1.2), numpy.log(50.4), 20000))
+    rel = numpy.exp(-numpy.outer(x, t)) @ w * x - 1
+    assert abs(rel).max() < tol and abs(abs(rel).max() - err) < .1 * err
+    assert (w > 0).all() and (numpy.diff(t) > 0).all()
+    # the error equioscillates: 2n+1 alternating extrema of about equal size
+    pts, _ = laplace._quad_extrema(t * 1.2, w * 1.2, 42., n)
+    assert len(pts) == 2 * n + 1
+
+
 @pytest.mark.parametrize('name,kind', [('h2o', 'rhf'), ('oh', 'uhf')])
 def test_os_energy_matches_dfmp2(mf_cache, name, kind):
     mf = mf_cache(name, kind, df=True)
@@ -82,6 +95,23 @@ def test_scf_loop_fallback_without_stored_factors(mf_cache):
         e.append(m.kernel())
     assert abs(e[1] - e[0]) < 1e-10
     assert all(numpy.isfinite(e))
+
+
+@pytest.mark.parametrize('kind', ['rhf', 'uhf'])
+def test_natural_aux(mf_cache, kind):
+    '''laplace_naf: truncated auxiliary basis in the Laplace factors.'''
+    mf = mf_cache('h2o' if kind == 'rhf' else 'oh', kind, df=True)
+    m = pycmf.O2BMP2(mf, c_os=1.2, laplace=True)
+    ch = m._init_orbitals()
+    ref = m.build(*ch)
+    for naf, tol in ((1e-12, 1e-12), (1e-6, 1e-7)):
+        m.laplace_naf = naf
+        im = m.build(*ch)
+        assert abs(im.e_tot - ref.e_tot) < tol
+        assert max(abs(a - b).max() for a, b in zip(im.v, ref.v)) < 10 * tol
+    m.laplace_naf = 1e-6
+    m.verbose = 0
+    assert m.kernel() and m.converged
 
 
 @pytest.mark.parametrize('kind', ['rhf', 'uhf'])

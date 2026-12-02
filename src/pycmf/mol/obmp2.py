@@ -102,7 +102,13 @@ class OBMP2Base(lib.StreamObject):
             cycle instead of O(N_aux o^2 v^2 + o^2 v^3); OO-DH costs
             O(laplace_nquad N_aux^2 o v).  Experimental.
         laplace_nquad : int
-            Number of Laplace quadrature points.  Default 10.
+            Number of points of the minimax Laplace quadrature.  Default 8
+            (about 1e-7 Ha for six waters/cc-pVDZ; 10 points: 1e-8 Ha).
+        laplace_naf : float
+            OBMP2 potential with ``laplace=True``: threshold of the natural
+            auxiliary functions used in the Laplace factors (e.g. 1e-5:
+            72% of the basis and 2e-7 Ha for six waters/cc-pVDZ).  None (the
+            default) keeps the whole auxiliary basis.
 
     Saved results:
         converged : bool
@@ -124,11 +130,12 @@ class OBMP2Base(lib.StreamObject):
     diis_space = 8
     diis_start_cycle = 1
     laplace = False
-    laplace_nquad = 10
+    laplace_nquad = 8
+    laplace_naf = None
 
     _keys = {'conv_tol', 'conv_tol_grad', 'max_cycle', 'bch_order', 'c_os', 'c_ss',
              'level_shift', 'occupation', 'diis', 'diis_space', 'diis_start_cycle',
-             'laplace', 'laplace_nquad', 'mol', 'max_memory', 'frozen', 'with_df',
+             'laplace', 'laplace_nquad', 'laplace_naf', 'mol', 'max_memory', 'frozen', 'with_df',
              'mo_energy', 'mo_coeff', 'mo_occ', 'converged', 'e_tot', 'e_corr', 'e_ref',
              'e_hf'}
 
@@ -297,7 +304,7 @@ class OBMP2Base(lib.StreamObject):
             v, c0, rdm = laplace.correlation_potential(
                 ints, mo_energy, nocc, fock_hf, self.c_os, self.level_shift,
                 self.bch_order, self._occ, self._ncore(nocc), self.laplace_nquad,
-                self.verbose, self._laplace_quad)
+                self.verbose, self._laplace_quad, self.laplace_naf)
         else:
             blocks = self.make_amplitudes(mo_energy, mo_coeff, nocc, ints)
             v, c0, rdm = bch.correlation_potential(

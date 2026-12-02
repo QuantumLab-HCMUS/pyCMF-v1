@@ -136,20 +136,28 @@ Also takes \code{mo_coeff}, \code{mo_occ} as \code{ROOBMP2}. Returns \code{ROOBM
 $c_{\rm OS}E_{\rm OS}$ from Laplace-transformed density fitting on the orbitals
 of \code{mp}; \code{laplace.os_energy(with_df, mo_energy, mo_coeff, nocc, nquad=10)}
 returns $E_{\rm OS}$; \code{laplace.laplace_quadrature(xmin, xmax, n)} is the
-least-squares quadrature of $1/x$. Experimental.}
+minimax quadrature of $1/x$ (variable-projection fit and Remez exchange;
+returns \code{t, w, max_rel_err}). Experimental.}
 
-\apientry{laplace.correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order=2, weight=1., ncore=None, nquad=10, verbose=None, quad=None)}{%
+\apientry{laplace.correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order=2, weight=1., ncore=None, nquad=8, verbose=None, quad=None, naf=None)}{%
 O2BMP2 correlation potential $(v, c_0, \mathrm{rdm})$ from Laplace-transformed
 denominators, as \code{bch.correlation_potential}; used by \code{OBMP2.build}
-when \code{laplace=True} (attributes \code{laplace}, \code{laplace_nquad=10};
-needs \code{c_ss=0} and density fitting; also O2BDH and ROO2BMP2). Experimental.}
+when \code{laplace=True} (attributes \code{laplace}, \code{laplace_nquad=8},
+\code{laplace_naf=None}; needs \code{c_ss=0} and density fitting; also O2BDH and
+ROO2BMP2). \code{naf} restricts the Laplace factors to the natural auxiliary
+functions. Experimental.}
+
+\apientry{laplace.natural_aux(b, thresh)}{%
+Natural auxiliary functions (Kállay 2014): the eigenvectors of
+$\sum_s B_sB_s^{\rm T}$ with eigenvalue above \code{thresh}, applied to the
+factors \code{b} (one per spin channel).}
 
 \apientry{laplace.os_lagrangian(b, mo_energy, nocc, c_os=1., nquad=10, verbose=None, quad=None)}{%
 OO-DH energy $E_{\mathrm{OS}}$, $\gamma$ (exact derivative of the Laplace
 energy) and the integral part of the orbital gradient on semicanonical
 orbitals, as \code{oodh.mp2_lagrangian} with \code{c_ss=0}; used by
-\code{UOODH.build} when \code{laplace=True}. $O(n_q N_{\mathrm{aux}}^2 ov)$.
-Experimental.}
+\code{UOODH.build} when \code{laplace=True} (\code{UOODH.laplace_nquad=10}).
+$O(n_q N_{\mathrm{aux}}^2 ov)$. Experimental.}
 
 \apientry{laplace.cached_quadrature(cache, xmin, xmax, n, log=None, margin=.15)}{%
 Laplace quadrature on a range widened by \code{margin}, reused from the dict

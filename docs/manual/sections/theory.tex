@@ -260,7 +260,12 @@ of the Laplace energy. The quadrature is kept fixed during the loop
 points with the orbital energies and spoil the gradient. For O2BMP2 and
 O2BDH the second-order terms contract two amplitudes through the HF Fock
 matrix, which is not diagonal in the orbitals of the denominators, so the cost
-stays $O(n_q^2 N_{\mathrm{aux}}^2 ov)$; with $c_{\mathrm{SS}}\neq0$ there is no
+stays $O(n_q^2 N_{\mathrm{aux}}^2 ov)$, about $4n_q^2N_{\mathrm{aux}}/(ov)$
+times the FLOPs of the amplitude path; \code{laplace_naf} reduces
+$N_{\mathrm{aux}}$ in the factors to the natural auxiliary functions (Kállay).
+The quadrature is the minimax one: a Remez exchange makes the relative error
+of $\sum_q w_q e^{-x\tau_q}\approx 1/x$ equioscillate, so 8 points reach the
+accuracy that a least-squares fit had with 10; with $c_{\mathrm{SS}}\neq0$ there is no
 Laplace route, since the same-spin exchange $(ia|jb)(ib|ja)$ does not factorise
 over the auxiliary index.
 

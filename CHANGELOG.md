@@ -30,30 +30,41 @@ Rewrite of the molecular methods on a common core, prepared for publication.
   OO-DH and OBDF raise `NotImplementedError`. `frozen='auto'` takes PySCF's chemical core
   (`pyscf.data.elements.chemcore`, ECPs included).
 * `pycmf.mol.laplace` (experimental): Laplace-transformed DF opposite-spin energy E_OS for fixed
-  orbitals, without the (ia|jb) tensor (N_aux x N_aux intermediates), with the least-squares
-  quadrature of the optimize/memory-speed branch; with the default 10 points it equals PySCF
-  DF-MP2 `e_corr_os` to 2e-8 Ha (H2O, OH, C2H4) and 2e-7 Ha (Ar/aug-cc-pVTZ); the fitted
-  quadrature varies slightly with the SciPy version (1.13 and 1.18 checked).
-* O2BMP2 `laplace=True` (experimental; DF and `c_ss=0` only; `laplace_nquad`, default 10):
+  orbitals, without the (ia|jb) tensor (N_aux x N_aux intermediates); with the default 10 points
+  it equals PySCF DF-MP2 `e_corr_os` to 1e-7 Ha (H2O, OH).
+* `laplace.laplace_quadrature` is a minimax quadrature: the exponents are fitted by variable
+  projection (weights from linear least squares) from the best of a few logarithmically spaced
+  starts, then a Remez exchange makes the relative error equioscillate at 2n+1 points. On
+  [1, 42] the max relative error with 6, 8 and 10 points is 9e-5, 2e-6 and 5e-8, against 2e-4,
+  3e-5 and 8e-6 for the least-squares fit of the optimize/memory-speed branch, which also
+  depended on the SciPy version. For six waters/cc-pVDZ, 8 points give the O2BMP2 energy to
+  1e-7 Ha (the former 10 points: 1.6e-7 Ha) and 10 points to 1e-8 Ha.
+* O2BMP2 `laplace=True` (experimental; DF and `c_ss=0` only; `laplace_nquad`, default 8):
   the self-consistent loop builds the correlation potential from Laplace-transformed
   denominators (`laplace.correlation_potential`) without forming the amplitudes,
   O(n_q^2 N_aux^2 o v) per cycle instead of O(N_aux o^2 v^2 + o^2 v^3). RHF, UHF, ROO2BMP2,
   O2BDH, frozen core, level shift and BCH order 1 give the amplitude-based results to 1e-7 Ha
-  (energies, orbital energies and correlated 1-RDM). The prefactor is large: for water
-  clusters/cc-pVDZ (up to 60 occupied orbitals) one evaluation is about 4 times slower than the
-  amplitude path (6 waters: 11.6 s against 3.0 s). The n_q^2 is not removable here: the
-  second-order terms contract two amplitudes through the HF Fock matrix, which is not diagonal
-  in the orbitals whose energies enter the denominators. The factors of all points are kept in
-  memory when they fit (13.3 s to 11.6 s for 6 waters). OBDF after a Laplace loop builds the
-  amplitudes once on the converged orbitals. OBDH and OBMP2 (`c_ss != 0`) raise
-  `NotImplementedError`: the same-spin exchange does not factorise over the auxiliary index.
-* OO-DH `laplace=True` (experimental; DF and `c_ss=0`): `laplace.os_lagrangian` gives E_os,
-  gamma and the integral part of the orbital gradient in O(n_q N_aux^2 o v), linear in n_q:
-  the orbitals are semicanonical, so gamma is the exact derivative of the Laplace energy with
-  respect to F_oo and F_vv (divided differences of exp(e t)). The gradient is that of the
+  (energies, orbital energies and correlated 1-RDM). It is not faster than the amplitudes for
+  the sizes tested: the n_q^2 comes from the second-order terms, which contract two amplitudes
+  through the HF Fock matrix, and that matrix is not diagonal in the orbitals whose energies
+  enter the denominators. The FLOP ratio to the amplitude path is about 4 n_q^2 N_aux / (o v),
+  26 for twelve waters/cc-pVDZ. Water clusters/cc-pVDZ, one evaluation: 6 waters 5.5 s
+  (amplitudes 1.9 s; the first version 11.6 s against 3.0 s), 12 waters 70 s (amplitudes
+  26 s). `laplace_naf` (default None) uses natural auxiliary functions (Kallay 2014) in the
+  Laplace factors: 1e-5 keeps 72% of the basis, changes the energy by 4e-8 Ha (6 waters) and
+  gives 4.0 s and 46 s. The factors of all points are kept in memory when they fit, and the
+  constant is taken from the same intermediate as the oo potential (one product less). OBDF
+  after a Laplace loop builds the amplitudes once on the converged orbitals. OBDH and OBMP2
+  (`c_ss != 0`) raise `NotImplementedError`: the same-spin exchange does not factorise over the
+  auxiliary index.
+* OO-DH `laplace=True` (experimental; DF and `c_ss=0`; default 10 points): `laplace.os_lagrangian`
+  gives E_os, gamma and the integral part of the orbital gradient in O(n_q N_aux^2 o v), linear
+  in n_q: the orbitals are semicanonical, so gamma is the exact derivative of the Laplace energy
+  with respect to F_oo and F_vv (divided differences of exp(e t)). The gradient is that of the
   Laplace energy (finite differences to 1e-7); converged OH/6-31G energies equal the amplitude
-  path to 1e-8 Ha. For water clusters/cc-pVDZ the second-order part takes 3.8 s against 4.7 s
-  (6 waters) and 25 s against 103 s (12 waters, 60 occupied orbitals per spin).
+  path to 1e-8 Ha. Water clusters/cc-pVDZ, second-order part: 6 waters 2.5 s (amplitudes
+  4.7 s), 12 waters 19.6 s (amplitudes 103 s; 60 occupied orbitals per spin); E_os to 3e-8 Ha
+  for 6 waters. B B^T products use the symmetric BLAS routine (half the work).
 * The Laplace quadrature of a self-consistent loop (`laplace.cached_quadrature`) is fitted on a
   range widened by 15% on each side and kept while the gaps stay inside it; refitting at every
   cycle made the energy a non-smooth function of the orbitals (OO-DH gradient off by 1e-5).

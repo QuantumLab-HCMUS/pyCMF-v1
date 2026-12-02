@@ -150,8 +150,10 @@ density fitting an O2BMP2 cycle costs about 60--70\,\% of an OBMP2 cycle
 because the same-spin blocks are skipped. With density fitting,
 \code{laplace=True} replaces the amplitudes by a Laplace quadrature of the
 denominators ($O(N^4)$, experimental; also for O2BDH and OO-DH with
-\code{c_ss=0}); for O2BMP2 it pays off only for large numbers of occupied
-orbitals (Section~\ref{sec:theory-oodh}). The example
+\code{c_ss=0}). For OO-DH it is about five times faster than the amplitudes
+for twelve waters/cc-pVDZ; for O2BMP2 and O2BDH it is still 2.7 times slower
+there (1.8 times with \code{laplace_naf=1e-5}), see
+Section~\ref{sec:theory-oodh}. The example
 \code{examples/02-o2bmp2.py} shows the effect of \code{c_os} on the
 singlet--triplet gap of CH$_2$ (cc-pVTZ, density fitting):
 
