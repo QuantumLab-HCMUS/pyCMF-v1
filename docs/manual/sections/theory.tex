@@ -138,8 +138,13 @@ $(0,0)$ is Hartree--Fock.
 There is no universal value of $c_{\mathrm{OS}}$. The published choices are
 1.2 (singlet--triplet gaps, charge-transfer excitations), 1.1 (ionization
 potentials) and 1.7 (inverted singlet--triplet gaps). \code{pycmf.O2BMP2}
-therefore has no default. An $O(N^4)$ algorithm based on the Laplace
-transformation is not implemented.
+therefore has no default. With density fitting, \code{laplace=True} replaces
+the energy denominators by a Laplace quadrature,
+$t_{ia,jb} = -c_{\mathrm{OS}}\sum_q w_q \sum_{Q} B^Q_{ia}e^{\epsilon_{ia}\tau_q}
+B^Q_{jb}e^{\epsilon_{jb}\tau_q}$, and evaluates the whole correlation potential
+through $N_{\rm aux}\times N_{\rm aux}$ intermediates without forming the
+amplitudes: $O(n_q^2 N_{\rm aux}^2 o v)$ per cycle instead of
+$O(N_{\rm aux}o^2v^2 + o^2v^3)$ (experimental).
 
 \section{One-body double hybrids: OBDH and O2BDH}
 \label{sec:theory-obdh}
@@ -236,6 +241,28 @@ variational; OO-DH uses the exact gradient of the double-hybrid energy.
 With $a_x=a_c=1$ and no semilocal parts it is OO-MP2; with $a_c=0$ it is the
 hybrid functional. $c_{\mathrm{OS}}$ and $c_{\mathrm{SS}}$ scale the two spin
 components of $E_2$.
+
+With density fitting and $c_{\mathrm{SS}}=0$, \code{laplace=True} evaluates
+$E_2$, $\gamma$ and the two integral terms of the gradient from
+Laplace-transformed denominators without forming the amplitudes. In the
+semicanonical basis
+\begin{equation}
+  E_{\mathrm{OS}} = -\sum_q w_q \sum_{ia,jb} (ia|jb)^2\, e^{D_{iajb}\tau_q}
+\end{equation}
+depends on $f$ only through $e^{f_{oo}\tau}$ and $e^{-f_{vv}\tau}$, and
+$\gamma$ is taken as its exact derivative with respect to $f_{oo}$ and
+$f_{vv}$: $e^{\epsilon_i\tau}$ is replaced by the divided difference
+$(e^{\epsilon_i\tau}-e^{\epsilon_k\tau})/(\epsilon_i-\epsilon_k)$, which
+integrates to $-\sum tt$ when the quadrature is exact. Each term is a single
+sum over the points, $O(n_q N_{\mathrm{aux}}^2 ov)$, and the gradient is that
+of the Laplace energy. The quadrature is kept fixed during the loop
+(\code{laplace.cached_quadrature}); refitting at every cycle would move the
+points with the orbital energies and spoil the gradient. For O2BMP2 and
+O2BDH the second-order terms contract two amplitudes through the HF Fock
+matrix, which is not diagonal in the orbitals of the denominators, so the cost
+stays $O(n_q^2 N_{\mathrm{aux}}^2 ov)$; with $c_{\mathrm{SS}}\neq0$ there is no
+Laplace route, since the same-spin exchange $(ia|jb)(ib|ja)$ does not factorise
+over the auxiliary index.
 
 \section{State-specific excited states}
 \label{sec:theory-mom}

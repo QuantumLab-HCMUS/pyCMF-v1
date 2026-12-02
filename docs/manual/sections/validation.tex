@@ -16,14 +16,14 @@ Method & Checked against & Open points \\
 \bottomrule
 \endfoot
 OBMP2 (R, U; exact and DF) & MP2 at the first cycle (also frozen core); 0.2 energies to $10^{-10}$; $\Gamma$-point KOBMP2 & no analytic gradients \\
-O2BMP2 & 0.2 energies & Laplace-DF only for $E_{\rm OS}$, not in the loop; no recommended \code{c_os} \\
+O2BMP2 & 0.2 energies & \code{laplace=True}: $O(N^4)$ Laplace-DF loop (experimental); no recommended \code{c_os} \\
 MOM, IMOM & 0.2 energies & open-shell singlets are spin-mixed \\
 OBDF & FCI and OBMP2 limits; 0.2 energies & FCIDUMP for restricted references only \\
 OBDH, O2BDH & OBMP2 and hybrid-DFT limits; 0.2 energies & published parameters, not re-optimised; no benchmark \\
 RO-OBMP2 (exp.) & 0.2 energies to $10^{-10}$ & no formal derivation, no DIIS, no benchmark \\
 RO-O2BMP2 (exp.) & closed-shell limit = O2BMP2 & open shells: regression values of this implementation \\
 Embedding (exp.) & 0.2 energies; whole system and DFT-in-DFT limits & unrestricted only; no benchmark \\
-OO-DH (exp.) & orbital gradient = finite differences ($10^{-8}$); ORCA 4.1 OO-RI-MP2 ($6\times10^{-8}$) and OO-RI-B2PLYP (H$_2$O, NH$_2$; lowering to $10^{-8}$); hybrid-DFT limit; relaxed dipole = finite field & unrestricted only; four-index blocks in memory; no nuclear gradients \\
+OO-DH (exp.) & orbital gradient = finite differences ($10^{-8}$); ORCA 4.1 OO-RI-MP2 ($6\times10^{-8}$) and OO-RI-B2PLYP (H$_2$O, NH$_2$; lowering to $10^{-8}$); hybrid-DFT limit; relaxed dipole = finite field & unrestricted only; four-index blocks in memory; no nuclear gradients; \code{laplace=True} (DF, $c_{\mathrm{SS}}=0$): $O(n_q N_{\mathrm{aux}}^2ov)$ \\
 Transition dipoles (exp.) & full-CI expansion of the two determinants ($10^{-9}$); unrelaxed single excitation; OB-O2B-simple scripts ($10^{-7}$) & determinant-level moment; $\sqrt2$ singlet approximation \\
 NOCI (exp.) & $S$, $H$, $\mu$, $S^2$ against full CI ($10^{-9}$), also for a singular overlap; OB-O2B-simple scripts ($10^{-13}$ for the matrices) & effective Hamiltonians are model choices (issue 8) \\
 KOBMP2, KO2BMP2 (exp.) & 0.2 code cycle by cycle; KMP2 at the first cycle; molecular code at $\Gamma$ & no published benchmark yet \\
@@ -64,6 +64,7 @@ $\langle S^2\rangle$ and hyperfine couplings of OH & \code{test_properties.py} &
 RO-OBMP2 and embedding; embedding limits & \code{test_experimental.py} & 0.2, \code{pyscf.dft} \\
 Named double hybrids equal their four parameters & \code{test_obdh.py} & internal \\
 OO-DH: orbital gradient = finite differences; OO-MP2 and OO-B2PLYP against ORCA; $a_c=0$ is hybrid DFT; relaxed dipole = finite field & \code{test_oodh.py} & ORCA 4.1, internal \\
+Laplace-DF: $E_{\mathrm{OS}}$ = DF-MP2; O2BMP2, O2BDH and OO-DH with \code{laplace=True} = amplitude path; OO-DH gradient = finite differences of the Laplace energy; OBDF after a Laplace loop & \code{test_laplace.py} & \code{pyscf.mp}, internal \\
 Transition dipole: L\"owdin pair in the full CI space; $\langle 0|\mu|i\to a\rangle=-\langle i|r|a\rangle$; OB-O2B-simple scripts & \code{test_transition.py} & \code{pyscf.fci}, scripts \\
 NOCI matrices against full CI (exact and direct integrals); diagonals; linear dependency; OB-O2B-simple scripts & \code{test_noci.py} & \code{pyscf.fci}, scripts \\
 KOBDF: KROBDF code, $\Gamma$ point, limits, sum rule, supercell solvers & \code{test_kobdf.py} & KROBDF, \code{pyscf.fci}, \code{pyscf.cc} \\
@@ -197,8 +198,11 @@ Script & Shows \\
 
 \begin{itemize}
   \item No analytic gradients.
-  \item No $O(N^4)$ Laplace-transformed self-consistent algorithm for O2BMP2 or
-        KO2BMP2 (\code{pycmf.mol.laplace} gives only $E_{\rm OS}$ for fixed orbitals).
+  \item The $O(N^4)$ Laplace-transformed loop (\code{laplace=True}) is
+        molecular, density-fitted, limited to $c_{\mathrm{SS}}=0$ (O2BMP2,
+        O2BDH, OO-DH) and experimental; for O2BMP2 and O2BDH its
+        $n_q^2N_{\mathrm{aux}}^2$ prefactor makes it slower than the
+        amplitudes up to at least 60 occupied orbitals; KO2BMP2 has none.
   \item Periodic code: closed-shell \code{KRHF} references only (except the
         old KUOBMP2), three-dimensional systems, Gaussian density fitting,
         no GPU path, no real arithmetic for $\Gamma$-only meshes, no

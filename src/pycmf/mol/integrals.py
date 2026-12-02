@@ -163,8 +163,7 @@ class DFInts(_IntsBase):
         return lib.dot(self._bov(x).T, self._bov(y)).reshape(self._shape_ovov(x, y))
 
     def first_order(self, tbar, weight=1.):
-        c0 = 0.
-        c1 = [numpy.zeros((n, n)) for n in self.nmo]
+        ms = []
         for y in range(len(self.nmo)):
             no, nv = self.nocc[y], self.nmo[y] - self.nocc[y]
             m = None
@@ -173,8 +172,20 @@ class DFInts(_IntsBase):
                     continue
                 mx = lib.dot(self._bov(x), tb.reshape(-1, no * nv))
                 m = mx if m is None else m + mx
+            ms.append(m)
+        return self.first_order_from_m(ms, weight)
+
+    def first_order_from_m(self, ms, weight=1.):
+        '''``first_order`` from m^Q_kl = sum_{x,ia} B^Q_ia tbar[ia,kl], given as
+        one (naux, o*v) array (or None) per spin channel y.  Used by the
+        Laplace path (:mod:`pycmf.mol.laplace`), which builds m without the
+        amplitudes.'''
+        c0 = 0.
+        c1 = [numpy.zeros((n, n)) for n in self.nmo]
+        for y, m in enumerate(ms):
             if m is None:
                 continue
+            no, nv = self.nocc[y], self.nmo[y] - self.nocc[y]
             c0 -= weight * numpy.dot(self._bov(y).ravel(), m.ravel())
             # Build general-index tensors on the fly from AO integrals
             m = m.reshape(-1, no, nv)

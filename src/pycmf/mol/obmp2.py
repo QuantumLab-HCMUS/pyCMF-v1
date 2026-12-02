@@ -48,7 +48,7 @@ from pyscf.data import elements
 from pyscf.lib import logger
 
 from pycmf.core import amplitudes, occupation, scf_loop
-from pycmf.mol import bch, integrals
+from pycmf.mol import bch, integrals, laplace
 from pycmf import properties
 
 
@@ -95,6 +95,14 @@ class OBMP2Base(lib.StreamObject):
             DIIS extrapolation of the correlated Fock matrix.
         with_df :
             Density-fitting object.  None means exact integrals.
+        laplace : bool
+            c_ss = 0 and density fitting only (O2BMP2, ROO2BMP2, O2BDH, OO-DH):
+            Laplace-transformed denominators instead of the amplitudes.
+            The OBMP2 potential costs O(laplace_nquad^2 N_aux^2 o v) per
+            cycle instead of O(N_aux o^2 v^2 + o^2 v^3); OO-DH costs
+            O(laplace_nquad N_aux^2 o v).  Experimental.
+        laplace_nquad : int
+            Number of Laplace quadrature points.  Default 10.
 
     Saved results:
         converged : bool
@@ -115,11 +123,14 @@ class OBMP2Base(lib.StreamObject):
     diis = True
     diis_space = 8
     diis_start_cycle = 1
+    laplace = False
+    laplace_nquad = 10
 
     _keys = {'conv_tol', 'conv_tol_grad', 'max_cycle', 'bch_order', 'c_os', 'c_ss',
              'level_shift', 'occupation', 'diis', 'diis_space', 'diis_start_cycle',
-             'mol', 'max_memory', 'frozen', 'with_df', 'mo_energy', 'mo_coeff',
-             'mo_occ', 'converged', 'e_tot', 'e_corr', 'e_ref', 'e_hf'}
+             'laplace', 'laplace_nquad', 'mol', 'max_memory', 'frozen', 'with_df',
+             'mo_energy', 'mo_coeff', 'mo_occ', 'converged', 'e_tot', 'e_corr', 'e_ref',
+             'e_hf'}
 
     # number of electrons per occupied spatial orbital of one spin channel
     _occ = None
@@ -151,6 +162,7 @@ class OBMP2Base(lib.StreamObject):
         self._ints = None
         self._hf = None
         self._last = None
+        self._laplace_quad = {}
 
     # ---- spin handling: implemented by the restricted/unrestricted classes
     def _pack(self, chan):
@@ -197,6 +209,8 @@ class OBMP2Base(lib.StreamObject):
         log.info('max_cycle = %d', self.max_cycle)
         log.info('DIIS = %s, space = %d', self.diis, self.diis_space)
         log.info('integrals = %s', 'density fitting' if self.with_df is not None else 'exact')
+        if self.laplace:
+            log.info('Laplace-transformed denominators, %d points', self.laplace_nquad)
         log.info('max_memory %d MB (current use %d MB)', self.max_memory, lib.current_memory()[0])
         return self
 
@@ -238,8 +252,26 @@ class OBMP2Base(lib.StreamObject):
     def make_amplitudes(self, mo_energy, mo_coeff, nocc, ints=None):
         if ints is None:
             ints = self.ao2mo().update(mo_coeff, nocc)
-        return amplitudes.make_blocks(ints, mo_energy, nocc, self.c_os, self.c_ss,
-                                      self.level_shift)
+        blocks = amplitudes.make_blocks(ints, mo_energy, nocc, self.c_os, self.c_ss,
+                                        self.level_shift)
+        ncore = self._ncore(nocc)
+        if any(ncore):
+            # frozen core: no amplitude carries a frozen occupied index; the
+            # correlation potential still has rows for the frozen orbitals,
+            # as in KOBMP2
+            for x, y, t, _ in blocks:
+                t[:ncore[x]] = 0.
+                t[:, :, :ncore[y]] = 0.
+        return blocks
+
+    def _check_laplace(self):
+        if self.with_df is None:
+            raise RuntimeError('laplace=True needs density fitting (density_fit()).')
+        if self.c_ss != 0:
+            # the same-spin exchange (ia|jb)(ib|ja) does not factorise over
+            # the auxiliary index, so it would stay O(N^5)
+            raise NotImplementedError('laplace=True needs c_ss = 0 (O2BMP2, O2BDH, OO-DH '
+                                      'with c_ss=0).')
 
     def build(self, mo_energy, mo_coeff, nocc):
         '''Correlated Fock matrix and energy for a given set of orbitals.
@@ -259,17 +291,17 @@ class OBMP2Base(lib.StreamObject):
         fock_hf = [c.conj().T.dot(f).dot(c) for c, f in zip(mo_coeff, fock_hf_ao)]
 
         ints = self.ao2mo().update(mo_coeff, nocc)
-        blocks = self.make_amplitudes(mo_energy, mo_coeff, nocc, ints)
-        ncore = self._ncore(nocc)
-        if any(ncore):
-            # frozen core: no amplitude carries a frozen occupied index; the
-            # correlation potential still has rows for the frozen orbitals,
-            # as in KOBMP2
-            for x, y, t, _ in blocks:
-                t[:ncore[x]] = 0.
-                t[:, :, :ncore[y]] = 0.
-        v, c0, rdm = bch.correlation_potential(
-            ints, blocks, fock_hf, nocc, self.bch_order, weight=self._occ)
+        if self.laplace:
+            self._check_laplace()
+            blocks = None
+            v, c0, rdm = laplace.correlation_potential(
+                ints, mo_energy, nocc, fock_hf, self.c_os, self.level_shift,
+                self.bch_order, self._occ, self._ncore(nocc), self.laplace_nquad,
+                self.verbose, self._laplace_quad)
+        else:
+            blocks = self.make_amplitudes(mo_energy, mo_coeff, nocc, ints)
+            v, c0, rdm = bch.correlation_potential(
+                ints, blocks, fock_hf, nocc, self.bch_order, weight=self._occ)
         e_c = c0 + self._occ * sum(numpy.trace(x[:n, :n]) for x, n in zip(v, nocc))
 
         fock_ref_ao, e_ref, scale = self.get_reference(dm, h1e, vhf, fock_hf_ao, e_hf)
@@ -350,7 +382,11 @@ class OBMP2Base(lib.StreamObject):
         '''Intermediates of the converged solution (rebuilt if amplitudes
         are requested).'''
         if with_amplitudes:
-            return self.build(*self._channels())
+            ch = self._channels()
+            im = self.build(*ch)
+            if im.blocks is None:  # Laplace path: amplitudes only on request
+                im.blocks = self.make_amplitudes(*ch)
+            return im
         if self._last is None:
             raise RuntimeError('Run kernel() first.')
         return self._last

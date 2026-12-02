@@ -54,6 +54,12 @@ The functional is chosen as for OBDH (B2PLYP by default).  ``ax = ac = 1``
 with ``xc_x = xc_c = ''`` is OO-MP2; ``ac = 0`` is hybrid DFT.  ``c_os`` and
 ``c_ss`` scale the two spin components (spin-component-scaled OO-DH).
 Integrals are exact (four-index blocks in memory) or density fitted.
+
+With ``laplace=True`` (density fitting and ``c_ss = 0`` only) the
+opposite-spin energy, gamma and the integral part of the gradient come from
+Laplace-transformed denominators (:func:`pycmf.mol.laplace.os_lagrangian`)
+without the amplitudes, in O(n_q N_aux^2 o v) operations; the gradient is
+the exact one of the Laplace energy.
 '''
 
 import numpy
@@ -62,6 +68,7 @@ from pyscf import ao2mo, dft, gto, lib, scf
 from pyscf.lib import logger
 
 from pycmf.core import status
+from pycmf.mol import laplace
 from pycmf.mol.obdh import _OBDHMixin, double_hybrid
 from pycmf.mol.obmp2 import Intermediates, UOBMP2
 
@@ -198,6 +205,8 @@ class UOODH(_OBDHMixin, UOBMP2):
         log.info('max_cycle = %d', self.max_cycle)
         log.info('DIIS = %s, space = %d', self.diis, self.diis_space)
         log.info('integrals = %s', 'density fitting' if self.with_df is not None else 'exact')
+        if self.laplace:
+            log.info('Laplace-transformed denominators, %d points', self.laplace_nquad)
         return self
 
     def check_sanity(self):
@@ -235,7 +244,13 @@ class UOODH(_OBDHMixin, UOBMP2):
             c_sc.append(c.dot(u))
 
         ints = _Blocks(self, [(c[:, :n], c[:, n:]) for c, n in zip(c_sc, nocc)])
-        e_ss, e_os, gamma, w = mp2_lagrangian(ints, e_sc, nocc, self.c_os, self.c_ss)
+        if self.laplace:
+            self._check_laplace()
+            e_ss, e_os, gamma, w = laplace.os_lagrangian(
+                ints._b, e_sc, nocc, self.c_os, self.laplace_nquad,
+                logger.new_logger(self), self._laplace_quad)
+        else:
+            e_ss, e_os, gamma, w = mp2_lagrangian(ints, e_sc, nocc, self.c_os, self.c_ss)
         e_pt2 = self.c_ss * e_ss + self.c_os * e_os
 
         # response of the Kohn-Sham Fock matrix to gamma

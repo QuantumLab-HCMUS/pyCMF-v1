@@ -154,7 +154,13 @@ class OBDF(lib.StreamObject):
                              '(spin channel %d): the active space is not uniquely '
                              'defined.', s)
 
-        im = mp.build(mo_energy, mo_coeff, nocc)
+        # the active/external split needs the amplitudes: with laplace=True
+        # the converged orbitals are used, but this one build is done with them
+        laplace, mp.laplace = mp.laplace, False
+        try:
+            im = mp.build(mo_energy, mo_coeff, nocc)
+        finally:
+            mp.laplace = laplace
         occ_act, vir_act = [], []
         for s in range(nchan):
             mask = numpy.zeros(mo_coeff[s].shape[1], dtype=bool)

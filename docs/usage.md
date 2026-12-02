@@ -31,6 +31,7 @@ afterwards. A ROHF reference is converted to UHF form.
 | `occupation` | `'aufbau'` | `'mom'` or `'imom'` for state-specific calculations |
 | `diis`, `diis_space`, `diis_start_cycle` | `True, 8, 1` | DIIS on the correlated Fock matrix |
 | `with_df` | from `mf` | density-fitting object; `None` = exact integrals |
+| `laplace`, `laplace_nquad` | `False, 10` | DF and `c_ss=0` only (O2BMP2, ROO2BMP2, O2BDH, OO-DH): O(N⁴) Laplace-transformed loop without amplitudes (experimental) |
 | OBDH: `xc`, `ax`, `ac`, `xc_x`, `xc_c`, `grids_level` | B2PLYP | functional definition, see below |
 
 Results: `converged`, `e_tot`, `e_corr` (relative to the input mean field),

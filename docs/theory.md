@@ -123,10 +123,20 @@ $v$, so it changes orbitals and orbital energies and not only the energy.
 There is no universal $c_{\rm OS}$; the published choices are 1.2
 (singlet–triplet gaps, charge-transfer excitations), 1.1 (ionization
 potentials) and 1.7 (inverted singlet–triplet gaps). `pycmf.O2BMP2` therefore
-has no default. The self-consistent loop has no Laplace-transform $O(N^4)$
-algorithm; `pycmf.mol.laplace` (experimental) evaluates the Laplace-DF
-opposite-spin energy $E_{\rm OS}$ for given orbitals, which is
-$(2c - c^2)^{-1}$ times the first-cycle O2BMP2 correlation energy.
+has no default. With density fitting, `laplace=True` (experimental) runs the
+self-consistent loop with Laplace-transformed denominators: the amplitudes are
+kept factorised, $t_{ia,jb} = -c\sum_q w_q \sum_Q B^Q_{ia}e^{\epsilon_{ia}\tau_q}
+B^Q_{jb}e^{\epsilon_{jb}\tau_q}$, and the correlation potential costs
+$O(n_q^2 N_{\rm aux}^2 o v)$ per cycle instead of $O(N_{\rm aux}o^2v^2 + o^2v^3)$.
+The $n_q^2$ comes from the second-order terms, which contract two amplitudes
+through the HF Fock matrix; it is not diagonal in the orbitals whose energies
+enter the denominators, so the two quadrature sums do not merge. The same
+holds for O2BDH. OBMP2 and OBDH ($c_{\rm SS}\neq 0$) have no Laplace route:
+the same-spin exchange $(ia|jb)(ib|ja)$ does not factorise over the auxiliary
+index.
+`pycmf.mol.laplace.sos_mp2_energy` evaluates the Laplace-DF opposite-spin energy
+$E_{\rm OS}$ for given orbitals, which is $(2c - c^2)^{-1}$ times the
+first-cycle O2BMP2 correlation energy.
 
 ## 3. OBDH and O2BDH
 
@@ -264,6 +274,20 @@ diagonalizes $\bar f=f+a_cv$ with $v_{ai}=(\partial E/\partial x_{ai}-2f_{ai})/(
 and $v_{ij}=v_{ab}=0$. The energy is variational, and $D+a_c\gamma$ is the
 relaxed density. Unlike OBDH, the correlation enters through the exact
 gradient of the double-hybrid energy, not through the OBMP2 potential.
+
+With density fitting and $c_{\rm SS}=0$, `laplace=True` evaluates $E_2$,
+$\gamma$ and the two integral terms of the gradient from Laplace-transformed
+denominators without the amplitudes. In the semicanonical basis
+$E_{\rm OS}=-\sum_q w_q\sum (ia|jb)^2 e^{D_{iajb}\tau_q}$ depends on $f$ only
+through $e^{f_{oo}\tau}$ and $e^{-f_{vv}\tau}$, and $\gamma$ is its exact
+derivative with respect to $f_{oo}$ and $f_{vv}$: $e^{\epsilon_i\tau}$ is
+replaced by the divided difference
+$(e^{\epsilon_i\tau}-e^{\epsilon_k\tau})/(\epsilon_i-\epsilon_k)$, which
+integrates to $-\sum tt$ when the quadrature is exact. Every term is then a
+single sum over the points, $O(n_q N_{\rm aux}^2 ov)$, and the gradient is
+that of the Laplace energy. The quadrature is kept fixed during the loop
+(`laplace.cached_quadrature`); refitting it at every cycle would move the
+points with the orbital energies and spoil the gradient.
 
 ## 8. Transition moments and NOCI (experimental)
 
