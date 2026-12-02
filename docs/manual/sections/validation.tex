@@ -16,7 +16,7 @@ Method & Checked against & Open points \\
 \bottomrule
 \endfoot
 OBMP2 (R, U; exact and DF) & MP2 at the first cycle (also frozen core); 0.2 energies to $10^{-10}$; $\Gamma$-point KOBMP2 & no analytic gradients \\
-O2BMP2 & 0.2 energies & \code{laplace=True}: $O(N^4)$ Laplace-DF loop (experimental); no recommended \code{c_os} \\
+O2BMP2 & 0.2 energies & default: amplitudes; \code{laplace=True} (opt-in): $O(N^4)$ Laplace-DF loop (experimental); no recommended \code{c_os} \\
 MOM, IMOM & 0.2 energies & open-shell singlets are spin-mixed \\
 OBDF & FCI and OBMP2 limits; 0.2 energies & FCIDUMP for restricted references only \\
 OBDH, O2BDH & OBMP2 and hybrid-DFT limits; 0.2 energies & published parameters, not re-optimised; no benchmark \\

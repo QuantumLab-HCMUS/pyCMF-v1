@@ -142,7 +142,7 @@ returns \code{t, w, max_rel_err}). Experimental.}
 \apientry{laplace.correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order=2, weight=1., ncore=None, nquad=8, verbose=None, quad=None, naf=None)}{%
 O2BMP2 correlation potential $(v, c_0, \mathrm{rdm})$ from Laplace-transformed
 denominators, as \code{bch.correlation_potential}; used by \code{OBMP2.build}
-when \code{laplace=True} (attributes \code{laplace}, \code{laplace_nquad=8},
+only when \code{laplace=True} is set (attributes \code{laplace=False}, \code{laplace_nquad=8},
 \code{laplace_naf=None}; needs \code{c_ss=0} and density fitting; also O2BDH and
 ROO2BMP2). \code{naf} restricts the Laplace factors to the natural auxiliary
 functions. Experimental.}

@@ -147,10 +147,20 @@ scs = pycmf.OBMP2(mf, c_os=1.2, c_ss=1/3).run()  # any other scaling
 
 \code{O2BMP2} raises \code{ValueError} if \code{c_os} is not given. With
 density fitting an O2BMP2 cycle costs about 60--70\,\% of an OBMP2 cycle
-because the same-spin blocks are skipped. With density fitting,
-\code{laplace=True} replaces the amplitudes by a Laplace quadrature of the
-denominators ($O(N^4)$, experimental; also for O2BDH and OO-DH with
-\code{c_ss=0}). For OO-DH it is about five times faster than the amplitudes
+because the same-spin blocks are skipped.
+
+The amplitude path is the default (\code{laplace=False}). The Laplace route is
+experimental and must be turned on explicitly; it needs density fitting and
+\code{c_ss=0}:
+\begin{lstlisting}[style=python]
+mf = scf.RHF(mol).density_fit().run()
+o2 = pycmf.O2BMP2(mf, c_os=1.2, laplace=True).run()          # 8 points
+o2 = pycmf.O2BMP2(mf, c_os=1.2, laplace=True, laplace_naf=1e-5).run()
+dh = pycmf.O2BDH(mf, c_os=1.2, laplace=True).run()
+oo = pycmf.OODH(mf, c_os=1.3, c_ss=0., laplace=True).run()   # 10 points
+\end{lstlisting}
+It replaces the amplitudes by a Laplace quadrature of the denominators
+($O(N^4)$). For OO-DH it is about five times faster than the amplitudes
 for twelve waters/cc-pVDZ; for O2BMP2 and O2BDH it is still 2.7 times slower
 there (1.8 times with \code{laplace_naf=1e-5}), see
 Section~\ref{sec:theory-oodh}. The example

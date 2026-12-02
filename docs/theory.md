@@ -123,7 +123,7 @@ $v$, so it changes orbitals and orbital energies and not only the energy.
 There is no universal $c_{\rm OS}$; the published choices are 1.2
 (singlet–triplet gaps, charge-transfer excitations), 1.1 (ionization
 potentials) and 1.7 (inverted singlet–triplet gaps). `pycmf.O2BMP2` therefore
-has no default. With density fitting, `laplace=True` (experimental) runs the
+has no default. The default is the amplitude path (`laplace=False`); the Laplace route is off unless it is turned on. With density fitting, `laplace=True` (experimental) runs the
 self-consistent loop with Laplace-transformed denominators: the amplitudes are
 kept factorised, $t_{ia,jb} = -c\sum_q w_q \sum_Q B^Q_{ia}e^{\epsilon_{ia}\tau_q}
 B^Q_{jb}e^{\epsilon_{jb}\tau_q}$, and the correlation potential costs
@@ -282,7 +282,7 @@ and $v_{ij}=v_{ab}=0$. The energy is variational, and $D+a_c\gamma$ is the
 relaxed density. Unlike OBDH, the correlation enters through the exact
 gradient of the double-hybrid energy, not through the OBMP2 potential.
 
-With density fitting and $c_{\rm SS}=0$, `laplace=True` evaluates $E_2$,
+As for O2BMP2, the default is the amplitude path. With density fitting and $c_{\rm SS}=0$, `laplace=True` (opt-in) evaluates $E_2$,
 $\gamma$ and the two integral terms of the gradient from Laplace-transformed
 denominators without the amplitudes. In the semicanonical basis
 $E_{\rm OS}=-\sum_q w_q\sum (ia|jb)^2 e^{D_{iajb}\tau_q}$ depends on $f$ only

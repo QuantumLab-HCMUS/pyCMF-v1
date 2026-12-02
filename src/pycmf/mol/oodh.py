@@ -55,7 +55,8 @@ with ``xc_x = xc_c = ''`` is OO-MP2; ``ac = 0`` is hybrid DFT.  ``c_os`` and
 ``c_ss`` scale the two spin components (spin-component-scaled OO-DH).
 Integrals are exact (four-index blocks in memory) or density fitted.
 
-With ``laplace=True`` (density fitting and ``c_ss = 0`` only) the
+The default is the amplitude path.  With ``laplace=True`` (opt-in; density
+fitting and ``c_ss = 0`` only) the
 opposite-spin energy, gamma and the integral part of the gradient come from
 Laplace-transformed denominators (:func:`pycmf.mol.laplace.os_lagrangian`)
 without the amplitudes, in O(n_q N_aux^2 o v) operations; the gradient is

@@ -138,7 +138,9 @@ $(0,0)$ is Hartree--Fock.
 There is no universal value of $c_{\mathrm{OS}}$. The published choices are
 1.2 (singlet--triplet gaps, charge-transfer excitations), 1.1 (ionization
 potentials) and 1.7 (inverted singlet--triplet gaps). \code{pycmf.O2BMP2}
-therefore has no default. With density fitting, \code{laplace=True} replaces
+therefore has no default. The default is the amplitude path
+(\code{laplace=False}); the Laplace route is used only when it is turned on.
+With density fitting, \code{laplace=True} replaces
 the energy denominators by a Laplace quadrature,
 $t_{ia,jb} = -c_{\mathrm{OS}}\sum_q w_q \sum_{Q} B^Q_{ia}e^{\epsilon_{ia}\tau_q}
 B^Q_{jb}e^{\epsilon_{jb}\tau_q}$, and evaluates the whole correlation potential
@@ -242,7 +244,8 @@ With $a_x=a_c=1$ and no semilocal parts it is OO-MP2; with $a_c=0$ it is the
 hybrid functional. $c_{\mathrm{OS}}$ and $c_{\mathrm{SS}}$ scale the two spin
 components of $E_2$.
 
-With density fitting and $c_{\mathrm{SS}}=0$, \code{laplace=True} evaluates
+As for O2BMP2, the default is the amplitude path. With density fitting and
+$c_{\mathrm{SS}}=0$, \code{laplace=True} (opt-in) evaluates
 $E_2$, $\gamma$ and the two integral terms of the gradient from
 Laplace-transformed denominators without forming the amplitudes. In the
 semicanonical basis

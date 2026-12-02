@@ -96,7 +96,8 @@ class OBMP2Base(lib.StreamObject):
         with_df :
             Density-fitting object.  None means exact integrals.
         laplace : bool
-            c_ss = 0 and density fitting only (O2BMP2, ROO2BMP2, O2BDH, OO-DH):
+            False (default): the amplitude path.  True turns on the Laplace
+            route; c_ss = 0 and density fitting only (O2BMP2, ROO2BMP2, O2BDH, OO-DH):
             Laplace-transformed denominators instead of the amplitudes.
             The OBMP2 potential costs O(laplace_nquad^2 N_aux^2 o v) per
             cycle instead of O(N_aux o^2 v^2 + o^2 v^3); OO-DH costs
