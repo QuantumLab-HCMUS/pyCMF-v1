@@ -604,3 +604,15 @@ class KOBDF(lib.StreamObject):
         logger.note(self, 'E(KOBDF) = %s  E_cas = %s  E_core = %.15g  (per cell)',
                     self.e_tot, self.e_cas, self.e_core)
         return self.e_tot
+
+    def band_structure(self, path=None, npoints=180, **kwargs):
+        '''Create a :class:`~pycmf.pbc.kband.BandStructure` object for
+        Wannier interpolation of the active-space bands.'''
+        from pycmf.pbc.kband import BandStructure
+        return BandStructure(self, path=path, npoints=npoints, **kwargs)
+
+    def dos(self, kmesh=None, **kwargs):
+        '''Create a :class:`~pycmf.pbc.kdos.DOS` object for the density of
+        states of the active-space bands.'''
+        from pycmf.pbc.kdos import DOS
+        return DOS(self, kmesh=kmesh, **kwargs)
