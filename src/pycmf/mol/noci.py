@@ -109,7 +109,8 @@ class Determinant:
         raise TypeError('Cannot build a determinant from %r' % (state,))
 
 
-def make_basis(mf_gs, channels, method=None, spins=(0, 1), skip_unconverged=True, **kwargs):
+def make_basis(mf_gs, channels, method=None, spins=(0, 1), skip_unconverged=True,
+               accept_grad=1e-5, nproc=1, **kwargs):
     '''Ground state and state-specific excited states for NOCI.
 
     Args:
@@ -124,8 +125,22 @@ def make_basis(mf_gs, channels, method=None, spins=(0, 1), skip_unconverged=True
             did not converge (a warning is printed).  A MOM-UHF starting point
             that did not converge only gives a warning: it is a starting guess.
             States whose calculation raises a numerical error (e.g. a
-            divergence to NaN) are always dropped.  The dropped labels and
-            reasons are kept in ``make_basis.failed`` after the call.
+            divergence to NaN) are always dropped.
+        accept_grad : keep a state that reached ``max_cycle`` if the norm of
+            the occupied-virtual block of its final correlated Fock matrix is
+            below this value (status ``'loose'``).  Excited OBMP2 iterations
+            often stall with the energy converged to 1e-9 Eh and the gradient
+            at 1e-7 to 1e-6, just above ``conv_tol_grad``.  Default 1e-5:
+            for H2O and CH2O/cc-pVDZ (8 and 6 channels) |F_ov| = 1e-5
+            changes the NOCI excitation energies by at most 3e-5 eV.  None keeps only
+            converged states.
+        nproc : number of worker processes for the excited states (default 1,
+            serial).  The channels are independent; each branch runs in its
+            own Python process with ``OMP_NUM_THREADS = lib.num_threads() //
+            nproc``.  With ``nproc > 1`` the
+            excited states are returned as :class:`Determinant` objects (the
+            ground state stays a pyCMF object), and ``method`` and ``kwargs``
+            must be picklable (a class or ``functools.partial`` of one).
         kwargs : attributes of the correlated objects.  The defaults here are
             tighter than those of the methods: ``conv_tol=1e-10``,
             ``conv_tol_grad=1e-7``, ``max_cycle=1000``.  The diagonal of the
@@ -135,6 +150,14 @@ def make_basis(mf_gs, channels, method=None, spins=(0, 1), skip_unconverged=True
     Returns:
         labels, states : 'GS' and 'h<hole>_p<particle>_<a|b>' labels and the
         converged objects, the ground state first
+
+    After the call, ``make_basis.report`` holds one dict per excited branch
+    (label, status 'converged' | 'loose' | 'not converged' | 'failed', e_tot,
+    grad = final |F_ov|, lost = electrons of the MOM-UHF determinant outside
+    the final occupied space, mom_converged, error) and ``make_basis.failed``
+    the (label, reason) pairs of the branches that were not kept.  A large
+    ``lost`` (> 0.3) means the state moved away from its channel and may
+    duplicate another state.
     '''
     if method is None:
         from pycmf.mol.obmp2 import OBMP2 as method
@@ -143,30 +166,145 @@ def make_basis(mf_gs, channels, method=None, spins=(0, 1), skip_unconverged=True
     gs = method(mf_gs, **kwargs).run()
     if not gs.converged:
         raise RuntimeError('The ground state did not converge.')
+    tasks = [(ch[0], ch[1], spin) for ch in channels for spin in spins]
+    if nproc is None or nproc <= 1 or len(tasks) <= 1:
+        results = [_excited_branch(mf_gs, h, p, s, method, kwargs, accept_grad)
+                   for h, p, s in tasks]
+    else:
+        results = _parallel_branches(mf_gs, tasks, method, kwargs, accept_grad, nproc)
+
     labels, states = ['GS'], [gs]
+    report = make_basis.report = []
     failed = make_basis.failed = []
-    for ch in channels:
-        hole, particle = ch[0], ch[1]
-        for spin in spins:
-            label = excited.channel_label(hole, particle, spin)
-            try:
-                mf_es = excited.mom_excitation(mf_gs, hole, particle, spin)
-                es = method(mf_es, occupation='imom', **kwargs).run()
-            except (ValueError, numpy.linalg.LinAlgError, FloatingPointError) as err:
-                log.warn('%s: failed (%s); skipped', label, err)
-                failed.append((label, str(err)))
-                continue
-            if not mf_es.converged:
-                log.warn('%s: MOM-UHF starting point not converged', label)
-            if not (es.converged and numpy.isfinite(es.e_tot)):
-                failed.append((label, 'not converged'))
-                log.warn('%s: correlated calculation not converged%s', label,
-                         '; skipped' if skip_unconverged else '')
-                if skip_unconverged or not numpy.isfinite(es.e_tot):
-                    continue
-            labels.append(label)
-            states.append(es)
+    for state, rec in results:
+        report.append(rec)
+        label, st = rec['label'], rec['status']
+        if not rec['mom_converged']:
+            log.warn('%s: MOM-UHF starting point not converged', label)
+        if st == 'failed':
+            log.warn('%s: failed (%s); skipped', label, rec['error'])
+        elif st == 'not converged':
+            keep = not skip_unconverged and numpy.isfinite(rec['e_tot'])
+            log.warn('%s: correlated calculation not converged (|F_ov| = %.1e)%s', label,
+                     rec['grad'], '' if keep else '; skipped')
+            if not keep:
+                state = None
+        elif st == 'loose':
+            log.warn('%s: stopped at |F_ov| = %.1e < accept_grad; kept', label, rec['grad'])
+        if rec['lost'] is not None and rec['lost'] > .3:
+            log.warn('%s: %.2f electrons left the MOM-UHF occupied space; the state may '
+                     'not belong to this channel', label, rec['lost'])
+        if state is None:
+            failed.append((label, rec['error'] or st))
+            continue
+        labels.append(label)
+        states.append(state)
     return labels, states
+
+
+def _excited_branch(mf_gs, hole, particle, spin, method, kwargs, accept_grad):
+    '''One state-specific excited state; returns (state or None, record).'''
+    from pycmf.core import occupation
+    label = excited.channel_label(hole, particle, spin)
+    rec = dict(label=label, status='failed', e_tot=numpy.nan, grad=numpy.nan, lost=None,
+               mom_converged=False, error='')
+    try:
+        mf_es = excited.mom_excitation(mf_gs, hole, particle, spin)
+        rec['mom_converged'] = bool(mf_es.converged)
+        es = method(mf_es, occupation='imom', **kwargs).run()
+    except (ValueError, numpy.linalg.LinAlgError, FloatingPointError) as err:
+        rec['error'] = str(err)
+        return None, rec
+    rec['e_tot'] = float(es.e_tot)
+    if not numpy.isfinite(es.e_tot):
+        rec['status'] = 'not converged'
+        rec['error'] = 'energy is not finite'
+        return None, rec
+    _, mo_coeff, nocc = es._channels()
+    fock_mo = es.get_intermediates().fock_mo
+    rec['grad'] = float(max(numpy.linalg.norm(f[:n, n:]) for f, n in zip(fock_mo, nocc)))
+    s1e = mf_gs.mol.intor_symmetric('int1e_ovlp')
+    ref = transition.occupied_orbitals(mf_es)
+    occ = transition.occupied_orbitals(es)
+    rec['lost'] = float(sum(occupation.lost_overlap(c, c.shape[1], r, s1e)
+                            for c, r in zip(occ, ref)))
+    if es.converged:
+        rec['status'] = 'converged'
+    elif accept_grad is not None and rec['grad'] < accept_grad:
+        rec['status'] = 'loose'
+    else:
+        rec['status'] = 'not converged'
+    return es, rec
+
+
+def _branch_worker(payload):
+    '''Rebuild the reference in a worker process and run one branch.'''
+    from pyscf import gto
+    (mol_json, verbose, mo, conv, method, kwargs, accept_grad, task) = payload
+    mol = gto.loads(mol_json)
+    mol.verbose = verbose
+    mf = scf.UHF(mol)
+    mf.mo_coeff, mf.mo_occ, mf.mo_energy = mo
+    mf.conv_tol, mf.max_cycle = conv
+    mf.converged = True
+    state, rec = _excited_branch(mf, *task, method, kwargs, accept_grad)
+    if state is not None:
+        state = Determinant.from_state(state, rec['label'])
+        state.converged = rec['status'] == 'converged'
+    return state, rec
+
+
+def _worker_main():
+    '''Entry point of ``python -c``: pickled payload on stdin, pickled
+    result on stdout.  Logging goes to stderr.'''
+    import pickle
+    import sys
+    out = sys.stdout.buffer
+    sys.stdout = sys.stderr
+    payload = pickle.load(sys.stdin.buffer)
+    out.write(pickle.dumps(_branch_worker(payload)))
+    out.flush()
+
+
+def _parallel_branches(mf_gs, tasks, method, kwargs, accept_grad, nproc):
+    '''Run the branches in separate Python processes.
+
+    Each branch is a fresh interpreter (``subprocess``), not a
+    ``multiprocessing`` worker: forking after BLAS/OpenMP has started can hang,
+    and ``spawn`` re-imports the user's script, which then needs an
+    ``if __name__ == '__main__'`` guard.
+    '''
+    import os
+    import pickle
+    import subprocess
+    import sys
+    from concurrent.futures import ThreadPoolExecutor
+    try:
+        pickle.dumps((method, kwargs))
+    except Exception as err:
+        raise TypeError('make_basis(nproc > 1) needs a picklable method and kwargs: %s'
+                        % err) from err
+    mf = excited._uhf(mf_gs)
+    mo = tuple(numpy.asarray(x) for x in (mf.mo_coeff, mf.mo_occ, mf.mo_energy))
+    nproc = min(nproc, len(tasks))
+    env = dict(os.environ)
+    env['OMP_NUM_THREADS'] = str(max(1, lib.num_threads() // nproc))
+    env['PYTHONWARNINGS'] = 'ignore'
+    common = (mf.mol.dumps(), min(mf.mol.verbose, logger.WARN), mo,
+              (mf.conv_tol, mf.max_cycle), method, kwargs, accept_grad)
+    cmd = [sys.executable, '-c', 'from pycmf.mol.noci import _worker_main; _worker_main()']
+
+    def run(task):
+        proc = subprocess.run(cmd, input=pickle.dumps(common + (task,)), env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if proc.returncode != 0:
+            raise RuntimeError('make_basis worker for %s failed:\n%s'
+                               % (excited.channel_label(*task),
+                                  proc.stderr.decode(errors='replace')[-2000:]))
+        return pickle.loads(proc.stdout)
+
+    with ThreadPoolExecutor(nproc) as ex:
+        return list(ex.map(run, tasks))
 
 
 class NOCI(lib.StreamObject):
@@ -185,6 +323,8 @@ class NOCI(lib.StreamObject):
         direct : evaluate the two-electron terms with direct J/K builds instead
             of the AO integrals in memory.  Default: only if the integrals
             need more than half of ``max_memory``.
+        duplicate_overlap : warn when two determinants overlap by more than
+            this (two channels converged to the same state).  Default 0.9.
 
     Saved results (after ``kernel``):
         e : NOCI energies (Hartree), ascending
@@ -199,9 +339,10 @@ class NOCI(lib.StreamObject):
     hamiltonian = 'state_specific_fock'
     lindep = 1e-7
     direct = None
+    duplicate_overlap = .9
 
-    _keys = {'hamiltonian', 'lindep', 'direct', 'mol', 'max_memory', 'determinants',
-             's', 'h_bare', 'dip', 's2', 'e', 'ci', 'e_exc', 'dipole', 'f',
+    _keys = {'hamiltonian', 'lindep', 'direct', 'duplicate_overlap', 'mol', 'max_memory',
+             'determinants', 's', 'h_bare', 'dip', 's2', 'e', 'ci', 'e_exc', 'dipole', 'f',
              'spin_square', 'nlindep', 'model'}
 
     def __init__(self, states, labels=None, hamiltonian=None, mol=None):
@@ -290,6 +431,9 @@ class NOCI(lib.StreamObject):
         if abs(numpy.diag(S) - 1).max() > 1e-6:
             raise ValueError('Determinants are not normalized.')
         self.s, self.h_bare, self.dip, self.s2 = S, H, D, S2
+        for i, j in zip(*numpy.where(numpy.triu(abs(S), 1) > self.duplicate_overlap)):
+            log.warn('|<%s|%s>| = %.3f: the two determinants are nearly the same state',
+                     dets[i].label, dets[j].label, abs(S[i, j]))
         log.timer('NOCI matrices (%d determinants)' % n, *cput0)
         return S, H, D, S2
 

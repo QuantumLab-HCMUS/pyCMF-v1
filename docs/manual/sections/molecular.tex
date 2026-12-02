@@ -588,8 +588,18 @@ m.channel_weights(); m.reference_weight(); m.analyze()
 channel and spin with \code{method} (default \code{pycmf.OBMP2}; for example
 \code{functools.partial(pycmf.O2BMP2, c_os=1.2)}), with \code{conv_tol=1e-10}
 and \code{conv_tol_grad=1e-7}: the couplings are of first order in the orbital
-residual. States that do not converge are skipped and listed in
-\code{make_basis.failed}. Attributes of \code{NOCI}: \code{hamiltonian}
+residual. Excited-state iterations often stall with the energy converged and
+$|F_{ov}|$ at $10^{-7}$--$10^{-6}$; such states are kept if
+$|F_{ov}|<$ \code{accept_grad} (default $10^{-5}$, at most $3\times10^{-5}$~eV
+on the NOCI excitation energies of H$_2$O and CH$_2$O/cc-pVDZ). Other states
+that do not converge are skipped and listed in \code{make_basis.failed};
+\code{make_basis.report} gives the status, $|F_{ov}|$ and the drift
+\code{lost} (electrons of the MOM-UHF determinant outside the final occupied
+space; above about 0.3 the state has left its channel) of every branch.
+\code{nproc} runs every branch in its own Python process; the excited
+states are then returned as \code{Determinant} objects. \code{NOCI.build}
+warns when two determinants overlap by more than \code{duplicate_overlap}
+(0.9). Attributes of \code{NOCI}: \code{hamiltonian}
 (default \code{'state_specific_fock'}), \code{lindep} (default $10^{-7}$,
 eigenvalues of $S$ removed) and \code{direct} (direct $J/K$ builds instead of
 AO integrals in memory). From \code{examples/experimental/noci.py} (water,

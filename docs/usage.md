@@ -153,7 +153,8 @@ res = transition.transition_dipole(gs, es, singlet=True)
 res.e_exc, res.dipole, res.f, res.overlap, res.spin_square
 
 channels = excited.select_channels(mf, 10)                   # lowest HF gaps
-labels, states = noci.make_basis(mf, channels)               # GS + alpha and beta branch per channel
+labels, states = noci.make_basis(mf, channels, nproc=8)      # GS + alpha and beta branch per channel
+noci.make_basis.report                                       # status, |F_ov|, drift of every branch
 m = noci.NOCI(states, labels)                                # hamiltonian='state_specific_fock'
 m.kernel('bare')                                             # or 'overlap_symmetric'
 m.e, m.e_exc, m.dipole, m.f, m.spin_square, m.channel_weights()
@@ -165,7 +166,15 @@ branches give equal moments and are orthogonal; it is not a spin projection.
 `make_basis` takes `method=functools.partial(pycmf.O2BMP2, c_os=1.2)` for
 O2BMP2. Its convergence defaults are tight (`conv_tol=1e-10`,
 `conv_tol_grad=1e-7`) because the NOCI couplings depend linearly on the
-orbital residual. The three NOCI Hamiltonians are described in the docstring of
+orbital residual. Excited-state iterations often stall with the energy converged
+and |F_ov| at 1e-7 to 1e-6; such branches are kept if |F_ov| < `accept_grad`
+(default 1e-5, which changes the NOCI excitation energies of H2O and CH2O/cc-pVDZ by
+at most 3e-5 eV) and reported as `'loose'`. `nproc` runs the branches in worker
+processes (one fresh interpreter per branch, so scripts need no `__main__` guard); the excited states then come back as
+`noci.Determinant` objects. `make_basis.report` gives `lost`, the number of
+electrons of the MOM-UHF determinant outside the final occupied space: above
+about 0.3 the state has left its channel, and `NOCI.build` warns when two
+determinants overlap by more than `duplicate_overlap` (0.9). The three NOCI Hamiltonians are described in the docstring of
 `pycmf.mol.noci` and in [status.md](status.md).
 
 ### Embedding

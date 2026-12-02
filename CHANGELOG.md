@@ -10,6 +10,12 @@ and this project adheres to Semantic Versioning.
 Rewrite of the molecular methods on a common core, prepared for publication.
 
 ### Added
+* `noci.make_basis`: `nproc` runs the excited branches in separate Python processes
+  (returned as `Determinant`; no `__main__` guard needed); `accept_grad` (default 1e-5) keeps branches that stall at
+  |F_ov| just above `conv_tol_grad` (1e-5 changes the NOCI excitation energies of H2O and
+  CH2O/cc-pVDZ by at most 3e-5 eV); `make_basis.report` gives status, |F_ov| and drift from
+  the channel of every branch. `NOCI.build` warns about nearly identical determinants
+  (`duplicate_overlap`).
 * `ROO2BMP2` in `pycmf.mol.roobmp2` (experimental): spin-opposite-scaled RO-OBMP2
   (`ROO2BMP2(mf, c_os=...)` returns an `ROOBMP2`, like `O2BMP2`; only opposite-spin
   amplitudes); the determinant stays a spin eigenfunction. For a closed shell it reproduces O2BMP2 (1e-11 Ha, BCH orders 1 and 2, with

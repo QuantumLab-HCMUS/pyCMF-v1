@@ -105,9 +105,13 @@ MOM-UHF determinant with one electron moved from \code{hole} to
 \apientry{excited.select_channels(mf_gs, nchannels=None)}{%
 List of \code{(hole, particle, gap)} sorted by the spin-averaged HF gap.}
 
-\apientry{noci.make_basis(mf_gs, channels, method=None, spins=(0, 1), skip_unconverged=True, **kwargs)}{%
+\apientry{noci.make_basis(mf_gs, channels, method=None, spins=(0, 1), skip_unconverged=True, accept_grad=1e-5, nproc=1, **kwargs)}{%
 Ground state and state-specific excited determinants; returns
-\code{(labels, states)}. Dropped states are listed in \code{make_basis.failed}.}
+\code{(labels, states)}. Branches stopped by \code{max_cycle} with
+$|F_{ov}|<$ \code{accept_grad} are kept. \code{nproc} runs the branches in
+worker processes (excited states then returned as \code{Determinant}).
+\code{make_basis.report} has status, $|F_{ov}|$ and drift of every branch;
+dropped states are listed in \code{make_basis.failed}.}
 
 \apientry{class noci.NOCI(states, labels=None, hamiltonian=None, mol=None)}{%
 Methods \code{build()} $\to$ \code{(S, H_bare, dipole, S2)},

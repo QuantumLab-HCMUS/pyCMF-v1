@@ -169,3 +169,43 @@ def test_o2bmp2_basis(small):
     lab2, st2 = noci.make_basis(mf, [(4, 5)], method=functools.partial(pycmf.O2BMP2, c_os=1.2))
     assert all(s.c_ss == 0 and s.c_os == 1.2 for s in st2)
     assert abs(st2[0].e_tot - states[0].e_tot) > 1e-4
+
+
+def test_make_basis_report(small):
+    '''Every excited branch has a record; converged ones have small gradients
+    and stay in their channel.'''
+    mol, mf, labels, states = small
+    labels, states = noci.make_basis(mf, [(4, 5), (3, 6)])
+    report = noci.make_basis.report
+    assert [r['label'] for r in report] == labels[1:]
+    for rec, st in zip(report, states[1:]):
+        assert rec['status'] == 'converged' and rec['mom_converged']
+        assert rec['grad'] < 1e-7
+        assert rec['lost'] < .3
+        assert abs(rec['e_tot'] - st.e_tot) < 1e-12
+
+
+def test_make_basis_accept_grad(small):
+    '''A branch stopped by max_cycle is 'loose' only if |F_ov| < accept_grad.'''
+    from pycmf.mol.obmp2 import OBMP2
+    mol, mf, labels, states = small
+    kw = dict(conv_tol=1e-10, conv_tol_grad=1e-12, max_cycle=4)
+    es, rec = noci._excited_branch(mf, 4, 5, 0, OBMP2, kw, None)
+    assert rec['status'] == 'not converged' and 0 < rec['grad'] < 1e-2
+    es, rec = noci._excited_branch(mf, 4, 5, 0, OBMP2, kw, 2 * rec['grad'])
+    assert rec['status'] == 'loose'
+    es, rec = noci._excited_branch(mf, 4, 5, 0, OBMP2, kw, .5 * rec['grad'])
+    assert rec['status'] == 'not converged'
+
+
+def test_make_basis_parallel(small):
+    '''Worker processes give the same determinants as the serial loop.'''
+    mol, mf, labels, states = small
+    lab, st = noci.make_basis(mf, [(4, 5), (3, 6)], nproc=2)
+    assert lab == labels
+    assert all(isinstance(d, noci.Determinant) for d in st[1:])
+    for d, ref in zip(st[1:], states[1:]):
+        assert abs(d.e_tot - ref.e_tot) < 1e-9
+    e_par = noci.NOCI(st, lab).kernel()
+    e_ser = noci.NOCI(states, labels).kernel()
+    assert abs(e_par - e_ser).max() < 1e-7
