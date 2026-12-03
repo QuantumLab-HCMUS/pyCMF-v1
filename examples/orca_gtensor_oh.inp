@@ -1,0 +1,19 @@
+# ORCA input for OH radical g-tensor verification
+# Run with: orca orca_gtensor_oh.inp > orca_gtensor_oh.out
+#
+# This uses 1e SOC only. For SOMF, remove the "OriginOfSOC 1E" line
+# (ORCA uses SOMF by default).
+
+! UHF cc-pVDZ TightSCF NoRI
+
+%eprnmr
+  gtensor 1
+  OriginOfSOC 1E
+  ORIGINGtensor CenterOfElCharge
+  PrintLevel 3
+end
+
+* xyz 0 2
+  O  0.0  0.0  0.0
+  H  0.0  0.0  0.97
+*

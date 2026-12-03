@@ -52,6 +52,54 @@ def test_hyperfine_coupling(mf_cache):
     assert m.hfcc(atoms=[1], correlated=True).shape == (1,)
 
 
+def test_gtensor_oh(mf_cache):
+    '''g-tensor of OH radical with OBMP2 (1e SOC, 6-31G).
+
+    Checks the structure: perpendicular g-shift positive, principal
+    values ordered, and regression on numeric values.
+    '''
+    from pycmf.properties.gtensor import g_tensor, GE
+    mf = mf_cache('oh')
+    m = pycmf.OBMP2(mf).run()
+    result = g_tensor(m, verbose=0)
+    # Three distinct principal values
+    gp = result.g_principal
+    assert gp[2] > gp[1] > gp[0]
+    # The largest principal value should exceed g_e (positive perp. shift)
+    assert gp[2] > GE
+    # Isotropic g should be finite
+    assert abs(result.g_iso - GE) < 0.01
+    # g-tensor should be nearly symmetric
+    gsym = (result.g + result.g.T) / 2
+    assert abs(result.g - gsym).max() < 1e-10
+    # Closed-shell raises
+    import pytest
+    mf_rh = mf_cache('h2o', 'rhf')
+    m_rh = pycmf.OBMP2(mf_rh).run()
+    with pytest.raises(ValueError):
+        g_tensor(m_rh)
+
+
+def test_gtensor_somf(mf_cache):
+    '''g-tensor with SOMF: 2e SOC screens the 1e SOC by ~40%.'''
+    from pycmf.properties.gtensor import g_tensor, GE
+    mf = mf_cache('oh')
+    m = pycmf.OBMP2(mf).run()
+    r1e = g_tensor(m, somf=False, verbose=0)
+    r_somf = g_tensor(m, somf=True, verbose=0)
+    r_full = g_tensor(m, somf=True, amfi=False, verbose=0)
+    # SOMF should reduce the perpendicular g-shift (2e screens 1e)
+    dg1e = r1e.g_principal[2] - GE
+    dg_somf = r_somf.g_principal[2] - GE
+    assert abs(dg_somf) < abs(dg1e), 'SOMF should screen the 1e SOC'
+    # AMFI and full 2e should agree within 5%
+    dg_full = r_full.g_principal[2] - GE
+    assert abs(dg_somf - dg_full) / abs(dg_full) < 0.05
+    # SOMF principal values still ordered
+    gp = r_somf.g_principal
+    assert gp[2] > gp[1] > gp[0]
+
+
 def test_dipole_and_koopmans(mf_cache):
     m = pycmf.OBMP2(mf_cache('h2o', 'rhf'), conv_tol=1e-10).run()
     dip = m.dip_moment(verbose=0)

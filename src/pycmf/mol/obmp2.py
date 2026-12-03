@@ -480,6 +480,20 @@ class UOBMP2(OBMP2Base):
         '''Isotropic hyperfine coupling constants (MHz).'''
         return properties.hfcc.isotropic(self, atoms, correlated)
 
+    def g_tensor(self, gauge_origin=None, correlated=False, somf=False,
+                 amfi=True, verbose=None):
+        '''Electronic g-tensor using OBMP2 orbitals and orbital energies.
+
+        Args:
+            somf: use spin-orbit mean-field for 2e SOC (default False).
+            amfi: use atomic mean-field integrals (default True, with somf).
+
+        Returns a :class:`~pycmf.properties.gtensor.GTensorResult`.
+        '''
+        return properties.gtensor.g_tensor(
+            self, gauge_origin, correlated, somf=somf, amfi=amfi,
+            verbose=verbose)
+
 
 def OBMP2(mf, frozen=None, mo_coeff=None, mo_occ=None, **kwargs):
     '''OBMP2 for a restricted closed-shell or an unrestricted reference.
