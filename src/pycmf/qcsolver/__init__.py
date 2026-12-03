@@ -1,0 +1,47 @@
+# Copyright 2021-2026 The pyCMF Developers. All Rights Reserved.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+'''
+Quantum-circuit solvers for active-space Hamiltonians produced by OBDF.
+
+The ``qcsolver`` subpackage maps the downfolded Hamiltonian onto qubits
+(Jordan-Wigner) and solves it with variational quantum eigensolver (VQE)
+circuits, optionally including realistic noise models and error mitigation.
+
+Requires the optional dependencies ``openfermion``, ``qiskit`` and
+``qiskit-aer`` (``pip install pycmf[qc]``); ``qiskit-ibm-runtime`` is needed
+only for the TREX + ZNE estimator.
+
+Modules
+-------
+mapping
+    Fermion-to-qubit mapping (Jordan-Wigner), spin-orbital ordering,
+    and CASCI-guided qubit mapping optimisation.
+ansatz
+    Parameterised quantum circuits: hardware-efficient ansatz (HEA)
+    with original and brick-layer topologies.
+noise
+    Noise model builder for depolarising + thermal relaxation + readout.
+estimator
+    Energy estimators: ideal (statevector), noisy (density-matrix), and
+    noise-mitigated (TREX + ZNE).
+vqe
+    VQE driver that ties mapping, ansatz and estimator together.
+'''
+
+from pycmf.qcsolver.vqe import VQE
+from pycmf.qcsolver.mapping import casci_guided_mapping, compute_locality
+from pycmf.qcsolver.ansatz import hea_brick
+
+__all__ = ['VQE', 'casci_guided_mapping', 'compute_locality', 'hea_brick']
