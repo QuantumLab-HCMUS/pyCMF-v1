@@ -1,5 +1,5 @@
-# ORCA input for OH radical g-tensor verification
-# Run with: orca orca_gtensor_oh.inp > orca_gtensor_oh.out
+# ORCA input for H2O+ (2B1) g-tensor verification
+# Run with: orca orca_gtensor_h2o_cation.inp > orca_gtensor_h2o_cation.out
 #
 # This uses 1e SOC only. For SOMF, remove the "OriginOfSOC 1E" line
 # (ORCA uses SOMF by default).
@@ -13,7 +13,8 @@
   PrintLevel 3
 end
 
-* xyz 0 2
-  O  0.0  0.0  0.0
-  H  0.0  0.0  0.97
+* xyz 1 2
+  O  0.0  0.0     0.0
+  H  0.0  0.7880 -0.5463
+  H  0.0 -0.7880 -0.5463
 *

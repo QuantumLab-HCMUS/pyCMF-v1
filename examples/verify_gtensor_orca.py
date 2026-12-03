@@ -10,7 +10,7 @@ Requirements:
     - ORCA v4.1+ accessible (auto-detected or via --orca flag)
 
 This script:
-    1. Runs pyCMF g-tensor for OH radical (1e and SOMF)
+    1. Runs pyCMF g-tensor for the H2O+ radical cation (1e and SOMF)
     2. Writes ORCA inputs and runs ORCA
     3. Parses ORCA g-tensor output
     4. Compares and reports
@@ -27,13 +27,14 @@ import numpy as np
 # ---- pyCMF calculation ----
 
 def run_pycmf(basis='cc-pvdz'):
-    '''Run pyCMF g-tensor for OH radical.'''
+    '''Run pyCMF g-tensor for H2O+ (2B1; OH 2Pi is near-degenerate).'''
     from pyscf import gto, scf
     import pycmf
     from pycmf.properties.gtensor import g_tensor, GE
 
     mol = gto.M(
-        atom='O 0 0 0; H 0 0 0.97',
+        atom='O 0 0 0; H 0 0.7880 -0.5463; H 0 -0.7880 -0.5463',
+        charge=1,
         basis=basis,
         spin=1,
         verbose=0,
@@ -78,9 +79,10 @@ ORCA_TEMPLATE_1E = '''\
   ORIGINGtensor CenterOfElCharge
   PrintLevel 3
 end
-* xyz 0 2
-  O  0.0  0.0  0.0
-  H  0.0  0.0  0.97
+* xyz 1 2
+  O  0.0  0.0     0.0
+  H  0.0  0.7880 -0.5463
+  H  0.0 -0.7880 -0.5463
 *
 '''
 
@@ -91,9 +93,10 @@ ORCA_TEMPLATE_SOMF = '''\
   ORIGINGtensor CenterOfElCharge
   PrintLevel 3
 end
-* xyz 0 2
-  O  0.0  0.0  0.0
-  H  0.0  0.0  0.97
+* xyz 1 2
+  O  0.0  0.0     0.0
+  H  0.0  0.7880 -0.5463
+  H  0.0 -0.7880 -0.5463
 *
 '''
 

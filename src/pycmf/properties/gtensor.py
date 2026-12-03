@@ -21,16 +21,18 @@ of Neese [JCP 115, 11080 (2001); JCP 122, 034107 (2005)]:
 .. math::  \mathbf{g} = g_e\,\mathbf{1} + \Delta\mathbf{g}^{\rm RMC}
            + \Delta\mathbf{g}^{\rm DSO} + \Delta\mathbf{g}^{\rm PSO}
 
-Convention follows ORCA (Neese 2005):
+Prefactors follow Neese (2001) with the QED factors set to 1, as in
+PySCF's ``prop.gtensor`` module:
 
 * **RMC** (relativistic mass correction): scalar, expectation value.
-* **DSO** (diamagnetic spin-orbit / gauge correction): tensor, expectation value.
-* **PSO** (paramagnetic spin-orbit / orbital Zeeman): tensor, linear response.
+* **DSO** (diamagnetic spin-orbit / gauge correction): one-electron,
+  bare nuclear charges, expectation value.
+* **PSO** (paramagnetic spin-orbit / orbital Zeeman): linear response.
+  All nine elements come from the same orbital-Zeeman response density
+  (coupled-perturbed with the HF kernel, or uncoupled); no spin-flip
+  excitations enter, so the tensor rotates with the molecule.
 
-For the PSO, the z-column of the g-tensor (using z-SOC with same-spin
-excitations) is computed either via CPHF or uncoupled SOS.  The x,y-columns
-(using x,y-SOC with cross-channel spin-flip excitations) always use the
-uncoupled SOS approach.
+A common gauge origin is used (default: electronic charge centre).
 
 Spin-orbit mean-field (SOMF) approximation for the two-electron SOC is
 supported via ``somf=True``.  This follows Neese, JCP 122, 034107 (2005)
@@ -64,6 +66,7 @@ from pyscf.lib import logger
 
 ALPHA2 = nist.ALPHA ** 2
 GE = nist.G_ELECTRON
+MUB = .5  # Bohr magneton in atomic units
 
 
 # =====================================================================
@@ -146,8 +149,6 @@ def get_soc_somf(mol, dm0, amfi=True):
         [({\mu\nu}|{\kappa\lambda})^{\rm SOC}
          - \tfrac{3}{2}\,({\mu\kappa}|{\lambda\nu})^{\rm SOC}]
 
-    plus the spin-density-dependent SSO/SOO terms.
-
     For the PSO g-tensor, the SOMF operator replaces the bare 1e SOC
     in the contraction with the response density.
 
@@ -167,19 +168,9 @@ def get_soc_somf(mol, dm0, amfi=True):
     else:
         vj, vk = _get_jk_soc2e(mol, dm0)
 
-    # SOMF (Neese 2005, Eq 19):
-    # h^{2e,SOMF}_l = (α²/4) × [J_tot - 1.5 × K_tot]
-    # where J_tot = J_α + J_β contracted with P^{α-β}
-    # and K_tot = K_α + K_β contracted with P^{α-β}
-    #
-    # But the actual SOMF for the effective 1e operator is:
-    # For PSO:  the 2e contribution to g^PSO is
-    #   g^{PSO,2e}_{kl} = -(α²/4)/(2S) × Tr[(dm10a-dm10b)_k × (J_tot - 1.5 K_tot)_l]
-    #
-    # We build the effective operator that replaces h^{1e}_l:
-    #   h^{SOMF}_l = h^{1e}_l + (α²/4) × [J_tot_l - 1.5 × K_tot_l]
-    # where J_tot_l and K_tot_l are from contracting dm0 with 2e SOC integrals.
-
+    # SOMF (Neese 2005, Eq 19; same form as PySCF make_para_soc2e):
+    #   h^SOMF_l = h^1e_l + (α²/4) [J_l[P^α+P^β] - 3/2 K_l[P^α+P^β]]
+    # which replaces h^1e_l in the PSO contraction with the response density.
     hso_2e = numpy.zeros_like(hso_1e)
     for l in range(3):
         j_tot = vj[0, l] + vj[1, l]  # sum over both spins
@@ -194,11 +185,13 @@ class GTensorResult:
     '''Container for g-tensor results.
 
     Attributes:
-        g : (3, 3) ndarray — full g-tensor.
-        g_principal : (3,) ndarray — principal g-values (ascending).
-        g_axes : (3, 3) ndarray — principal axes as columns.
-        g_iso : float — isotropic g = Tr(g) / 3.
-        dg_ppm : (3, 3) ndarray — g-shift in ppm.
+        g : (3, 3) ndarray -- full g-tensor (rows: magnetic field,
+            columns: spin).  It need not be symmetric.
+        g_principal : (3,) ndarray -- principal g-values (ascending), the
+            square roots of the eigenvalues of G = g g^T.
+        g_axes : (3, 3) ndarray -- principal axes as columns.
+        g_iso : float -- isotropic g = Tr(g) / 3.
+        dg_ppm : (3, 3) ndarray -- g-shift in ppm.
         dg_rmc, dg_dso, dg_pso : individual contributions.
     '''
     def __init__(self, g_tot, dg_rmc, dg_dso, dg_pso):
@@ -209,9 +202,8 @@ class GTensorResult:
         self.dg = g_tot - GE * numpy.eye(3)
         self.dg_ppm = self.dg * 1e6
         self.g_iso = numpy.trace(g_tot) / 3
-        gsym = (g_tot + g_tot.T) * .5
-        eigvals, eigvecs = numpy.linalg.eigh(gsym)
-        self.g_principal = eigvals
+        eigvals, eigvecs = numpy.linalg.eigh(g_tot.dot(g_tot.T))
+        self.g_principal = numpy.sqrt(eigvals)
         self.g_axes = eigvecs
 
 
@@ -226,187 +218,122 @@ def _charge_center(mol, dm):
 def get_soc1e(mol):
     r'''One-electron Breit-Pauli SOC integrals.
 
-    Returns h^SOC[s] = (α²/4) <φ| [∇V × p]_s |φ'> (imaginary part,
-    real antisymmetric matrix).  Follows the ORCA/Neese convention.
+    Returns the real antisymmetric matrices h_l such that the 1e SOC
+    operator is (α²/4) σ·(∇V × p) = Σ_l σ_l (i h_l), i.e. h_l is the
+    coefficient of the Pauli matrix σ_l (not of s_l = σ_l/2).
     '''
-    try:
-        hso = mol.intor_asymmetric('int1e_pnucxp', 3)
-    except Exception:
-        hso = mol.intor_asymmetric('int1e_prinvxp_sph', 3)
-    hso *= ALPHA2 / 4
-    return hso
+    return mol.intor_asymmetric('int1e_pnucxp', 3) * (ALPHA2 / 4)
+
+
+def get_oz1e(mol, gauge_origin):
+    r'''Orbital-Zeeman perturbation h1 = -(1/2) <μ|r_O × ∇|ν>.
+
+    Real antisymmetric representation of the imaginary operator
+    μ_B B·L with the common gauge origin O (μ_B = 1/2 a.u.).
+    '''
+    with mol.with_common_origin(gauge_origin):
+        return -.5 * mol.intor('int1e_cg_irxp', 3)
 
 
 def _make_rmc(mol, spindm, effspin):
-    r'''RMC contribution (ORCA convention):
-    g^RMC = -(α² g_e / (2S)) Tr[P^{α-β} · T] · I
+    r'''Relativistic mass correction:
+    Δg^RMC = -(α²/S) Tr[P^{α-β} T] · 1
     '''
     T_ao = mol.intor_symmetric('int1e_kin')
-    val = -ALPHA2 * GE / (2 * effspin) * numpy.einsum('ij,ji->', spindm, T_ao)
+    val = -ALPHA2 / effspin * numpy.einsum('ij,ji->', spindm, T_ao)
     return val * numpy.eye(3)
 
 
 def _make_dso(mol, spindm, effspin, gauge_origin):
-    r'''DSO / gauge correction (ORCA convention):
-    g^DSO_{μν} = (α² g_e / (4S)) Tr[P^{α-β} · G_{μν}]
+    r'''One-electron diamagnetic spin-orbit (gauge correction) term:
+
+    .. math::
+        \Delta g^{\rm DSO}_{kl} = \frac{\alpha^2}{4 S \mu_B} \sum_N Z_N
+        \langle P^{\alpha-\beta} |
+        \frac{(\mathbf r_O\cdot\mathbf r_N)\delta_{kl} - r_{O,k} r_{N,l}}{r_N^3}
+        \rangle
+
+    with r_O measured from the gauge origin and r_N from nucleus N.
     '''
-    nao = mol.nao
-    dg = numpy.zeros((3, 3))
-    try:
-        with mol.with_common_orig(gauge_origin):
-            gc = mol.intor('int1e_giao_a11part', 9).reshape(3, 3, nao, nao)
-        for s in range(3):
-            for t in range(3):
-                dg[s, t] = (ALPHA2 * GE / (4 * effspin)
-                            * numpy.einsum('ij,ji->', spindm, gc[s, t]))
-    except Exception:
-        pass
-    return dg
+    h11 = 0
+    with mol.with_common_origin(gauge_origin):
+        for ia in range(mol.natm):
+            with mol.with_rinv_origin(mol.atom_coord(ia)):
+                h11 = h11 + mol.atom_charge(ia) * mol.intor('int1e_cg_a11part', 9)
+    trh11 = h11[0] + h11[4] + h11[8]
+    h11[0] -= trh11
+    h11[4] -= trh11
+    h11[8] -= trh11
+    dg = numpy.einsum('xij,ji->x', h11, spindm).reshape(3, 3)
+    return dg * (ALPHA2 / 4) / effspin / MUB
 
 
-def _make_pso_uncoupled(mo_energy, mo_coeff, nocc, hso_ao, L_ao, effspin):
-    r'''PSO via uncoupled SOS.
+def _make_pso(mf, mo_energy, mo_coeff, nocc, hso_ao, h1_ao, effspin,
+              cphf=True, max_cycle=50, conv_tol=1e-9, log=None):
+    r'''Paramagnetic spin-orbit (SOC/OZ cross) term.
 
-    Returns the full 3×3 g^PSO matrix.
+    The first-order orbitals are the response to the orbital-Zeeman field
+    B_k (same perturbation for α and β, no spin flip).  All nine elements
+    use the same response density:
 
-    * z-column: from same-spin (ΔM_S=0) excitations with h_z SOC.
-    * x,y-columns: from cross-channel (spin-flip) excitations with
-      h_x, h_y SOC.
+    .. math::
+        \Delta g^{\rm PSO}_{kl} = -\frac{1}{S\mu_B}
+        \left(\mathrm{Tr}[D^{\alpha}_{k} h_l] - \mathrm{Tr}[D^{\beta}_{k} h_l]\right)
 
-    Convention (ORCA/Neese, doublet S=1/2):
-        g^PSO_{μ,z} = g_e [Σ_α L^μ h^z / de_α - Σ_β L^μ h^z / de_β]
-        g^PSO_{μ,x} ≈ g_e [Σ_{α→β} L^μ h^x / de_{αβ}
-                           -Σ_{β→α} L^μ h^x / de_{βα}]
+    For a spin-isotropic (non-relativistic) reference the spin may be
+    quantised along any axis l, so no spin-flip excitations enter; the
+    tensor is then covariant under rotations of the molecule.
+
+    With ``cphf=True`` the coupled-perturbed equations are solved with the
+    Hartree-Fock kernel (exchange only, since the perturbation is
+    imaginary); with ``cphf=False`` the kernel is set to zero (uncoupled
+    sum over states).
     '''
+    from pyscf.scf import ucphf
     ea, eb = mo_energy
     Ca, Cb = mo_coeff
     na, nb = nocc
-    # Same-spin MO transforms
-    hso_a = lib.einsum('up,xuv,vq->xpq', Ca, hso_ao, Ca)
-    hso_b = lib.einsum('up,xuv,vq->xpq', Cb, hso_ao, Cb)
-    L_a = lib.einsum('up,xuv,vq->xpq', Ca, L_ao, Ca)
-    L_b = lib.einsum('up,xuv,vq->xpq', Cb, L_ao, Cb)
-
-    hso_ov_a = hso_a[:, :na, na:]
-    hso_ov_b = hso_b[:, :nb, nb:]
-    L_ov_a = L_a[:, :na, na:]
-    L_ov_b = L_b[:, :nb, nb:]
-    de_a = ea[na:][None, :] - ea[:na][:, None]
-    de_b = eb[nb:][None, :] - eb[:nb][:, None]
-
-    dg_pso = numpy.zeros((3, 3))
-
-    # z-COLUMN (same-spin, h_z)
-    for mu in range(3):
-        sum_a = numpy.sum(L_ov_a[mu] * hso_ov_a[2] / de_a)
-        sum_b = numpy.sum(L_ov_b[mu] * hso_ov_b[2] / de_b)
-        dg_pso[mu, 2] = GE * (sum_a - sum_b)
-
-    # x,y-COLUMNS (cross-channel, h_x, h_y)
-    Ca_occ, Ca_vir = Ca[:, :na], Ca[:, na:]
-    Cb_occ, Cb_vir = Cb[:, :nb], Cb[:, nb:]
-
-    hso_ab = lib.einsum('up,xuv,vq->xpq', Ca_occ, hso_ao, Cb_vir)
-    L_ba = lib.einsum('up,xuv,vq->xpq', Cb_vir, L_ao, Ca_occ)
-    de_ab = eb[nb:][None, :] - ea[:na][:, None]
-
-    hso_ba = lib.einsum('up,xuv,vq->xpq', Cb_occ, hso_ao, Ca_vir)
-    L_ab = lib.einsum('up,xuv,vq->xpq', Ca_vir, L_ao, Cb_occ)
-    de_ba = ea[na:][None, :] - eb[:nb][:, None]
-
-    for nu in range(2):
-        for mu in range(3):
-            sum_ab = numpy.sum(L_ba[mu].T * hso_ab[nu] / de_ab)
-            sum_ba = numpy.sum(L_ab[mu].T * hso_ba[nu] / de_ba)
-            dg_pso[mu, nu] = GE * (sum_ab - sum_ba)
-
-    return dg_pso
-
-
-def _make_pso_cphf(mf, mo_energy, mo_coeff, nocc, hso_ao, L_ao, effspin,
-                   max_cycle=50, conv_tol=1e-9, log=None):
-    r'''PSO z-column via CPHF, x,y-columns via cross-channel SOS.'''
-    ea, eb = mo_energy
-    Ca, Cb = mo_coeff
-    na, nb = nocc
-    nmo_a, nmo_b = Ca.shape[1], Cb.shape[1]
-    nvir_a, nvir_b = nmo_a - na, nmo_b - nb
-    nova, novb = nvir_a * na, nvir_b * nb
     mol = mf.mol
+    nao = mol.nao
+    orboa, orbva = Ca[:, :na], Ca[:, na:]
+    orbob, orbvb = Cb[:, :nb], Cb[:, nb:]
+    nvira, nvirb = orbva.shape[1], orbvb.shape[1]
+    nova, novb = nvira * na, nvirb * nb
 
-    Ca_occ, Ca_vir = Ca[:, :na], Ca[:, na:]
-    Cb_occ, Cb_vir = Cb[:, :nb], Cb[:, nb:]
+    h1a = lib.einsum('pa,xpq,qi->xai', orbva, h1_ao, orboa)
+    h1b = lib.einsum('pb,xpq,qj->xbj', orbvb, h1_ao, orbob)
 
-    # OZ perturbation: h1 = (1/2) L in MO basis (vo block)
-    h1a = lib.einsum('up,xuv,vq->xpq', Ca_vir, L_ao, Ca_occ) * .5
-    h1b = lib.einsum('up,xuv,vq->xpq', Cb_vir, L_ao, Cb_occ) * .5
+    def _dm1(ua, ub):
+        dma = lib.einsum('pa,xai,qi->xpq', orbva, ua, orboa)
+        dmb = lib.einsum('pb,xbj,qj->xpq', orbvb, ub, orbob)
+        return dma - dma.transpose(0, 2, 1), dmb - dmb.transpose(0, 2, 1)
 
-    # CPHF response function
     def fvind(mo1):
         mo1 = numpy.asarray(mo1).reshape(-1, nova + novb)
         nset = mo1.shape[0]
-        u_a = mo1[:, :nova].reshape(nset, nvir_a, na)
-        u_b = mo1[:, nova:].reshape(nset, nvir_b, nb)
-        dm_a = lib.einsum('xai,pi,qa->xpq', u_a, Ca_occ, Ca_vir)
-        dm_b = lib.einsum('xai,pi,qa->xpq', u_b, Cb_occ, Cb_vir)
-        dm_a = dm_a - dm_a.transpose(0, 2, 1)
-        dm_b = dm_b - dm_b.transpose(0, 2, 1)
-        v = numpy.zeros((nset, 2, mol.nao, mol.nao))
-        for x in range(nset):
-            vj, vk = mf.get_jk(mol, numpy.array([dm_a[x], dm_b[x]]), hermi=0)
-            v[x, 0] = vj[0] + vj[1] - vk[0]
-            v[x, 1] = vj[0] + vj[1] - vk[1]
-        va = lib.einsum('pa,xpq,qi->xai', Ca_vir, v[:, 0], Ca_occ)
-        vb = lib.einsum('pa,xpq,qi->xai', Cb_vir, v[:, 1], Cb_occ)
-        return numpy.hstack([va.reshape(nset, nova),
-                             vb.reshape(nset, novb)])
+        dma, dmb = _dm1(mo1[:, :nova].reshape(nset, nvira, na),
+                        mo1[:, nova:].reshape(nset, nvirb, nb))
+        # Antisymmetric densities: the Coulomb part vanishes, v1 = -K[dm1]
+        vk = mf.get_k(mol, numpy.vstack((dma, dmb)), hermi=0)
+        vk = numpy.asarray(vk).reshape(2, nset, nao, nao)
+        v1a = -lib.einsum('pa,xpq,qi->xai', orbva, vk[0], orboa)
+        v1b = -lib.einsum('pb,xpq,qj->xbj', orbvb, vk[1], orbob)
+        return numpy.hstack((v1a.reshape(nset, nova), v1b.reshape(nset, novb)))
 
-    from pyscf.scf import ucphf
-    mo_occ_a = numpy.zeros(nmo_a)
-    mo_occ_a[:na] = 1
-    mo_occ_b = numpy.zeros(nmo_b)
-    mo_occ_b[:nb] = 1
-    verb = log if log else 0
-    mo10, _ = ucphf.solve_nos1(fvind, (ea, eb), (mo_occ_a, mo_occ_b),
-                               (h1a, h1b), max_cycle=max_cycle,
-                               tol=conv_tol, verbose=verb)
-    mo10a, mo10b = mo10
+    if cphf:
+        mo_occ = (numpy.arange(len(ea)) < na).astype(float), \
+                 (numpy.arange(len(eb)) < nb).astype(float)
+        (mo10a, mo10b), _ = ucphf.solve_nos1(
+            fvind, (ea, eb), mo_occ, (h1a, h1b), max_cycle=max_cycle,
+            tol=conv_tol, verbose=log if log else 0)
+    else:
+        mo10a = -h1a / (ea[na:, None] - ea[None, :na])
+        mo10b = -h1b / (eb[nb:, None] - eb[None, :nb])
+    dm10a, dm10b = _dm1(mo10a, mo10b)
 
-    # Response density in AO
-    dm10a = lib.einsum('xai,pi,qa->xpq', mo10a, Ca_occ, Ca_vir)
-    dm10a = dm10a - dm10a.transpose(0, 2, 1)
-    dm10b = lib.einsum('xai,pi,qa->xpq', mo10b, Cb_occ, Cb_vir)
-    dm10b = dm10b - dm10b.transpose(0, 2, 1)
-
-    # g^PSO_{μν} = -(g_e/(2S)) Tr[(dm10α - dm10β)_μ × h^SOC_ν]
-    factor = -GE / (2 * effspin)
-    dg_pso = numpy.zeros((3, 3))
-    for mu in range(3):
-        for nu in range(3):
-            tr_a = numpy.einsum('ji,ij->', dm10a[mu], hso_ao[nu])
-            tr_b = numpy.einsum('ji,ij->', dm10b[mu], hso_ao[nu])
-            dg_pso[mu, nu] = factor * (tr_a - tr_b)
-
-    if log:
-        log.info('PSO from CPHF (all):')
-        for i in range(3):
-            log.info('  row %d: [%.1f, %.1f, %.1f] ppm',
-                     i, *(dg_pso[i] * 1e6))
-
-    # For common gauge origin: CPHF z-column is reliable,
-    # x,y-columns need cross-channel SOS supplement.
-    dg_pso_sos = _make_pso_uncoupled(mo_energy, mo_coeff, nocc,
-                                     hso_ao, L_ao, effspin)
-    for nu in range(2):
-        dg_pso[:, nu] = dg_pso_sos[:, nu]
-
-    if log:
-        log.info('PSO final (CPHF z-col + SOS x,y-col):')
-        for i in range(3):
-            log.info('  row %d: [%.1f, %.1f, %.1f] ppm',
-                     i, *(dg_pso[i] * 1e6))
-
-    return dg_pso
+    dg_pso = (numpy.einsum('xji,yij->xy', dm10b, hso_ao)
+              - numpy.einsum('xji,yij->xy', dm10a, hso_ao))
+    return dg_pso / effspin / MUB
 
 
 def g_tensor(mp, gauge_origin=None, correlated=False, cphf=True,
@@ -417,7 +344,8 @@ def g_tensor(mp, gauge_origin=None, correlated=False, cphf=True,
         mp: Converged OBMP2 or O2BMP2 (unrestricted reference).
         gauge_origin: (3,) array or None (default: electronic charge center).
         correlated: use MP2-like density for RMC/DSO.
-        cphf: use coupled-perturbed HF for the z-column of PSO.
+        cphf: solve the coupled-perturbed HF equations for the PSO response
+            (default True); False gives the uncoupled sum over states.
         somf: use spin-orbit mean-field approximation for 2e SOC (default False).
             When True, the bare 1e SOC integrals are replaced by the effective
             SOMF operator in the PSO contribution.  Recommended for quantitative
@@ -437,6 +365,8 @@ def g_tensor(mp, gauge_origin=None, correlated=False, cphf=True,
 
     if mol.spin == 0:
         raise ValueError('g-tensor requires open-shell molecule.')
+    if mol.has_ecp():
+        raise NotImplementedError('g-tensor with ECPs')
 
     mo_energy, mo_coeff, nocc = mp._channels()
     if len(nocc) != 2:
@@ -465,8 +395,7 @@ def g_tensor(mp, gauge_origin=None, correlated=False, cphf=True,
     else:
         hso_ao = get_soc1e(mol)
         log.info('SOC operator: 1-electron Breit-Pauli')
-    with mol.with_common_orig(gauge_origin):
-        L_ao = mol.intor_asymmetric('int1e_cg_irxp_sph', 3)
+    h1_ao = get_oz1e(mol, gauge_origin)
 
     dg_rmc = _make_rmc(mol, spindm, effspin)
     log.info('g^RMC = %.1f ppm (iso)', numpy.trace(dg_rmc) / 3 * 1e6)
@@ -474,14 +403,10 @@ def g_tensor(mp, gauge_origin=None, correlated=False, cphf=True,
     dg_dso = _make_dso(mol, spindm, effspin, gauge_origin)
     log.info('g^DSO iso = %.1f ppm', numpy.trace(dg_dso) / 3 * 1e6)
 
-    if cphf:
-        dg_pso = _make_pso_cphf(mp._scf, (ea, eb), (Ca, Cb), (na, nb),
-                                hso_ao, L_ao, effspin, log=log)
-    else:
-        dg_pso = _make_pso_uncoupled((ea, eb), (Ca, Cb), (na, nb),
-                                     hso_ao, L_ao, effspin)
-        log.info('PSO (uncoupled) iso = %.1f ppm',
-                 numpy.trace(dg_pso) / 3 * 1e6)
+    dg_pso = _make_pso(mp._scf, (ea, eb), (Ca, Cb), (na, nb), hso_ao, h1_ao,
+                       effspin, cphf=cphf, log=log)
+    log.info('g^PSO iso = %.1f ppm (%s)', numpy.trace(dg_pso) / 3 * 1e6,
+             'CPHF' if cphf else 'uncoupled')
 
     g = GE * numpy.eye(3) + dg_rmc + dg_dso + dg_pso
     result = GTensorResult(g, dg_rmc, dg_dso, dg_pso)

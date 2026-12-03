@@ -1,57 +1,39 @@
 #!/usr/bin/env python
 '''
-Electronic g-tensor of the OH radical from OBMP2.
+Electronic g-tensor of the H2O+ radical cation from OBMP2.
 
-The g-tensor describes the Zeeman interaction H = β_e B·g·S in
-electron paramagnetic resonance (EPR).  OBMP2 improves the excitation
-denominators in the sum-over-states expression through orbital
-optimization, giving correlation-corrected g-values.
+The g-tensor describes the Zeeman interaction H = μ_B B·g·S in
+electron paramagnetic resonance (EPR).  Δg = g - g_e collects the
+relativistic mass correction (RMC), the diamagnetic spin-orbit gauge
+term (DSO) and the paramagnetic spin-orbit/orbital-Zeeman response (PSO),
+the last one evaluated with OBMP2 orbitals and orbital energies.
+
+H2O+ (2B1) is used because its ground state is orbitally non-degenerate.
+Radicals with an (almost) degenerate ground state, such as OH (2Pi), have
+a first-order orbital angular momentum and are outside the reach of the
+second-order (perturbative) g-tensor.
 
 Demonstrates both 1-electron Breit-Pauli SOC and the spin-orbit
 mean-field (SOMF) approximation for the 2-electron SOC.
 '''
 
+import numpy
 from pyscf import gto, scf
 import pycmf
-from pycmf.properties.gtensor import g_tensor, GE
 
-# OH radical (²Π ground state)
+# Molecule in the yz plane; the singly occupied orbital is O 2p_x
 mol = gto.M(
-    atom='O 0 0 0; H 0 0 0.97',
+    atom='O 0 0 0; H 0 0.7880 -0.5463; H 0 -0.7880 -0.5463',
     basis='cc-pvdz',
+    charge=1,
     spin=1,
     verbose=4,
 )
 mf = scf.UHF(mol).run()
 mp = pycmf.OBMP2(mf).run()
 
-# --- 1e SOC only ---
-print('\n' + '='*50)
-print('  g-tensor with 1-electron SOC only')
-print('='*50)
-result_1e = g_tensor(mp, somf=False)
-
-print(f'\ng_iso       = {result_1e.g_iso:.6f}')
-print(f'g_principal = {result_1e.g_principal}')
-dg = (result_1e.g_principal - GE) * 1e6
-print(f'Δg (ppm)    = [{dg[0]:.0f}, {dg[1]:.0f}, {dg[2]:.0f}]')
-
-# --- With SOMF ---
-print('\n' + '='*50)
-print('  g-tensor with SOMF (1e + 2e SOC)')
-print('='*50)
-result_somf = g_tensor(mp, somf=True)
-
-print(f'\ng_iso       = {result_somf.g_iso:.6f}')
-print(f'g_principal = {result_somf.g_principal}')
-dg = (result_somf.g_principal - GE) * 1e6
-print(f'Δg (ppm)    = [{dg[0]:.0f}, {dg[1]:.0f}, {dg[2]:.0f}]')
-
-# --- Compare ---
-print('\n' + '='*50)
-print('  Comparison')
-print('='*50)
-r = abs(result_somf.g_principal[2] - GE) / abs(result_1e.g_principal[2] - GE)
-print(f'SOMF/1e ratio (Δg_⊥) = {r:.3f}')
-print(f'2e SOC screens the 1e by {(1-r)*100:.0f}%')
-print('\nExperimental: g_⊥ ≈ 2.0084, g_∥ ≈ 2.0023')
+for label, kw in (('1e SOC, uncoupled', {'cphf': False}),
+                  ('1e SOC, coupled-perturbed', {}),
+                  ('SOMF (1e + 2e SOC), coupled-perturbed', {'somf': True})):
+    r = mp.g_tensor(verbose=0, **kw)
+    print(f'{label:40s} Δg (ppt) x,y,z = {numpy.diag(r.dg) * 1e3}')
