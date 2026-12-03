@@ -10,6 +10,12 @@ and this project adheres to Semantic Versioning.
 Rewrite of the molecular methods on a common core, prepared for publication.
 
 ### Added
+* `pycmf.qcsolver` (optional, `pip install pycmf[qc]`: openfermion, qiskit, qiskit-aer;
+  qiskit-ibm-runtime for TREX + ZNE): Jordan-Wigner mapping of a restricted OBDF active
+  space, particle-conserving A-gate HEA (paired and brick-layer), CASCI-guided qubit
+  ordering, ideal/noisy/TREX+ZNE estimators and a `VQE` driver.  The ideal VQE reproduces
+  the OBDF CASCI energy for H2/6-31G; the A gates between alpha and beta qubits conserve
+  the particle number but not S_z.
 * Electronic g-tensor (`OBMP2.g_tensor`, `pycmf.properties.gtensor`): RMC, one-electron
   DSO and coupled-perturbed PSO with 1e or SOMF spin-orbit operators; rotationally
   covariant, Breit limit for the H atom, coupled PSO checked against complex GHF.
