@@ -281,8 +281,6 @@ def _make_pso_uncoupled(mo_energy, mo_coeff, nocc, hso_ao, L_ao, effspin):
     ea, eb = mo_energy
     Ca, Cb = mo_coeff
     na, nb = nocc
-    nmo_a, nmo_b = Ca.shape[1], Cb.shape[1]
-
     # Same-spin MO transforms
     hso_a = lib.einsum('up,xuv,vq->xpq', Ca, hso_ao, Ca)
     hso_b = lib.einsum('up,xuv,vq->xpq', Cb, hso_ao, Cb)
@@ -364,8 +362,10 @@ def _make_pso_cphf(mf, mo_energy, mo_coeff, nocc, hso_ao, L_ao, effspin,
                              vb.reshape(nset, novb)])
 
     from pyscf.scf import ucphf
-    mo_occ_a = numpy.zeros(nmo_a); mo_occ_a[:na] = 1
-    mo_occ_b = numpy.zeros(nmo_b); mo_occ_b[:nb] = 1
+    mo_occ_a = numpy.zeros(nmo_a)
+    mo_occ_a[:na] = 1
+    mo_occ_b = numpy.zeros(nmo_b)
+    mo_occ_b[:nb] = 1
     verb = log if log else 0
     mo10, _ = ucphf.solve_nos1(fvind, (ea, eb), (mo_occ_a, mo_occ_b),
                                (h1a, h1b), max_cycle=max_cycle,
@@ -445,7 +445,6 @@ def g_tensor(mp, gauge_origin=None, correlated=False, cphf=True,
     na, nb = nocc
     Ca, Cb = mo_coeff
     ea, eb = mo_energy
-    nao = mol.nao
     effspin = mol.spin * .5
 
     log.info('')

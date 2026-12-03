@@ -17,7 +17,6 @@ This script:
 '''
 
 import os
-import sys
 import re
 import shutil
 import subprocess
@@ -198,7 +197,7 @@ def run_orca(orca_path, inp_text, label, workdir):
         print(f'  ERROR: ORCA not found at {orca_path}')
         return None
     except subprocess.TimeoutExpired:
-        print(f'  ERROR: ORCA timed out (300s)')
+        print('  ERROR: ORCA timed out (300s)')
         return None
 
 
@@ -265,7 +264,6 @@ def main():
     # Step 1: pyCMF
     print('\n--- Step 1: pyCMF calculation ---')
     pycmf_results = run_pycmf(args.basis)
-    GE = pycmf_results['GE']
 
     for tag in ('1e', 'somf'):
         r = pycmf_results[tag]

@@ -1,4 +1,5 @@
 import numpy
+import pytest
 from pyscf import mp
 
 import pycmf
@@ -73,7 +74,6 @@ def test_gtensor_oh(mf_cache):
     gsym = (result.g + result.g.T) / 2
     assert abs(result.g - gsym).max() < 1e-10
     # Closed-shell raises
-    import pytest
     mf_rh = mf_cache('h2o', 'rhf')
     m_rh = pycmf.OBMP2(mf_rh).run()
     with pytest.raises(ValueError):
@@ -99,6 +99,19 @@ def test_gtensor_somf(mf_cache):
     gp = r_somf.g_principal
     assert gp[2] > gp[1] > gp[0]
 
+
+@pytest.mark.xfail(strict=True, reason='PSO mixes a CPHF z column with spin-flip SOS x,y columns: '
+                   'the g-tensor is not rotationally covariant (known problem)')
+def test_gtensor_rotation_invariance():
+    '''Principal g-values must not depend on the orientation of the molecule.'''
+    from pyscf import gto, scf
+    from pycmf.properties.gtensor import g_tensor
+    vals = []
+    for xyz in ([(0, 0, 0), (0, 0, 0.97)], [(0, 0, 0), (0.97, 0, 0)]):
+        mol = gto.M(atom=[('O', xyz[0]), ('H', xyz[1])], basis='6-31g', spin=1, verbose=0)
+        m = pycmf.OBMP2(scf.UHF(mol).run(conv_tol=1e-11), conv_tol=1e-10, verbose=0).run()
+        vals.append(g_tensor(m, verbose=0).g_principal)
+    assert abs(vals[0] - vals[1]).max() < 1e-6
 
 def test_dipole_and_koopmans(mf_cache):
     m = pycmf.OBMP2(mf_cache('h2o', 'rhf'), conv_tol=1e-10).run()
