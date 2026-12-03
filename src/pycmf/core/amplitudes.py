@@ -26,7 +26,17 @@ O(o^2 v^2) array per same-spin block:
     tbar[i,a,j,b] = t[i,a,j,b] - t[i,b,j,a]     (same spin)
     tbar          = t                           (opposite spin)
 
-with c = c_ss for same-spin and c = c_os for opposite-spin pairs.  OBMP2 uses
+with c = c_ss for same-spin and c = c_os for opposite-spin pairs.
+
+With ``kappa`` (experimental) each amplitude is multiplied by the
+kappa-regularizer of Lee and Head-Gordon [JCTC 14, 5203 (2018)],
+
+    t[i,a,j,b] *= (1 - exp(-kappa D))**2,   D = e_a + e_b - e_i - e_j + shift > 0,
+
+so that sum (ia|jb) t reproduces the kappa-MP2 energy
+-sum |(ia|jb)|^2 (1 - exp(-kappa D))^2 / D.  Small gaps are damped
+(t -> -c kappa^2 D (ia|jb) as D -> 0); kappa -> infinity is the plain
+amplitude.  OBMP2 uses
 c_ss = c_os = 1; O2BMP2 uses c_ss = 0 and an empirical c_os.  A block whose
 scaling factor is zero is not built at all.
 
@@ -34,6 +44,8 @@ A restricted reference is described by a single channel and the two blocks
 (same spin, opposite spin); the factor of two from the spin-flipped partners
 is carried by the caller.
 '''
+
+import numpy
 
 
 def get_tbar(block):
@@ -50,7 +62,18 @@ def _denominator(e_x, e_y, shift):
     return e_x[:, :, None, None] + e_y[None, None, :, :] - shift
 
 
-def make_blocks(ints, mo_energy, nocc, c_os=1., c_ss=1., shift=0.):
+def _divide(t, e_x, e_y, shift, kappa):
+    '''t /= denominator, times the kappa-regularizer when kappa is set.'''
+    d = _denominator(e_x, e_y, shift)
+    if kappa is None:
+        t /= d
+    else:
+        # d < 0; (1 - exp(kappa d))^2 / d, written with expm1 for small kappa*d
+        t *= numpy.expm1(kappa * d)**2 / d
+    return t
+
+
+def make_blocks(ints, mo_energy, nocc, c_os=1., c_ss=1., shift=0., kappa=None):
     '''Build the list of amplitude blocks.
 
     Args:
@@ -58,7 +81,10 @@ def make_blocks(ints, mo_energy, nocc, c_os=1., c_ss=1., shift=0.):
         mo_energy : list of orbital energies, one array per spin channel
         nocc : list of occupation numbers per channel
         shift : constant added to the (positive) energy gap in the denominator
+        kappa : kappa-regularization parameter (1/Hartree); None = off
     '''
+    if kappa is not None and kappa <= 0:
+        raise ValueError('kappa must be positive (or None).')
     nchan = len(mo_energy)
     e_ia = [e[:n, None] - e[None, n:] for e, n in zip(mo_energy, nocc)]
     blocks = []
@@ -66,7 +92,7 @@ def make_blocks(ints, mo_energy, nocc, c_os=1., c_ss=1., shift=0.):
         if c_ss == 0 and c_os == 0:
             return blocks
         t = ints.ovov(0, 0)
-        t /= _denominator(e_ia[0], e_ia[0], shift)
+        _divide(t, e_ia[0], e_ia[0], shift, kappa)
         if c_ss != 0:
             blocks.append((0, 0, t * c_ss, True))
         if c_os != 0:
@@ -76,13 +102,13 @@ def make_blocks(ints, mo_energy, nocc, c_os=1., c_ss=1., shift=0.):
     if c_ss != 0:
         for x in range(nchan):
             t = ints.ovov(x, x)
-            t /= _denominator(e_ia[x], e_ia[x], shift)
+            _divide(t, e_ia[x], e_ia[x], shift, kappa)
             if c_ss != 1:
                 t *= c_ss
             blocks.append((x, x, t, True))
     if c_os != 0:
         t = ints.ovov(0, 1)
-        t /= _denominator(e_ia[0], e_ia[1], shift)
+        _divide(t, e_ia[0], e_ia[1], shift, kappa)
         if c_os != 1:
             t *= c_os
         blocks.append((0, 1, t, False))

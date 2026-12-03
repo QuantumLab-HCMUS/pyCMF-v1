@@ -88,6 +88,12 @@ class OBMP2Base(lib.StreamObject):
             (1, 1) is OBMP2; (c_os, 0) is O2BMP2.
         level_shift : float
             Constant added to the energy gap in the amplitude denominators.
+        kappa : float
+            kappa-regularization of the amplitudes (Lee and Head-Gordon,
+            JCTC 14, 5203 (2018)), in 1/Hartree:
+            t *= (1 - exp(-kappa D))^2, D the energy gap.  None (the
+            default) is off; kappa-OOMP2 uses 1.45.  Amplitude path and
+            Aufbau occupation only.  Experimental.
         occupation : str
             'aufbau' (ground state), 'mom' or 'imom' (state-specific
             calculations started from a non-Aufbau determinant).
@@ -126,6 +132,7 @@ class OBMP2Base(lib.StreamObject):
     c_os = 1.
     c_ss = 1.
     level_shift = 0.
+    kappa = None
     occupation = 'aufbau'
     diis = True
     diis_space = 8
@@ -135,7 +142,7 @@ class OBMP2Base(lib.StreamObject):
     laplace_naf = None
 
     _keys = {'conv_tol', 'conv_tol_grad', 'max_cycle', 'bch_order', 'c_os', 'c_ss',
-             'level_shift', 'occupation', 'diis', 'diis_space', 'diis_start_cycle',
+             'level_shift', 'kappa', 'occupation', 'diis', 'diis_space', 'diis_start_cycle',
              'laplace', 'laplace_nquad', 'laplace_naf', 'mol', 'max_memory', 'frozen', 'with_df',
              'mo_energy', 'mo_coeff', 'mo_occ', 'converged', 'e_tot', 'e_corr', 'e_ref',
              'e_hf'}
@@ -210,6 +217,8 @@ class OBMP2Base(lib.StreamObject):
         log.info('bch_order = %d', self.bch_order)
         log.info('c_os = %g  c_ss = %g', self.c_os, self.c_ss)
         log.info('level_shift = %g', self.level_shift)
+        if self.kappa is not None:
+            log.info('kappa = %g (regularized amplitudes)', self.kappa)
         log.info('occupation = %s', self.occupation)
         if self.frozen:
             log.info('frozen = %s', self.frozen)
@@ -260,8 +269,12 @@ class OBMP2Base(lib.StreamObject):
     def make_amplitudes(self, mo_energy, mo_coeff, nocc, ints=None):
         if ints is None:
             ints = self.ao2mo().update(mo_coeff, nocc)
+        if self.kappa is not None and self.occupation != 'aufbau':
+            # the regularizer assumes positive gaps; it grows without bound
+            # for the negative gaps of a non-Aufbau determinant
+            raise NotImplementedError('kappa needs occupation="aufbau".')
         blocks = amplitudes.make_blocks(ints, mo_energy, nocc, self.c_os, self.c_ss,
-                                        self.level_shift)
+                                        self.level_shift, self.kappa)
         ncore = self._ncore(nocc)
         if any(ncore):
             # frozen core: no amplitude carries a frozen occupied index; the
@@ -273,6 +286,8 @@ class OBMP2Base(lib.StreamObject):
         return blocks
 
     def _check_laplace(self):
+        if self.kappa is not None:
+            raise NotImplementedError('kappa is not implemented with laplace=True.')
         if self.with_df is None:
             raise RuntimeError('laplace=True needs density fitting (density_fit()).')
         if self.c_ss != 0:
