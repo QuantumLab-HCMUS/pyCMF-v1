@@ -20,8 +20,7 @@ Rewrite of the molecular methods on a common core, prepared for publication.
   Checks: interchange theorem at the HF limit (UHF and ROHF), CP-ROHF = complex-ROHF finite
   field (2e-4), UHF = ROHF without beta electrons, rotation covariance of RO-OBMP2, UHF/cc-pVDZ
   H2O+ PSO and RMC against ORCA 4.1 (2 ppm after the g_e/2 factor of ORCA). Level (C)
-  (response of the correlation potential and amplitudes) is not implemented; the student
-  guide `docs/guides/cpobmp2_guide.pdf` describes how to add it.
+  (response of the correlation potential and amplitudes) is not implemented.
 * `noci.make_basis`: `nproc` runs the excited branches in separate Python processes
   (returned as `Determinant`; no `__main__` guard needed); `accept_grad` (default 1e-5) keeps branches that stall at
   |F_ov| just above `conv_tol_grad` (1e-5 changes the NOCI excitation energies of H2O and
