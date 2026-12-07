@@ -1,15 +1,20 @@
-# ORCA input for H2O+ (2B1) g-tensor verification
-# Run with: orca orca_gtensor_h2o_cation.inp > orca_gtensor_h2o_cation.out
+# ORCA 4.1 input for the H2O+ (2B1) UHF/cc-pVDZ g-tensor, used for
+# tests/test_cpobmp2.py::test_uhf_against_orca.
 #
-# This uses 1e SOC only. For SOMF, remove the "OriginOfSOC 1E" line
-# (ORCA uses SOMF by default).
+# SOCFlags 1,0,0,0 : bare one-electron SOC  (pycmf: somf=False)
+# SOCFlags 1,2,4,0 : SOMF, full multicentre exchange  (pycmf: somf=True, amfi=False)
+# ORCA scales every term by g_e/2; pyCMF does not.
 
 ! UHF cc-pVDZ TightSCF NoRI
 
+%rel
+  SOCType 3
+  SOCFlags 1,0,0,0
+end
+
 %eprnmr
   gtensor 1
-  OriginOfSOC 1E
-  ORIGINGtensor CenterOfElCharge
+  ori CenterOfElCharge
   PrintLevel 3
 end
 

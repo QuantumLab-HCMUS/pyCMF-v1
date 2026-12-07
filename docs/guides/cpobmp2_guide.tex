@@ -1,0 +1,827 @@
+% Huong dan sinh vien: CP-OBMP2 muc C cho g-tensor (U va RO)
+% Bien dich:  latexmk -xelatex cpobmp2_guide.tex   (hoac xelatex hai lan)
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{fontspec}            % Latin Modern (mac dinh) co day du dau tieng Viet
+\setmonofont{Liberation Mono}[Scale=0.86]
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{framed}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em plus 0.2em}
+\setlist{itemsep=0.15em, topsep=0.3em}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\emergencystretch}{3em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small pyCMF -- CP-OBMP2 cho g-tensor}
+\rhead{\small Hướng dẫn sinh viên}
+\cfoot{\thepage}
+
+\definecolor{codebg}{RGB}{246,246,246}
+\definecolor{notebar}{RGB}{40,90,160}
+\definecolor{warnbar}{RGB}{180,60,40}
+\lstset{basicstyle=\ttfamily\small, backgroundcolor=\color{codebg}, frame=single,
+        rulecolor=\color{black!20}, columns=fullflexible, keepspaces=true,
+        breaklines=true, showstringspaces=false, xleftmargin=0.5em, xrightmargin=0.5em,
+        language=Python, commentstyle=\color{black!55}, keywordstyle=\color{notebar}}
+
+\newenvironment{note}[1][Ghi chú]{%
+  \def\FrameCommand{{\color{notebar}\vrule width 3pt}\hspace{8pt}}%
+  \MakeFramed{\advance\hsize-\width\FrameRestore}\textbf{#1.}\ }{\endMakeFramed}
+\newenvironment{warn}[1][Cảnh báo]{%
+  \def\FrameCommand{{\color{warnbar}\vrule width 3pt}\hspace{8pt}}%
+  \MakeFramed{\advance\hsize-\width\FrameRestore}\textbf{\color{warnbar}#1.}\ }{\endMakeFramed}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\fbar}{\bar f}
+\newcommand{\Tr}{\operatorname{Tr}}
+\newcommand{\Imag}{\operatorname{Im}}
+
+\title{\textbf{Coupled-perturbed OBMP2 cho g-tensor EPR}\\[0.3em]
+\large Hướng dẫn thực hiện mức C (đáp ứng thế tương quan và amplitude)\\
+cho UOBMP2 và RO-OBMP2 trong pyCMF}
+\author{QuantumLab -- Khoa Vật lý \& Vật lý Kỹ thuật, ĐH KHTN, ĐHQG-HCM}
+\date{Tháng 12/2026}
+
+\begin{document}
+\sloppy
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+\noindent
+Tài liệu này dành cho sinh viên tiếp tục phần coupled-perturbed OBMP2 (CP-OBMP2) cho số
+hạng PSO của g-tensor. Mã nguồn nằm trên GitHub
+(\url{https://github.com/QuantumLab-HCMUS/pyCMF-v1}, branch \code{main}). Mức B (kernel trao
+đổi Hartree--Fock với ma trận Fock tương quan của OBMP2) đã được cài đặt và kiểm chứng cho
+cả UOBMP2 và RO-OBMP2 trong \code{src/pycmf/properties/cpobmp2.py}. Việc cần làm là mức C:
+thêm đáp ứng của thế tương quan $v$, của amplitude $t$ và của mật độ tương quan đối với từ
+trường. Tài liệu gồm: (i) cách lấy code và chạy test; (ii) lý thuyết đủ để hiểu code hiện
+có, kèm các chỗ cần sửa trong báo cáo lý thuyết gốc; (iii) mô tả chi tiết các module đã có;
+(iv) mô tả chi tiết các module cần chỉnh sửa hoặc tạo mới; (v) lộ trình từng bước, mỗi bước
+có tiêu chí nghiệm thu bằng test; (vi) các bẫy kỹ thuật đã gặp.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%======================================================================
+\section{Mục tiêu và phạm vi}
+%======================================================================
+
+\subsection{Đã có}
+\begin{itemize}
+  \item Module \code{pycmf.properties.gtensor}: số hạng RMC, DSO (phần một electron),
+        PSO; toán tử SOC một electron Breit--Pauli và SOMF (AMFI hoặc đầy đủ).
+        Đã so sánh với ORCA 4.1 ở mức UHF (sai khác $<2$ ppm).
+  \item Module \code{pycmf.properties.cpobmp2}: bộ giải CP cho nhiễu loạn ảo, mức B
+        và mức \emph{uncoupled}, cho tham chiếu không hạn chế (UHF, UOBMP2) và hạn
+        chế vỏ mở (ROHF, RO-OBMP2).
+  \item Test: \code{tests/test\_cpobmp2.py} (7 test) và các test g-tensor trong
+        \code{tests/test\_properties.py}.
+\end{itemize}
+
+\subsection{Cần làm}
+\begin{enumerate}
+  \item Viết thế tương quan OBMP2 cho orbital \emph{phức} (bản tham chiếu brute-force).
+  \item Viết phép tính OBMP2 phức có trường hữu hạn (finite field) để làm chuẩn kiểm chứng.
+  \item Cài đặt mức C bằng sai phân hữu hạn (\code{level='C-fd'}), cho U và RO.
+  \item Cài đặt mức C giải tích (\code{level='C'}) và kiểm tra với \code{'C-fd'}.
+  \item Đáp ứng của mật độ tương quan (dùng khi \code{correlated=True}).
+  \item Tích hợp vào \code{g\_tensor}, viết test, tài liệu, chạy benchmark.
+\end{enumerate}
+
+\subsection{Sản phẩm cần nộp}
+\begin{itemize}
+  \item Code trên một branch riêng, gửi pull request vào \code{main}; \code{ruff check} sạch, CI qua.
+  \item Test mới cho từng bước (mục~\ref{sec:testplan}), tất cả đều qua.
+  \item Một ghi chú dẫn công thức (LaTeX) cho thế tương quan với orbital phức và cho $\Delta v$.
+  \item Bảng kết quả PSO (U/RO, mức B/C, SOC 1e/SOMF) cho các hệ benchmark.
+\end{itemize}
+
+%======================================================================
+\section{Lấy code và chạy test}
+%======================================================================
+Sinh viên tự chọn môi trường Python (Python $\ge 3.9$; phụ thuộc: \code{numpy}, \code{scipy},
+\code{pyscf} $\ge 2.10$, xem \code{pyproject.toml}). Các lệnh cơ bản:
+\begin{lstlisting}[language=bash]
+git clone https://github.com/QuantumLab-HCMUS/pyCMF-v1.git
+cd pyCMF-v1
+git switch -c cpobmp2-level-c          # branch lam viec
+pip install -e ".[dev]"                # pycmf + pytest + ruff
+
+# test cua CP-OBMP2 va g-tensor (vai chuc giay)
+pytest tests/test_cpobmp2.py tests/test_properties.py -q
+# mot test, in chi tiet
+pytest tests/test_cpobmp2.py::test_restricted_finite_field -v
+# toan bo bo test nhu CI (khoang 10 phut, bo qua test danh dau slow)
+pytest -m "not slow"
+# kiem tra phong cach nhu CI
+ruff check src/pycmf tests examples
+\end{lstlisting}
+
+\begin{note}[CI]
+GitHub Actions (\code{.github/workflows/ci.yml}) chạy \code{ruff check} và
+\code{pytest -m "not slow"} cho mỗi push lên \code{main} và mỗi pull request.
+\end{note}
+
+\begin{note}[ORCA (tuỳ chọn)]
+Nếu có ORCA, có thể đối chiếu ở mức UHF. Input mẫu (H$_2$O$^+$/cc-pVDZ) nằm trong
+\code{examples/orca\_gtensor\_h2o\_cation.inp}. Các điểm cần biết:
+\begin{itemize}
+  \item \code{\%rel SOCType 3; SOCFlags 1,0,0,0}: SOC một electron;
+        \code{1,2,4,0}: SOMF với trao đổi đa tâm đầy đủ (tương ứng \code{somf=True, amfi=False}).
+        Mặc định \code{1,2,3,0} chỉ dùng trao đổi một tâm. Cờ Coulomb bằng 3 cho kết quả không nhất quán.
+  \item \code{\%eprnmr gtensor 1; ori CenterOfElCharge}: gốc gauge giống pyCMF.
+  \item ORCA nhân \emph{mọi} số hạng với $g_e/2$ (hệ số QED); pyCMF dùng 1.
+  \item ORCA 4.1 \textbf{không} tính g-tensor bằng đáp ứng cho ROHF/MP2/CASSCF.
+        Nhánh RO được kiểm chứng bằng trường hữu hạn (mục~\ref{sec:existingtests}).
+\end{itemize}
+\end{note}
+
+%======================================================================
+\section{Lý thuyết cần nắm}
+%======================================================================
+
+\subsection{g-tensor và số hạng PSO}
+\[
+  \bm g = g_e\bm 1 + \Delta\bm g^{\mathrm{RMC}} + \Delta\bm g^{\mathrm{DSO}} + \Delta\bm g^{\mathrm{PSO}} .
+\]
+RMC và DSO là trị trung bình trên mật độ spin không nhiễu loạn. PSO cần đáp ứng tuyến tính
+của mật độ spin theo từ trường. Với quy ước của pyCMF:
+\begin{equation}\label{eq:pso}
+  \Delta g^{\mathrm{PSO}}_{kl} = \frac{1}{S\,\mu_B}\,
+  \Tr\!\left[\bigl(D^{\beta}_{(k)} - D^{\alpha}_{(k)}\bigr)\, h^{\mathrm{SO}}_l\right],
+\end{equation}
+trong đó $D^\sigma_{(k)}$ là phần ảo của đáp ứng bậc nhất của mật độ spin $\sigma$ (cơ sở AO)
+đối với toán tử Zeeman quỹ đạo thứ $k$, $h^{\mathrm{SO}}_l$ là ma trận SOC thực phản đối xứng,
+$S$ là spin toàn phần và $\mu_B = 1/2$ (đơn vị nguyên tử).
+Trong code: \code{numpy.einsum('xji,yij->xy', dm10b - dm10a, hso\_ao) / effspin / MUB}.
+
+\subsection{Nhiễu loạn ảo}
+Toán tử Zeeman quỹ đạo $\tfrac12\bm B\cdot\bm L$ với $\bm L = -i\,\bm r\times\nabla$ là toán tử
+Hermite thuần ảo. Trong pyCMF nó được biểu diễn bằng ma trận thực phản đối xứng
+$h_k$ (\code{get\_oz1e}); nhiễu loạn là $i\lambda s_\sigma h$ với $s_\sigma$ là dấu spin:
+$(s_\alpha, s_\beta) = (1,1)$ cho Zeeman quỹ đạo, $(1,-1)$ cho SOC theo trục $z$.
+
+Đến bậc nhất, orbital quay theo
+\begin{equation}
+  C^\sigma(\lambda) = C^\sigma\,(1 + i\lambda X^\sigma) + O(\lambda^2),
+  \qquad X^\sigma \text{ thực, đối xứng},
+\end{equation}
+($iX$ phản Hermite nên phép quay unita đến bậc nhất). Ma trận mật độ:
+\begin{equation}\label{eq:d1}
+  D^\sigma(\lambda) = D^\sigma + i\lambda D^\sigma_{(1)}, \qquad
+  D^\sigma_{(1)} = C^\sigma\bigl(X^\sigma n^\sigma - n^\sigma X^\sigma\bigr)C^{\sigma T},
+\end{equation}
+với $n^\sigma$ là ma trận chéo số chiếm (0/1). $D_{(1)}$ \textbf{thực phản đối xứng}, nên:
+\begin{itemize}
+  \item Phần Coulomb của kernel triệt tiêu: $J[D_{(1)}] = 0$ vì $(\mu\nu|\kappa\lambda)$ đối xứng theo $\kappa\lambda$.
+  \item Chỉ còn trao đổi: phần ảo bậc nhất của ma trận Fock HF là $s_\sigma h - K[D^\sigma_{(1)}]$.
+  \item Phần tử đường chéo của mọi ma trận thực phản đối xứng bằng 0, do đó
+        \textbf{năng lượng orbital không đổi ở bậc nhất}: $\varepsilon^{(1)}_p = 0$
+        (khi orbital không suy biến). Hệ quả quan trọng cho amplitude ở mức C.
+\end{itemize}
+
+\subsection{Phương trình đáp ứng}
+Ma trận Fock spin $\sigma$ trong cơ sở MO đã quay có phần ảo bậc nhất
+\begin{equation}\label{eq:resid}
+  R^\sigma(X) = F^\sigma X^\sigma - X^\sigma F^\sigma
+     - C^{\sigma T} K\bigl[D^\sigma_{(1)}\bigr] C^\sigma + s_\sigma\, C^{\sigma T} h\, C^\sigma .
+\end{equation}
+Điều kiện dừng ở bậc nhất là một số khối của $R$ bằng 0:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Tham chiếu & Ẩn & Phương trình \\
+\midrule
+U (UHF, UOBMP2) & $X^\alpha_{vo}$, $X^\beta_{vo}$ (độc lập) & $R^\alpha_{vo}=0$, $R^\beta_{vo}=0$ \\
+RO (ROHF, RO-OBMP2) & một $X$ chung: khối $oc$, $vc$, $vo$ & $R^\beta_{oc}=0$,\ $(R^\alpha+R^\beta)_{vc}=0$,\ $R^\alpha_{vo}=0$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Với RO, $c$ = orbital chiếm đôi (closed), $o$ = chiếm đơn (open), $v$ = trống. Ba điều
+kiện là các khối ngoài đường chéo của ma trận Fock hiệu dụng Roothaan
+(\code{pyscf.scf.rohf.get\_roothaan\_fock}):
+\begin{center}
+\begin{tabular}{c|ccc}
+ & closed & open & virtual\\ \hline
+closed & $F_c$ & $F_\beta$ & $F_c$ \\
+open   & $F_\beta$ & $F_c$ & $F_\alpha$ \\
+virtual& $F_c$ & $F_\alpha$ & $F_c$
+\end{tabular}
+\qquad $F_c = \tfrac12(F_\alpha + F_\beta)$.
+\end{center}
+
+Hệ tuyến tính $A x = -b$ được giải bằng \code{pyscf.lib.krylov} với tiền điều kiện là đường chéo
+($\varepsilon_p - \varepsilon_q$ của khối tương ứng).
+
+\subsection{Các mức gần đúng}
+\begin{description}[leftmargin=1.5em]
+  \item[uncoupled] Bỏ kernel ($K$-term $=0$): tổng theo trạng thái với năng lượng orbital.
+  \item[B (đã có)] $F^\sigma$ trong \eqref{eq:resid} là ma trận Fock \emph{tương quan}
+        $\fbar^\sigma = F^\sigma_{\mathrm{HF}} + v^\sigma$ của OBMP2; kernel là trao đổi HF.
+        Thế tương quan $v$ chỉ ``quay theo'' orbital (qua $\fbar X - X\fbar$), không đáp ứng thật.
+  \item[C (cần làm)] Thêm đáp ứng thật của $v$: qua orbital, qua $F_{\mathrm{HF}}$ và qua amplitude.
+        Tuỳ chọn thêm đáp ứng của mật độ tương quan.
+\end{description}
+
+\subsection{Định nghĩa chính xác của mức C}\label{sec:levelc}
+Trong pyCMF, thế tương quan (\code{bch.correlation\_potential}) là hàm của ba đối tượng
+trong cơ sở MO hiện tại:
+\[
+  v^\sigma = v^\sigma\bigl[\,C,\; F^{\mathrm{MO}}_{\mathrm{HF}},\; \varepsilon\,\bigr],
+\]
+trong đó $C$ đi vào qua tích phân hai electron MO, $F_{\mathrm{HF}}$ đi vào trực tiếp
+(các số hạng $f_{ia}\bar t$ trong \code{first\_order} và mọi số hạng của \code{second\_order}),
+và $\varepsilon$ đi vào mẫu số của amplitude $t_{ij}^{ab} = (ia|jb)/(\varepsilon_i+\varepsilon_j-\varepsilon_a-\varepsilon_b)$
+(\code{amplitudes.make\_blocks}).
+
+Với trường $i\lambda h$, ma trận Fock tương quan trong cơ sở đã quay là
+$\fbar^\sigma(\lambda) = F^\sigma_{\mathrm{HF}}(\lambda) + v^\sigma(\lambda)$. Phần ảo bậc nhất:
+\begin{equation}\label{eq:rc}
+  R^\sigma_{\mathrm C} = \underbrace{F^\sigma_{\mathrm{HF}}X - XF^\sigma_{\mathrm{HF}} - K + s_\sigma h}_{\text{HF}}
+  \;+\; v^{\sigma}_{(1)},
+  \qquad
+  v^\sigma_{(1)} = \bigl(v^\sigma X - X v^\sigma\bigr) + \Delta v^\sigma ,
+\end{equation}
+nên $R_{\mathrm C} = R_{\mathrm B} + \Delta v$. Mức B chính là mức C với $\Delta v = 0$.
+$\Delta v$ là \emph{tuyến tính} theo $X$ và theo trường:
+\begin{itemize}
+  \item qua orbital: mọi tích phân MO $(pq|rs)$ đổi khi $C\to C(1+iX)$, kể cả trong amplitude;
+  \item qua $F_{\mathrm{HF}}$: $F^{(1)}_{\mathrm{HF}} = F_{\mathrm{HF}}X - XF_{\mathrm{HF}} - K[D_{(1)}] + s h$;
+        phần $s h$ không phụ thuộc $X$ nên thuộc vế phải $b$;
+  \item qua amplitude: $t^{(1)} = (ia|jb)^{(1)}/D_{ij}^{ab}$; \textbf{không} có số hạng $\varepsilon^{(1)}$
+        vì $\varepsilon^{(1)} = 0$.
+\end{itemize}
+
+\begin{warn}[Khối dư thừa không còn dư thừa]
+Ở mức B, các khối $X_{oo}$ và $X_{vv}$ không ảnh hưởng $D_{(1)}$ lẫn $R_{vo}$ (vì $\fbar$ chéo),
+nên chỉ cần giải khối $vo$. Ở mức C điều này \textbf{không còn đúng}: amplitude OBMP2 dùng
+mẫu số chéo nên không bất biến khi quay các orbital chiếm (hoặc trống) có năng lượng khác
+nhau, do đó $\Delta v$ phụ thuộc $X_{oo}$ và $X_{vv}$. Orbital OBMP2 được định nghĩa là vector
+riêng của $\fbar$ (U, \code{core/scf\_loop.py}) hoặc của ma trận Roothaan (RO, \code{mol/roobmp2.py}),
+nên điều kiện bậc nhất đúng là
+\begin{itemize}
+  \item U: $R^\sigma_{\mathrm C,pq} = 0$ với mọi $p\neq q$ cùng spin;
+  \item RO: mọi phần tử ngoài đường chéo của ma trận Roothaan ảo bằng 0,
+\end{itemize}
+tức là RO có thêm các khối $cc$, $oo$, $vv$ (dùng $F_c$, tức $(R^\alpha+R^\beta)/2$).
+Kết luận này cần được sinh viên kiểm chứng bằng test trường hữu hạn (Bước 3).
+\end{warn}
+
+\begin{warn}[Suy biến]
+Nếu hai orbital trong cùng khối suy biến ($\varepsilon_p = \varepsilon_q$), cặp $(p,q)$ có mẫu số
+bằng 0 và trường từ có thể tách suy biến ngay ở bậc nhất (ví dụ orbital $\pi$ của phân tử thẳng).
+Giai đoạn đầu chỉ dùng các hệ \textbf{không suy biến} (nhóm điểm $C_{2v}$, $C_s$: H$_2$O$^+$, NH$_2$,
+HCO, NO$_2$). Bỏ qua cặp có $|\varepsilon_p-\varepsilon_q| < 10^{-6}$ kèm cảnh báo; xử lý suy biến
+là vấn đề mở.
+\end{warn}
+
+\subsection{Đáp ứng của mật độ tương quan}\label{sec:corrdens}
+Với \code{correlated=True}, mật độ OBMP2 là $D = C\gamma C^T$ với
+$\gamma^\sigma = n^\sigma - \tfrac12(r^\sigma_{\mathrm{occ}} + r^{\sigma T}_{\mathrm{occ}}) \oplus
+\tfrac12(r^\sigma_{\mathrm{vir}} + r^{\sigma T}_{\mathrm{vir}})$
+(\code{properties/rdm.py}, \code{bch.density\_intermediates}). Phần ảo bậc nhất:
+\begin{equation}
+  D^\sigma_{(1)} = C^\sigma\bigl(X^\sigma\gamma^\sigma - \gamma^\sigma X^\sigma + \gamma^\sigma_{(1)}\bigr)C^{\sigma T},
+\end{equation}
+trong đó $\gamma_{(1)}$ đến từ $t^{(1)}$. Khi viết cho amplitude phức phải cẩn thận liên hợp
+(ví dụ $r_{\mathrm{occ}}[i,k] = \sum t_{iajb}\,\bar t^{\,*}_{kajb}$); dùng phép thử pha ở Bước 1.
+
+\subsection{Đạo hàm mật độ và đạo hàm năng lượng}
+Công thức \eqref{eq:pso} là \emph{đạo hàm của mật độ}. Với HF, năng lượng dừng theo orbital,
+nên đạo hàm mật độ bằng đạo hàm bậc hai của năng lượng và định lý hoán đổi đúng: giải đáp ứng
+theo $\bm B$ hay theo SOC cho cùng kết quả (test \code{test\_interchange\_hf\_limit}).
+Orbital OBMP2 được xác định bằng cách chéo hoá $\fbar$, \textbf{không} phải bằng
+$\partial E_{\mathrm{OBMP2}}/\partial C = 0$, nên với OBMP2 hai cách này khác nhau và định lý
+hoán đổi không còn đúng. Đừng dùng phép thử hoán đổi cho mức B/C với OBMP2 (chỉ dùng như số
+đo mức độ không biến phân). Cách tiếp cận theo năng lượng (Lagrangian, Z-vector) là hướng sau này,
+cần thảo luận với người hướng dẫn.
+
+\subsection{Những chỗ cần sửa trong báo cáo lý thuyết gốc}
+Báo cáo lý thuyết nội bộ ``Electronic g-Tensor from Coupled-Perturbed OBMP2'' (L. N. Tran, 12/2026)
+là điểm khởi đầu tốt nhưng có các điểm sau đã được kiểm tra là không đúng hoặc chưa đủ:
+\begin{enumerate}
+  \item \emph{``CPHF UHF chỉ cho cột $z$''} (mục 3.2.3, 3.4, 5): sai. Toán tử Zeeman quỹ đạo không phụ
+        thuộc spin, giải cho cả ba $k$; ghép với ba thành phần $h^{\mathrm{SO}}_l$ cho đủ 9 thành phần.
+        Kết quả UHF trùng ORCA cho cả tensor.
+  \item \emph{``$U_{s_t,d_i}$ là kích thích spin-flip''}: sai. Đó là kích thích electron $\beta$ từ lớp
+        đóng lên lớp mở, cùng spin ($\Delta M_S = 0$).
+  \item Phương trình (32): với nhiễu loạn ảo $\varepsilon^{(k)} = 0$; nếu không giữ cơ sở chính tắc
+        thì thiếu các số hạng ngoài đường chéo của $\fbar^{(k)}$. Theo cách làm ở mục~\ref{sec:levelc}
+        (giải cả $X_{oo}$, $X_{vv}$), $t^{(k)}$ chỉ còn số hạng tích phân.
+  \item Phương trình (9) là đạo hàm mật độ, không phải đạo hàm năng lượng (mục trên).
+  \item Mức A \emph{``ước lượng PSO quá khoảng 2 lần''}: số liệu thực tế ngược lại, uncoupled nhỏ hơn
+        coupled nhiều (bảng~\ref{tab:ref}).
+\end{enumerate}
+
+%======================================================================
+\section{Các module đã có}\label{sec:modules}
+%======================================================================
+Đường dẫn tính từ \code{src/pycmf/}. Phần này mô tả những gì sinh viên cần đọc và hiểu
+trước khi sửa code; các hàm \emph{không} cần sửa được đánh dấu là chỉ đọc.
+
+\subsection{\code{properties/gtensor.py} -- g-tensor}
+\textbf{Hằng số.} \code{GE} ($g_e$), \code{MUB} $=0.5$ ($\mu_B$ a.u.), \code{ALPHA2} ($\alpha^2$).
+
+\textbf{Toán tử} (đều trả về mảng \code{(3, nao, nao)} thực phản đối xứng, chỉ đọc):
+\begin{itemize}
+  \item \code{get\_oz1e(mol, gauge\_origin)}: Zeeman quỹ đạo, $-\tfrac12\langle\mu|\bm r_O\times\nabla|\nu\rangle$
+        (\code{int1e\_cg\_irxp}). Đây là $h$ trong nhiễu loạn $i\lambda h$.
+  \item \code{get\_soc1e(mol)}: SOC một electron, $(\alpha^2/4)$\code{int1e\_pnucxp}; hệ số của $\sigma_l$.
+  \item \code{get\_soc\_somf(mol, dm0, amfi=True)}: SOMF, $h^{1e}_l + (\alpha^2/4)(J_l - \tfrac32 K_l)$ với
+        mật độ toàn phần; \code{\_get\_jk\_soc2e} (tích phân \code{int2e\_p1vxp1} đầy đủ) hoặc
+        \code{\_get\_jk\_amfi} (từng nguyên tử).
+\end{itemize}
+\textbf{Các số hạng.}
+\begin{itemize}
+  \item \code{\_charge\_center(mol, dm)}: gốc gauge mặc định.
+  \item \code{\_make\_rmc(mol, spindm, effspin)}, \code{\_make\_dso(mol, spindm, effspin, origin)}: trị trung bình.
+  \item \code{\_make\_pso(...)}: bộ giải UCPHF cũ, \textbf{không còn được \code{g\_tensor} dùng}; giữ lại vì
+        \code{test\_unrestricted\_equals\_ucphf} và \code{test\_gtensor\_pso\_vs\_ghf\_finite\_field} so sánh với nó.
+  \item \code{GTensorResult}: thuộc tính \code{g}, \code{dg\_rmc}, \code{dg\_dso}, \code{dg\_pso},
+        \code{g\_iso}, \code{g\_principal} (căn bậc hai trị riêng của $gg^T$), \code{g\_axes}, \code{dg\_ppm}.
+\end{itemize}
+\textbf{Hàm chính} \code{g\_tensor(mp, gauge\_origin=None, correlated=False, cphf=True, somf=False, amfi=True, verbose=None)}:
+\begin{enumerate}
+  \item Nhận \code{UOBMP2}/\code{UO2BMP2}/\code{ROOBMP2}/\code{ROO2BMP2} đã hội tụ, hoặc \code{UHF}/\code{ROHF}
+        (giới hạn HF). Báo lỗi với hệ vỏ đóng, ECP, hoặc \code{correlated=True} với đối tượng SCF.
+  \item Dựng \code{ref = cpobmp2.Reference.from\_scf(mp)} hoặc \code{from\_obmp2(mp)}.
+  \item Mật độ spin (\code{make\_rdm1}, tuỳ \code{correlated}), gốc gauge, toán tử SOC và Zeeman.
+  \item RMC, DSO từ mật độ spin.
+  \item PSO: \code{cpobmp2.solve(ref, h1\_ao, (1., 1.), 'B' if cphf else 'uncoupled')}, rồi công thức \eqref{eq:pso}.
+\end{enumerate}
+Phương thức \code{UOBMP2.g\_tensor(...)} trong \code{mol/obmp2.py} chỉ gọi hàm này (ROOBMP2 thừa kế).
+
+\subsection{\code{properties/cpobmp2.py} -- bộ giải CP}
+\textbf{Lớp \code{Reference(hf, mo\_coeff, nocc, fock\_mo, restricted=False)}} giữ dữ liệu của bài toán đáp ứng:
+\code{hf} (đối tượng SCF có \code{get\_k}), \code{mo\_coeff} $=[C^\alpha, C^\beta]$ (cùng một mảng nếu RO),
+\code{nocc} $=[n_\alpha, n_\beta]$, \code{fock\_mo} $=[F^\alpha, F^\beta]$ (MO), \code{occ} (vector 0/1).
+\begin{itemize}
+  \item \code{from\_obmp2(mp)}: \code{mp.\_channels()} cho orbital và \code{nocc};
+        \code{mp.get\_intermediates().fock\_mo} cho $\fbar$; \code{mp.get\_hf()} cho \code{hf};
+        \code{restricted = isinstance(mp, ROOBMP2)}.
+  \item \code{from\_scf(mf)}: UHF (xếp lại orbital, chiếm trước) hoặc ROHF ([closed | open | virtual],
+        \code{focka}/\code{fockb} của PySCF).
+\end{itemize}
+\textbf{Tham số hoá $X$.}
+\begin{itemize}
+  \item \code{blocks()}: danh sách \code{(spin, rows, cols)} các khối ẩn. U: \code{(0, vir, occ)}, \code{(1, vir, occ)}.
+        RO: \code{(None, o, c)}, \code{(None, v, c)}, \code{(None, v, o)} (\code{None} = chung cho hai spin).
+  \item \code{size()}, \code{unpack(x)}: vector $\to$ $(X^\alpha, X^\beta)$ đối xứng (ghi cả khối $X_{rc}$ và $X_{cr}=X_{rc}^T$).
+  \item \code{rows(res)}: $(R^\alpha, R^\beta)\to$ vector điều kiện (bảng ở mục 3.3).
+  \item \code{diagonal()}: tiền điều kiện $\varepsilon_r - \varepsilon_c$ của từng khối (RO: tổng hai spin cho khối $vc$).
+\end{itemize}
+\textbf{Đáp ứng.}
+\begin{itemize}
+  \item \code{densities(xs)}: \eqref{eq:d1} trong cơ sở AO.
+  \item \code{kernel(dms, level)}: danh sách $[V^\alpha, V^\beta]$ (MO) cho mỗi cặp mật độ.
+        \code{'B'}: $-C^TK[D_{(1)}]C$ qua \code{hf.get\_k(mol, dms, hermi=0)}; \code{'uncoupled'}: 0;
+        mức khác: \code{NotImplementedError}.
+  \item \code{residual(xs, v, h=None)}: \eqref{eq:resid}.
+\end{itemize}
+\textbf{Hàm \code{solve(ref, h\_ao, signs=(1.,1.), level='B', conv\_tol=1e-9, max\_cycle=100, verbose=None)}}:
+\begin{enumerate}
+  \item \code{h\_mo} $= s_\sigma C^T h C$ cho mỗi thành phần; vế phải \code{b = rows(residual(0, 0, h\_mo))}.
+  \item \code{matvec(x)}: \code{unpack} $\to$ \code{densities} $\to$ \code{kernel} $\to$ \code{residual} $\to$ \code{rows};
+        giải đồng thời mọi thành phần (\code{nset}).
+  \item Giải $(P^{-1}A)x = -P^{-1}b$ bằng \code{lib.krylov}, cảnh báo nếu residual cuối lớn.
+  \item Trả về $(D^\alpha_{(1)}, D^\beta_{(1)})$, mỗi cái \code{(nset, nao, nao)}.
+\end{enumerate}
+
+\subsection{\code{mol/obmp2.py} -- OBMP2 (chỉ đọc)}
+\begin{itemize}
+  \item \code{OBMP2(mf)} trả về \code{ROBMP2} (RHF) hoặc \code{UOBMP2} (UHF); \code{O2BMP2(mf, c\_os=...)} chỉ có amplitude khác spin.
+  \item \code{build(mo\_energy, mo\_coeff, nocc)} (đối số là list theo kênh spin, orbital [chiếm | trống]):
+        dựng $F_{\mathrm{HF}}$ từ mật độ, tích phân MO (\code{ao2mo().update}), amplitude (\code{make\_amplitudes}),
+        $v$ (\code{bch.correlation\_potential}), rồi $\fbar = F_{\mathrm{HF}} + v$. Trả về \code{Intermediates}
+        với \code{fock\_mo}, \code{fock\_hf}, \code{v}, \code{c0}, \code{rdm}, \code{blocks}, \code{e\_tot}, ...
+        \textbf{Đây là hàm cần mô phỏng (phiên bản phức) ở Bước 1.}
+  \item \code{\_channels()}: $(\varepsilon, C, n_{\mathrm{occ}})$ đã hội tụ; \code{get\_intermediates()}: \code{Intermediates} cuối.
+  \item \code{\_occ}: 2 cho RHF, 1 cho UHF; \code{\_pack}/\code{\_unpack} đổi giữa list kênh và mảng PySCF.
+  \item \code{get\_reference}: OBDH ghi đè hàm này (Fock tham chiếu là DFT); mức C không hỗ trợ OBDH.
+\end{itemize}
+
+\subsection{\code{mol/bch.py} -- thế tương quan (chỉ đọc, sẽ được mở rộng ở Bước 4)}
+\begin{itemize}
+  \item \code{correlation\_potential(ints, blocks, fock, nocc, bch\_order=2, weight=1.)}: trả về
+        \code{v} (list ma trận đối xứng), \code{c0}, \code{rdm}. $v = \tfrac12(c_1 + c_1^T)$.
+  \item \code{first\_order}: số hạng tuyến tính theo amplitude: phần tích phân hai electron
+        (\code{ints.first\_order}) và phần $f_{ia}\bar t$.
+  \item \code{second\_order}: số hạng bậc hai theo amplitude, chỉ chứa $F$ và $t$; cũng trả về
+        \code{r\_occ}, \code{r\_vir} cho mật độ.
+  \item \code{density\_intermediates(blocks, nchan)}: \code{r\_occ}, \code{r\_vir}.
+\end{itemize}
+Mọi \code{einsum} trong file này giả định số thực (không có \code{conj}). Đó là lý do cần
+phiên bản phức riêng.
+
+\subsection{\code{core/amplitudes.py} và \code{mol/integrals.py} (chỉ đọc)}
+\begin{itemize}
+  \item Khối amplitude là bộ \code{(x, y, t, same\_spin)}; \code{t[i,a,j,b]} với $i,a$ thuộc kênh \code{x},
+        $j,b$ thuộc kênh \code{y}. \code{get\_tbar(block)}: $t - t^{\mathrm{swap}}$ cho khối cùng spin, $t$ cho khối khác spin.
+  \item \code{make\_blocks(ints, mo\_energy, nocc, c\_os, c\_ss, shift)}: $t = (ia|jb)/(\varepsilon_i-\varepsilon_a+\varepsilon_j-\varepsilon_b-\text{shift})$;
+        với U có các khối $\alpha\alpha$, $\beta\beta$, $\alpha\beta$ và $\beta\alpha$ (chuyển vị của $\alpha\beta$).
+  \item \code{IncoreInts}: tích phân AO trong bộ nhớ; \code{update(mo\_coeff, nocc)} biến đổi nửa
+        (\code{ao2mo.incore.half\_e1}, \textbf{chỉ số thực}); \code{ovov(x, y)}; \code{first\_order(tbar, weight)}
+        cho các số hạng $2(ia|pl)\bar t_{iakl}$, $-2(ia|kp)\bar t_{iakl}$. \code{DFInts}: bản density fitting.
+\end{itemize}
+
+\subsection{\code{core/scf\_loop.py} và \code{mol/roobmp2.py} (chỉ đọc)}
+\begin{itemize}
+  \item \code{scf\_loop.kernel}: mỗi vòng gọi \code{mp.build}, DIIS, \code{\_diagonalize} (\code{eigh} của $\fbar$ trong cơ sở MO hiện tại).
+        Vì vậy orbital UOBMP2 hội tụ là vector riêng của $\fbar$.
+  \item \code{roobmp2.kernel}: mỗi vòng gọi \code{mp.build([e\_a, e\_b], [coeff, coeff], nocc)}, dựng ma trận
+        Roothaan bằng \code{get\_roothaan\_fock}, chéo hoá, sắp xếp bằng \code{\_fill\_occ}. Mẫu số amplitude là
+        đường chéo của $F_\alpha$, $F_\beta$ trong cơ sở chung (\code{mo\_energy.mo\_ea}, \code{mo\_eb}).
+  \item \code{ROOBMP2(rohf)}: thừa kế \code{UOBMP2}; \code{\_channels()} trả về \code{[mo\_ea, mo\_eb]}, \code{[C, C]}, \code{nocc};
+        \code{get\_hf()} trả về đối tượng UHF. Import: \code{from pycmf.mol.roobmp2 import ROOBMP2}.
+\end{itemize}
+
+\subsection{\code{properties/rdm.py} (chỉ đọc, sẽ cần phiên bản đáp ứng ở Bước 5)}
+\code{make\_rdm1\_mo(mp, correlated)}: $\gamma$ theo mục~\ref{sec:corrdens};
+\code{make\_rdm1(mp, ao\_repr, correlated)}: đổi sang AO, theo quy ước của đối tượng SCF.
+
+%======================================================================
+\section{Các module cần chỉnh sửa hoặc tạo mới}\label{sec:changes}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{>{\ttfamily\small}p{5.3cm}p{2cm}p{7cm}}
+\toprule
+\normalfont File & Loại & Nội dung \\
+\midrule
+properties/\_obmp2\_complex.py & mới & $v$ với orbital phức; OBMP2 phức có trường hữu hạn (Bước 1--2). \\
+properties/cpobmp2.py & sửa & mức \code{'C-fd'}, \code{'C'}; khối $oo$/$vv$; đáp ứng mật độ tương quan. \\
+mol/bch.py, mol/integrals.py & thêm hàm & đạo hàm tuyến tính của $v$ (Bước 4), không đổi đường thực hiện có. \\
+properties/rdm.py & thêm hàm & đáp ứng của $\gamma$ (Bước 5). \\
+properties/gtensor.py & sửa & tham số \code{level}; PSO với mật độ tương quan. \\
+tests/test\_cpobmp2.py & thêm test & mục~\ref{sec:testplan}. \\
+CHANGELOG.md, docs/usage.md & sửa & mô tả tính năng mới. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Module mới \code{properties/\_obmp2\_complex.py}}
+Module ``tham chiếu'', chỉ dành cho hệ nhỏ, ưu tiên rõ ràng hơn tốc độ. Hai hàm:
+\begin{lstlisting}
+def vcorr_complex(mp, mo_coeff, nocc, mo_energy, fock_hf):
+    '''OBMP2 correlation potential for complex orbitals (reference, small systems).
+
+    mp        : converged UOBMP2/ROOBMP2 (for mol, c_os, c_ss, bch_order)
+    mo_coeff  : [C^a, C^b] complex, columns [occupied | virtual]
+    nocc      : [n_a, n_b]
+    mo_energy : [e^a, e^b] real, amplitude denominators
+    fock_hf   : [F^a, F^b] complex Hermitian, MO basis of mo_coeff
+    Returns ([v^a, v^b] complex Hermitian in the MO basis, c0)
+    '''
+
+def complex_obmp2(mp, h_ao, lam, signs=(1., 1.), conv_tol=1e-11, max_cycle=200):
+    '''Self-consistent complex UOBMP2 or RO-OBMP2 with the core Hamiltonian
+    h0 + i*lam*s*h_ao.  Returns the converged complex AO densities (D^a, D^b).'''
+\end{lstlisting}
+\begin{itemize}
+  \item Tích phân MO phức: \code{eri = mol.intor('int2e')} (đủ 4 chỉ số), rồi
+        \code{einsum('pqrs,pi,qa,rj,sb->iajb', eri, C.conj(), C, C.conj(), C)} theo khối cần thiết.
+        Không dùng \code{IncoreInts} vì \code{ao2mo} chỉ cho số thực.
+  \item Sao chép cấu trúc \code{make\_blocks} + \code{first\_order} + \code{second\_order} nhưng với liên hợp
+        phức đúng chỗ (dẫn từ công thức spin-orbital); đối xứng hoá cuối là $(c_1 + c_1^\dagger)/2$.
+  \item \code{complex\_obmp2}: U dùng \code{scipy.linalg.eigh} của $\fbar^\sigma$ Hermite; RO dựng ma trận Roothaan phức
+        (có thể dùng lại \code{get\_roothaan\_fock} trong cơ sở MO với ma trận mật độ chéo, như \code{roobmp2.kernel})
+        và \code{\_fill\_occ}. Khởi đầu từ orbital thực đã hội tụ của \code{mp}.
+\end{itemize}
+
+\subsection{Sửa \code{properties/cpobmp2.py}}
+\begin{enumerate}
+  \item \textbf{\code{LEVELS}}: thêm \code{'C-fd'} và \code{'C'}.
+  \item \textbf{\code{Reference}}: lưu thêm \code{mp} (hoặc \code{None} cho SCF), \code{mo\_energy} (mẫu số),
+        \code{fock\_hf} (\code{im.fock\_hf}), \code{v} (\code{im.v}). \code{from\_obmp2} lấy chúng từ
+        \code{mp.get\_intermediates()}; \code{from\_scf} đặt \code{v = 0}.
+  \item \textbf{\code{blocks(level='B')}}: với mức C trả về thêm các khối tam giác dưới:
+        U: \code{(s, occ, occ)} và \code{(s, vir, vir)} với $p>q$; RO: \code{(None, c, c)}, \code{(None, o, o)}, \code{(None, v, v)}.
+        Nên đổi biểu diễn khối thành danh sách chỉ số \code{(spin, idx\_p, idx\_q)} để chứa được tam giác dưới
+        và loại các cặp suy biến. \code{size}, \code{unpack}, \code{rows}, \code{diagonal} phải dùng cùng biểu diễn này.
+        Mức B phải cho kết quả \emph{giống hệt} như hiện nay.
+  \item \textbf{\code{rows}}: thêm các khối đường chéo (U: $R^\sigma_{pq}$, $p>q$; RO: $(R^\alpha+R^\beta)/2$ cho $cc$, $oo$, $vv$).
+  \item \textbf{\code{kernel}}: đổi chữ ký thành \code{kernel(xs\_list, level)} (nhận $X$, tự tính mật độ) vì $\Delta v$ phụ thuộc
+        trực tiếp vào $X$. Mức \code{'C'} trả về $-C^TK[D_{(1)}]C + \Delta v[X]$.
+  \item \textbf{Mức \code{'C-fd'}}: \code{matvec} và \code{b} tính bằng sai phân trung tâm của
+        \code{fbar\_imag} (Bước 3), thay thế toàn bộ \code{residual} + \code{kernel}.
+  \item \textbf{Vế phải mức C}: thêm $\Delta v_h = \partial v/\partial F_{\mathrm{HF}}\cdot(s h)$ vào \code{b}.
+  \item \textbf{\code{solve}}: thêm tham số \code{correlated=False}; khi \code{True} trả về $D_{(1)}$ gồm cả phần tương quan
+        (Bước 5). Có thể trả thêm $X$ (\code{return\_x=True}) để tiện kiểm tra.
+  \item Báo \code{NotImplementedError} rõ ràng cho mức C khi \code{mp.with\_df}, \code{mp.laplace}, frozen core,
+        hoặc OBDH.
+  \item Cập nhật docstring đầu module.
+\end{enumerate}
+
+\subsection{Thêm vào \code{mol/bch.py} và \code{mol/integrals.py} (Bước 4)}
+Không sửa các hàm hiện có (chúng là đường chạy chính của OBMP2, cần nhanh và chỉ dùng số thực). Thêm hàm mới, ví dụ
+\code{bch.correlation\_potential\_response(ints, ints1, blocks, blocks1, fock, fock1, nocc)} tính phần ảo bậc nhất của $v$
+theo quy tắc tích:
+\[
+  \Delta v = v[\text{ints}^{(1)}, t, F] + v[\text{ints}, t^{(1)}, F] + v[\text{ints}, t, F^{(1)}] - (vX - Xv),
+\]
+(số hạng bậc hai theo $t$ trong \code{second\_order} cho hai số hạng, một cho mỗi thừa số $t$).
+$\text{ints}^{(1)}$ là tích phân MO với một chỉ số được quay bởi $iX$ (dấu trừ ở chỉ số bra vì liên hợp phức),
+$t^{(1)} = (ia|jb)^{(1)}/D$. Tất cả các đại lượng bậc nhất là \emph{thuần ảo}, nên có thể lưu phần thực
+của hệ số $i$ và làm việc hoàn toàn bằng số thực; cần ghi rõ quy ước dấu trong docstring.
+\code{integrals.py}: thêm hàm trả về các khối tích phân cần cho \code{first\_order} với một chỉ số đã quay.
+
+\subsection{Sửa \code{properties/gtensor.py}}
+\begin{itemize}
+  \item \code{g\_tensor(..., level=None)}: \code{level} nhận \code{'uncoupled'}, \code{'B'}, \code{'C'};
+        mặc định suy từ \code{cphf} để tương thích ngược (\code{cphf=True} $\to$ \code{'B'}).
+  \item Khi \code{correlated=True} và \code{level='C'}: dùng $D_{(1)}$ có phần tương quan cho PSO.
+  \item Ghi mức đã dùng vào log và vào \code{GTensorResult} (ví dụ thuộc tính \code{level}).
+  \item \code{UOBMP2.g\_tensor} trong \code{mol/obmp2.py}: chuyển tiếp tham số mới.
+\end{itemize}
+
+\subsection{Thêm vào \code{properties/rdm.py} (Bước 5)}
+Hàm \code{make\_rdm1\_response(...)} trả về $\gamma_{(1)}$ (MO, thực phản đối xứng) từ $t$ và $t^{(1)}$.
+
+%======================================================================
+\section{Test hiện có và số liệu tham chiếu}\label{sec:existingtests}
+%======================================================================
+
+\begin{center}
+\begin{tabular}{>{\ttfamily\footnotesize}p{6.2cm}p{8.6cm}}
+\toprule
+\normalfont Test (\code{test\_cpobmp2.py}) & Kiểm tra \\
+\midrule
+test\_unrestricted\_equals\_ucphf & nhánh U trùng bộ giải UCPHF cũ (\code{\_make\_pso}), $10^{-8}$. \\
+test\_interchange\_hf\_limit[uhf/rohf] & định lý hoán đổi ở giới hạn HF, sai số tương đối $10^{-5}$. \\
+test\_restricted\_finite\_field & CP-ROHF trùng ROHF phức có trường $\pm i\lambda h$, sai phân trung tâm, $\lambda=10^{-3}$. \\
+test\_no\_beta\_electrons & H$_2$ triplet ($n_\beta=0$): UHF = ROHF đến $10^{-9}$; UOBMP2 và RO-OBMP2 gần nhau. \\
+test\_roobmp2\_rotation\_covariance & tensor RO-OBMP2 quay theo phân tử. \\
+test\_uhf\_against\_orca & H$_2$O$^+$ UHF/cc-pVDZ: PSO (1e, SOMF) và RMC so với ORCA, $<2$ ppm. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\code{tests/test\_properties.py} có thêm: \code{test\_gtensor\_pso\_vs\_ghf\_finite\_field} (cột $z$
+của PSO so với GHF phức có SOC $\sigma_z$), nguyên tử H, hiệp biến khi quay, SOMF.
+
+\begin{note}[Mẫu trường hữu hạn phức]
+\code{test\_restricted\_finite\_field} là khuôn mẫu cho mọi phép kiểm tra trường hữu hạn:
+thay \code{mf.get\_hcore} bằng $h_0 + i\lambda h_k$, chạy SCF phức từ mật độ thực ban đầu
+(\code{dm0 + 0j}), lấy $\Imag(D^\alpha - D^\beta)$, sai phân trung tâm theo $\pm\lambda$.
+\end{note}
+
+\begin{table}[h]
+\centering
+\caption{PSO (ppm, quy ước pyCMF, chưa nhân $g_e/2$) của H$_2$O$^+$/cc-pVDZ, giá trị chéo
+theo trục chính, sắp tăng dần. Gốc gauge tại tâm điện tích electron. Dùng làm số liệu hồi quy.}
+\label{tab:ref}
+\begin{tabular}{llrrr}
+\toprule
+Tham chiếu & Mức / SOC & \multicolumn{3}{c}{$\Delta g^{\mathrm{PSO}}$} \\
+\midrule
+UHF     & B, 1e         & 62.0 & 5209.1 & 19724.0 \\
+UHF     & uncoupled, 1e & 25.3 & 1375.3 & 2073.2 \\
+UHF     & B, SOMF       & 37.1 & 3166.5 & 12284.2 \\
+ROHF    & B, 1e         & 0.0  & 6065.1 & 23591.9 \\
+ROHF    & uncoupled, 1e & 0.0  & 1612.5 & 2388.8 \\
+ROHF    & B, SOMF       & $-0.2$ & 3725.6 & 14775.1 \\
+UOBMP2  & B, 1e         & 40.4 & 4285.5 & 11683.2 \\
+UOBMP2  & uncoupled, 1e & 17.4 & 1303.0 & 1917.1 \\
+UOBMP2  & B, SOMF       & 23.6 & 2608.2 & 7272.4 \\
+RO-OBMP2& B, 1e         & 0.0  & 4827.0 & 13018.7 \\
+RO-OBMP2& uncoupled, 1e & 0.0  & 1507.4 & 2189.0 \\
+RO-OBMP2& B, SOMF       & $-0.2$ & 2964.5 & 8143.7 \\
+\bottomrule
+\end{tabular}
+
+\smallskip
+\small ORCA 4.1 (UHF, đã gồm $g_e/2$): PSO 1e $=[60.7,\ 5214.8,\ 19745.9]$; SOMF (\code{1,2,4,0})
+$=[36.1,\ 3169.9,\ 12297.9]$; RMC $=-327.9$. SOMF ở đây là \code{somf=True, amfi=False}.
+\end{table}
+
+Script tạo lại bảng (vài giây):
+\begin{lstlisting}
+import numpy
+from pyscf import gto, scf
+import pycmf
+from pycmf.mol.roobmp2 import ROOBMP2
+from pycmf.properties.gtensor import g_tensor
+
+mol = gto.M(atom='O 0 0 0; H 0 0.7880 -0.5463; H 0 -0.7880 -0.5463',
+            charge=1, spin=1, basis='cc-pvdz', verbose=0)
+uhf = scf.UHF(mol).run(conv_tol=1e-12)
+rohf = scf.ROHF(mol).run(conv_tol=1e-12)
+mpu = pycmf.OBMP2(uhf).run(conv_tol=1e-10)      # UOBMP2
+mpr = ROOBMP2(rohf).run(conv_tol=1e-10)
+for name, obj in (('UHF', uhf), ('ROHF', rohf), ('UOBMP2', mpu), ('ROOBMP2', mpr)):
+    for kw in ({}, {'cphf': False}, {'somf': True, 'amfi': False}):
+        r = g_tensor(obj, verbose=0, **kw)
+        print(name, kw, numpy.sort(numpy.diag(r.dg_pso)) * 1e6)
+\end{lstlisting}
+
+\begin{note}[Mức C sẽ thay đổi những dòng nào]
+Mức C chỉ thay đổi các dòng UOBMP2 và RO-OBMP2 với \code{cphf=True}. Mọi dòng HF phải giữ
+nguyên (vì $v=0$). Đây là một test hồi quy bắt buộc.
+\end{note}
+
+%======================================================================
+\section{Lộ trình mức C}
+%======================================================================
+Mỗi bước có tiêu chí nghiệm thu. Không sang bước sau khi bước trước chưa qua test.
+
+\subsection*{Bước 0 -- Làm quen}
+\begin{enumerate}
+  \item Đọc mục 3, 4 của tài liệu này và các file tương ứng.
+  \item Chạy bộ test và script của bảng~\ref{tab:ref}; tái tạo đúng các số.
+  \item Tự kiểm tra lại \eqref{eq:d1} và \eqref{eq:resid} bằng tay.
+\end{enumerate}
+\textbf{Nghiệm thu:} tái tạo bảng~\ref{tab:ref}; giải thích được vì sao Coulomb kernel triệt tiêu và vì sao $\varepsilon^{(1)}=0$.
+
+\subsection*{Bước 1 -- Thế tương quan với orbital phức (\code{vcorr\_complex})}
+\begin{itemize}
+  \item Dẫn công thức $v$ trong dạng spin-orbital từ Lan \& Yanai, JCP 138, 224108 (2013), với
+        $\hat A = \hat T - \hat T^\dagger$ và $t$ phức; ghi rõ chỗ nào xuất hiện liên hợp phức.
+        Viết ghi chú LaTeX cho phần dẫn này và nhờ người hướng dẫn duyệt trước khi code.
+  \item Cài đặt theo mục 5.1. Hỗ trợ \code{c\_os}, \code{c\_ss} và \code{bch\_order=2}.
+\end{itemize}
+\textbf{Nghiệm thu} (viết thành test):
+\begin{enumerate}
+  \item \emph{Giới hạn thực:} với orbital thực, kết quả trùng \code{mp.build(e, c, nocc).v} đến $10^{-10}$, cho UOBMP2,
+        O2BMP2 và RO-OBMP2 (RO: \code{[C, C]} và \code{[mo\_ea, mo\_eb]}).
+  \item \emph{Hermite:} $\lVert v - v^\dagger\rVert < 10^{-12}$ với orbital phức ngẫu nhiên.
+  \item \emph{Hiệp biến pha:} với $C' = C\,\mathrm{diag}(e^{i\phi_p})$ và $F'_{pq} = e^{-i\phi_p}F_{pq}e^{i\phi_q}$,
+        phải có $v'_{pq} = e^{-i\phi_p}v_{pq}e^{i\phi_q}$ và $c_0$ không đổi. Đây là phép thử
+        mạnh nhất cho các liên hợp phức.
+\end{enumerate}
+\begin{lstlisting}
+def test_vcorr_complex_real_limit():
+    mp = pycmf.OBMP2(uhf).run(conv_tol=1e-10)
+    e, c, nocc = mp._channels()
+    im = mp.build(e, c, nocc)
+    v, c0 = vcorr_complex(mp, [x + 0j for x in c], nocc, e, im.fock_hf)
+    assert max(abs(a - b).max() for a, b in zip(v, im.v)) < 1e-10
+    assert abs(c0 - im.c0) < 1e-10
+\end{lstlisting}
+
+\subsection*{Bước 2 -- OBMP2 phức có trường hữu hạn (\code{complex\_obmp2})}
+Vòng lặp tự hợp với lõi $h_0 + i\lambda s_\sigma h_k$:
+\begin{enumerate}
+  \item Từ $C^\sigma$, $\varepsilon^\sigma$ hiện tại: dựng mật độ phức, $F_{\mathrm{HF}}$ (AO) bằng
+        \code{hf.get\_jk(mol, dms, hermi=1)}, đổi sang MO.
+  \item $v$ từ \code{vcorr\_complex}; $\fbar = F^{\mathrm{MO}}_{\mathrm{HF}} + v$.
+  \item U: chéo hoá $\fbar^\sigma$, cập nhật $C\leftarrow CU$, $\varepsilon\leftarrow$ trị riêng, aufbau.
+        RO: ma trận Roothaan phức, chéo hoá, \code{\_fill\_occ}; mẫu số là đường chéo của $\fbar^\alpha$, $\fbar^\beta$.
+  \item Lặp đến khi $|\Delta E| < 10^{-11}$ và phần ngoài đường chéo $<10^{-8}$; có thể thêm DIIS.
+\end{enumerate}
+PSO trường hữu hạn: $D^\sigma_{(k)} \approx \Imag[D^\sigma(\lambda) - D^\sigma(-\lambda)]/(2\lambda)$, $\lambda = 10^{-3}$.
+
+\textbf{Nghiệm thu:}
+\begin{enumerate}
+  \item $\lambda = 0$: năng lượng và $\fbar$ trùng OBMP2 thực của pyCMF ($10^{-9}$).
+  \item Tắt tương quan ($v\equiv 0$): PSO trường hữu hạn trùng mức B ở giới hạn HF (UHF và ROHF),
+        như \code{test\_restricted\_finite\_field}.
+  \item Sai số giảm như $\lambda^2$ ($\lambda = 2\times10^{-3}$, $10^{-3}$, $5\times10^{-4}$).
+\end{enumerate}
+
+\subsection*{Bước 3 -- Mức C bằng sai phân hữu hạn (\code{level='C-fd'})}
+Định nghĩa phần ảo của ma trận Fock tương quan trong cơ sở $C e^{iX}$ với trường $\lambda$,
+năng lượng mẫu số giữ ở giá trị không nhiễu loạn $\varepsilon_0$:
+\[
+  \Phi^\sigma(X, \lambda) = \Imag\Bigl[\,F^{\sigma,\mathrm{MO}}_{\mathrm{HF}}(X,\lambda) + v^\sigma\bigl(Ce^{iX}, F_{\mathrm{HF}}(X,\lambda), \varepsilon_0\bigr)\Bigr].
+\]
+Khi đó $R_{\mathrm C}(X) = \partial_X\Phi\cdot X + \partial_\lambda\Phi$, và bằng sai phân trung tâm ($\delta\sim10^{-4}$):
+\[
+  \text{matvec}(X) \approx \frac{\Phi(\delta X, 0) - \Phi(-\delta X, 0)}{2\delta},\qquad
+  b \approx \frac{\Phi(0, \delta) - \Phi(0, -\delta)}{2\delta}.
+\]
+\begin{lstlisting}
+def fbar_imag(ref, x, lam, h_ao, signs):
+    '''Im fbar^s in the basis C exp(iX), field i*lam*s*h (MO basis).'''
+    mp, hf = ref.mp, ref.hf
+    cs = [c.dot(scipy.linalg.expm(1j * xs)) for c, xs in zip(ref.mo_coeff, x)]
+    dms = [c[:, :n].dot(c[:, :n].conj().T) for c, n in zip(cs, ref.nocc)]
+    vj, vk = hf.get_jk(ref.mol, numpy.array(dms), hermi=1)
+    h0 = hf.get_hcore()
+    f_ao = [h0 + 1j * lam * s * h_ao + vj[0] + vj[1] - vk[i]
+            for i, s in enumerate(signs)]
+    f_hf = [c.conj().T.dot(f).dot(c) for c, f in zip(cs, f_ao)]
+    v, _ = vcorr_complex(mp, cs, ref.nocc, ref.mo_energy, f_hf)
+    return [(f + w).imag for f, w in zip(f_hf, v)]
+\end{lstlisting}
+Hàm này dựng lại toàn bộ $F$ và $v$, nên đã gồm cả phần HF. Chỉ dùng cho hệ nhỏ.
+
+\textbf{Nghiệm thu:}
+\begin{enumerate}
+  \item Với $v \equiv 0$: \code{'C-fd'} trùng mức B ở giới hạn HF ($10^{-7}$ tương đối).
+  \item Với OBMP2 đầy đủ: $D_{(k)}$ từ \code{'C-fd'} trùng trường hữu hạn của Bước 2 đến $2\times10^{-4}$ tương đối,
+        cho cả U và RO (H$_2$O$^+$/6-31G hoặc STO-3G). Đây cũng là phép kiểm chứng cho kết luận về khối $oo$/$vv$
+        (thử bỏ các khối này và xem test có hỏng không).
+  \item Hệ $n_\beta=0$ (H$_2$ triplet): U và RO cho kết quả gần nhau như ở mức B.
+\end{enumerate}
+
+\subsection*{Bước 4 -- Mức C giải tích (\code{level='C'})}
+Cài đặt theo mục 5.3. \textbf{Nghiệm thu:} trùng \code{'C-fd'} đến $10^{-7}$ tương đối; chi phí mỗi matvec
+cỡ một lần dựng $v$; đo thời gian cho H$_2$O$^+$/cc-pVDZ và aug-cc-pVDZ.
+
+\subsection*{Bước 5 -- Đáp ứng mật độ tương quan}
+Thêm $D^{\mathrm{corr}}_{(1)}$ (mục~\ref{sec:corrdens}) và dùng khi \code{g\_tensor(mp, correlated=True, level='C')}.
+\textbf{Nghiệm thu:} so với trường hữu hạn của Bước 2 dùng mật độ tương quan; hiệp biến khi quay phân tử.
+
+\subsection*{Bước 6 -- Tích hợp, tài liệu, benchmark}
+\begin{itemize}
+  \item \code{g\_tensor(..., level=...)} (mục 5.4); docstring, \code{docs/usage.md}, \code{CHANGELOG.md}.
+  \item Benchmark: H$_2$O$^+$, NH$_2$, HCO, NO$_2$, H$_2$CO$^+$ (không suy biến) với cc-pVDZ/cc-pVTZ.
+        So sánh UHF/ROHF/UOBMP2/RO-OBMP2, mức B và C, SOC 1e và SOMF đầy đủ; đối chiếu với thực nghiệm
+        và kết quả coupled cluster trong tài liệu (ví dụ Gauss, Kállay, Neese, JPCA 113, 11541 (2009)).
+  \item Báo cáo: mức C thay đổi PSO bao nhiêu so với mức B; RO và U khác nhau ra sao.
+\end{itemize}
+
+%======================================================================
+\section{Kế hoạch test}\label{sec:testplan}
+%======================================================================
+Thêm vào \code{tests/test\_cpobmp2.py} (hệ nhỏ để mỗi test chạy dưới khoảng 30 giây; test lâu
+hơn đánh dấu \code{@pytest.mark.slow}).
+
+\begin{center}
+\begin{tabular}{p{5.2cm}p{6.6cm}l}
+\toprule
+Test & Nội dung & Ngưỡng \\
+\midrule
+\code{vcorr\_complex} giới hạn thực & U, O2BMP2, RO & $10^{-10}$ \\
+\code{vcorr\_complex} Hermite, pha & orbital phức ngẫu nhiên & $10^{-10}$ \\
+OBMP2 phức $\lambda=0$ & năng lượng, $\fbar$ & $10^{-9}$ \\
+OBMP2 phức, $v\equiv0$ & PSO trùng mức B HF & $2\times10^{-4}$ rel. \\
+\code{'C-fd'}, $v\equiv0$ & trùng mức B HF & $10^{-7}$ rel. \\
+\code{'C-fd'} vs trường hữu hạn & U và RO, H$_2$O$^+$/6-31G & $2\times10^{-4}$ rel. \\
+\code{'C'} vs \code{'C-fd'} & U và RO & $10^{-7}$ rel. \\
+Hồi quy mức B & mọi dòng của bảng~\ref{tab:ref} không đổi & $0.1$ ppm \\
+Hiệp biến khi quay & RO-OBMP2 và UOBMP2 mức C & $10^{-6}$ \\
+$n_\beta = 0$ & U vs RO mức C & $10^{-3}$ rel. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%======================================================================
+\section{Bẫy kỹ thuật đã gặp}
+%======================================================================
+\begin{itemize}
+  \item \textbf{Hội tụ tham chiếu.} Sai số của đáp ứng bị chặn bởi gradient của tham chiếu: với
+        \code{conv\_tol=1e-12} của PySCF, $|F_{ov}|\sim10^{-6}$, nên phép thử hoán đổi chỉ đạt
+        $\sim3\times10^{-6}$ tương đối. Chạy OBMP2 với \code{conv\_tol=1e-10} hoặc chặt hơn.
+  \item \textbf{Thứ tự orbital.} \code{Reference} giả định [chiếm | trống] (U) và [closed | open | virtual] (RO).
+        \code{mo\_coeff} của PySCF UHF không luôn theo thứ tự này; dùng \code{from\_scf}/\code{from\_obmp2}.
+  \item \textbf{RO-OBMP2:} \code{mp.mo\_energy} là đường chéo của ma trận Roothaan, có gắn \code{mo\_ea}, \code{mo\_eb};
+        mẫu số amplitude là \code{mo\_ea}, \code{mo\_eb}. Không có \code{pycmf.ROOBMP2}; import từ \code{pycmf.mol.roobmp2}.
+  \item \textbf{Dấu và chuyển vị.} $D_{(1)}$ phản đối xứng nên \code{einsum('xji,yij')} và \code{'xij,yij'} khác dấu.
+        Giữ đúng quy ước của code hiện có; mọi thay đổi phải qua \code{test\_uhf\_against\_orca}.
+  \item \textbf{\code{get\_k} với mật độ phản đối xứng:} phải dùng \code{hermi=0}.
+        Với mật độ phức Hermite (Bước 2, 3) dùng \code{hermi=1}.
+  \item \textbf{Gốc gauge.} Mặc định là tâm điện tích electron; PSO và DSO riêng lẻ phụ thuộc gốc gauge.
+  \item \textbf{Hệ số QED} $g_e/2$ khi so với ORCA.
+  \item \textbf{SOMF:} \code{amfi=True} là mặc định; khi so với ORCA \code{1,2,4,0} dùng \code{amfi=False}.
+  \item \textbf{Số hạng chưa có:} DSO hai electron chưa cài đặt.
+  \item \textbf{\code{examples/verify\_gtensor\_orca.py}} chưa được cập nhật theo các sửa đổi gần đây;
+        dùng \code{test\_uhf\_against\_orca} làm chuẩn.
+  \item \textbf{OBDH với mức B:} tham chiếu là phiếm hàm lai nhưng kernel là trao đổi HF thuần;
+        giới hạn đã biết, không mở rộng mức C cho OBDH ở giai đoạn này.
+  \item \textbf{$n_\beta = 0$:} một số đường OBMP2 hỏng khi không có electron $\beta$ (ví dụ nguyên tử H);
+        H$_2$ triplet thì chạy được.
+  \item \textbf{Đa luồng:} đừng dùng \code{multiprocessing} kiểu fork sau khi BLAS/OpenMP đã khởi động (có thể treo).
+        Khi máy có nhiều người dùng, giới hạn \code{OMP\_NUM\_THREADS}.
+\end{itemize}
+
+%======================================================================
+\section{Quy trình làm việc và báo cáo}
+%======================================================================
+\begin{enumerate}
+  \item Mỗi bước: viết test trước (với ngưỡng ở mục~\ref{sec:testplan}), rồi viết code cho đến khi test qua.
+  \item Commit nhỏ, thông điệp rõ ràng (tiếng Anh), mỗi commit chạy được. Chỉ \code{git add} đúng file mình sửa.
+  \item Trước khi mở pull request: \code{ruff check src/pycmf tests examples} sạch;
+        \code{pytest tests/test\_cpobmp2.py tests/test\_properties.py} qua; toàn bộ
+        \code{pytest -m "not slow"} không có lỗi mới.
+  \item Báo cáo hằng tuần: bước đang làm, test đã qua, số liệu mới, câu hỏi về lý thuyết.
+        Mọi thay đổi công thức so với báo cáo gốc phải có ghi chú dẫn chứng và test kiểm chứng.
+  \item Phong cách code theo PySCF: hàm gọn, dùng \code{pyscf.lib} (\code{einsum}, \code{dot}, \code{logger}),
+        không dùng \code{print} trong module.
+\end{enumerate}
+
+\subsection*{Tài liệu tham khảo}
+\begin{itemize}
+  \item T. N. Lan, T. Yanai, J. Chem. Phys. 138, 224108 (2013) -- lý thuyết OBMP2.
+  \item L. N. Tran, J. Phys. Chem. A 125, 9242 (2021) -- tính chất OBMP2, mật độ.
+  \item N. T. Tran, H. T. Nguyen, L. N. Tran, J. Phys. Chem. A 128, 1543 (2024).
+  \item F. Neese, J. Chem. Phys. 115, 11080 (2001); 122, 034107 (2005) -- g-tensor, SOMF.
+  \item T. N. Lan, J. Chalupský, T. Yanai, Mol. Phys. 113, 1750 (2015) -- g-tensor CASSCF.
+  \item J. Gauss, M. Kállay, F. Neese, J. Phys. Chem. A 113, 11541 (2009) -- g-tensor coupled cluster.
+  \item Báo cáo lý thuyết nội bộ ``Electronic g-Tensor from Coupled-Perturbed OBMP2'' (hỏi người hướng dẫn).
+\end{itemize}
+
+\end{document}

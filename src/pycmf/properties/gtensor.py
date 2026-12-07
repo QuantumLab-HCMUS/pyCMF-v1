@@ -29,8 +29,9 @@ PySCF's ``prop.gtensor`` module:
   bare nuclear charges, expectation value.
 * **PSO** (paramagnetic spin-orbit / orbital Zeeman): linear response.
   All nine elements come from the same orbital-Zeeman response density
-  (coupled-perturbed with the HF kernel, or uncoupled); no spin-flip
-  excitations enter, so the tensor rotates with the molecule.
+  (coupled-perturbed, :mod:`pycmf.properties.cpobmp2` level B, for UOBMP2
+  and RO-OBMP2; or uncoupled); no spin-flip excitations enter, so the tensor
+  rotates with the molecule.
 
 A common gauge origin is used (default: electronic charge centre).
 
@@ -341,11 +342,16 @@ def g_tensor(mp, gauge_origin=None, correlated=False, cphf=True,
     r'''Electronic g-tensor using OBMP2 orbitals and orbital energies.
 
     Args:
-        mp: Converged OBMP2 or O2BMP2 (unrestricted reference).
+        mp: Converged UOBMP2/UO2BMP2 or ROOBMP2/ROO2BMP2; a converged UHF or
+            ROHF object gives the Hartree-Fock limit.
         gauge_origin: (3,) array or None (default: electronic charge center).
         correlated: use MP2-like density for RMC/DSO.
-        cphf: solve the coupled-perturbed HF equations for the PSO response
-            (default True); False gives the uncoupled sum over states.
+        cphf: solve the coupled-perturbed equations for the PSO response
+            (default True): level (B) of :mod:`pycmf.properties.cpobmp2`,
+            i.e. the Hartree-Fock exchange kernel with the correlated Fock
+            matrices of OBMP2, unrestricted or restricted open shell.  False
+            drops the kernel (for an unrestricted reference this is the
+            uncoupled sum over states).
         somf: use spin-orbit mean-field approximation for 2e SOC (default False).
             When True, the bare 1e SOC integrals are replaced by the effective
             SOMF operator in the PSO contribution.  Recommended for quantitative
@@ -368,20 +374,24 @@ def g_tensor(mp, gauge_origin=None, correlated=False, cphf=True,
     if mol.has_ecp():
         raise NotImplementedError('g-tensor with ECPs')
 
-    mo_energy, mo_coeff, nocc = mp._channels()
-    if len(nocc) != 2:
-        raise ValueError('g-tensor requires unrestricted (UHF) reference.')
-
-    na, nb = nocc
-    Ca, Cb = mo_coeff
-    ea, eb = mo_energy
+    from pyscf import scf
+    from pycmf.properties import cpobmp2
+    if isinstance(mp, scf.hf.SCF):
+        if correlated:
+            raise ValueError('correlated=True needs an OBMP2 object.')
+        ref = cpobmp2.Reference.from_scf(mp)
+    else:
+        ref = cpobmp2.Reference.from_obmp2(mp)
     effspin = mol.spin * .5
 
     log.info('')
     log.info('******** OBMP2 g-tensor ********')
     log.info('spin S = %.1f, CPHF = %s, SOMF = %s', effspin, cphf, somf)
 
-    dm_a, dm_b = mp.make_rdm1(ao_repr=True, correlated=correlated)
+    if isinstance(mp, scf.hf.SCF):
+        dm_a, dm_b = mp.make_rdm1()
+    else:
+        dm_a, dm_b = mp.make_rdm1(ao_repr=True, correlated=correlated)
     spindm = dm_a - dm_b
 
     if gauge_origin is None:
@@ -403,8 +413,10 @@ def g_tensor(mp, gauge_origin=None, correlated=False, cphf=True,
     dg_dso = _make_dso(mol, spindm, effspin, gauge_origin)
     log.info('g^DSO iso = %.1f ppm', numpy.trace(dg_dso) / 3 * 1e6)
 
-    dg_pso = _make_pso(mp._scf, (ea, eb), (Ca, Cb), (na, nb), hso_ao, h1_ao,
-                       effspin, cphf=cphf, log=log)
+    dm10a, dm10b = cpobmp2.solve(ref, h1_ao, (1., 1.), 'B' if cphf else 'uncoupled',
+                                 verbose=log)
+    dg_pso = (numpy.einsum('xji,yij->xy', dm10b, hso_ao)
+              - numpy.einsum('xji,yij->xy', dm10a, hso_ao)) / effspin / MUB
     log.info('g^PSO iso = %.1f ppm (%s)', numpy.trace(dg_pso) / 3 * 1e6,
              'CPHF' if cphf else 'uncoupled')
 

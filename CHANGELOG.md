@@ -10,6 +10,18 @@ and this project adheres to Semantic Versioning.
 Rewrite of the molecular methods on a common core, prepared for publication.
 
 ### Added
+* Electronic g-tensor (`OBMP2.g_tensor`, `pycmf.properties.gtensor`): RMC, one-electron
+  DSO and coupled-perturbed PSO with 1e or SOMF spin-orbit operators; rotationally
+  covariant, Breit limit for the H atom, coupled PSO checked against complex GHF.
+* `pycmf.properties.cpobmp2` (experimental): coupled-perturbed OBMP2 for imaginary
+  perturbations, level (B) (HF exchange kernel with the correlated Fock matrices) for UOBMP2
+  and RO-OBMP2 (one rotation for both spins on the closed/open/virtual blocks, Roothaan
+  conditions). `g_tensor` uses it for both references and accepts UHF/ROHF objects (HF limit).
+  Checks: interchange theorem at the HF limit (UHF and ROHF), CP-ROHF = complex-ROHF finite
+  field (2e-4), UHF = ROHF without beta electrons, rotation covariance of RO-OBMP2, UHF/cc-pVDZ
+  H2O+ PSO and RMC against ORCA 4.1 (2 ppm after the g_e/2 factor of ORCA). Level (C)
+  (response of the correlation potential and amplitudes) is not implemented; the student
+  guide `docs/guides/cpobmp2_guide.pdf` describes how to add it.
 * `noci.make_basis`: `nproc` runs the excited branches in separate Python processes
   (returned as `Determinant`; no `__main__` guard needed); `accept_grad` (default 1e-5) keeps branches that stall at
   |F_ov| just above `conv_tol_grad` (1e-5 changes the NOCI excitation energies of H2O and
