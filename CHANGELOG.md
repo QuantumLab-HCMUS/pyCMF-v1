@@ -9,6 +9,40 @@ and this project adheres to Semantic Versioning.
 
 Rewrite of the molecular methods on a common core, prepared for publication.
 
+### Changed (performance and convergence of OBMP2/OBDH, branch perf-obdh)
+* `bch.second_order`/`first_order`: every contraction is a GEMM on the stored amplitude
+  arrays.  The (beta, alpha) partner of an opposite-spin block is no longer transposed in
+  memory, and the same- and opposite-spin blocks of a restricted reference are contracted in
+  one pass (all terms are bilinear: tbar_eff = (1 + r^2) t_os - r^2 t_os^T, r = c_ss/c_os).
+  `amplitudes.Block` records these relations; plain 4-tuples (e.g. `restrict_to_active`) take
+  the generic path.  Identical to the einsum form to 1e-12 (tests/test_bch_fast.py).
+* `DFInts.first_order_from_m`: the general-index terms go through the AO basis, one GEMM per
+  auxiliary chunk, instead of two AO->MO transformations per cycle.
+* OBDH/O2BDH/ROOBDH: J and K are computed once per cycle and shared by the HF and the
+  Kohn-Sham parts (global hybrids without NLC and the standard PySCF potentials; otherwise
+  PySCF's `get_veff` is called as before).
+* Amplitude denominators are divided in place (no O(o^2 v^2) denominator array).
+* One cycle, n-alkanes/cc-pVTZ, DF, 8 threads: R-OBDH 2.0-2.5x, U-OBDH 1.6-2.2x faster.
+
+### Added
+* `fock_shift` (level shift of the virtual orbitals in the orbital update, applied in the
+  cycles without DIIS) and `diis_start_grad` (DIIS starts once |f_ov| is below it).  The
+  converged solution does not depend on them.  `fock_shift=0.3, diis_start_grad=1e-2` on the
+  SIE4x4 R_DL points (OBDH, aug-cc-pVDZ/TZ): 13-23 cycles instead of 58-352, same solution;
+  on ordinary molecules about the same number of cycles as DIIS.  Defaults unchanged.
+  Note: the OBDH equations can have several solutions close in energy; which one DIIS
+  reaches depends on its settings (H2+...He R_DL/aug-cc-pVDZ: -3.43840, -3.39080 or
+  -3.38948 Eh for DIIS spaces 8, 16 and start cycle 5).  Several starting points are still
+  needed to find the lowest one.
+* `solver='gdm'` (`pycmf.core.gdm`): geometric direct minimisation (Van Voorhis and
+  Head-Gordon, Mol. Phys. 100, 1713 (2002)) for methods whose energy is variational in the
+  orbitals, i.e. OO-DH: geodesic steps exp(K), L-BFGS with the history transported to the
+  new orbital frame, preconditioner 2(e_a - e_i), trust radius and backtracking on E.
+  HF at 2.1 A (aug-cc-pVDZ, OO-DH(0.5,0.4)): 16 steps, where DIIS did not converge.
+  Refused for OBMP2/OBDH: their energy is not stationary at the solution (finite-difference
+  dE/dkappa ~ 1e-3 where |f_ov| ~ 1e-8), so a minimiser of E converges elsewhere.
+* `docs/solvers.md`: which solver to use, multiple OBDH solutions, the open He2+ OO-DH case.
+
 ### Added
 * `pycmf.qcsolver` (optional, `pip install pycmf[qc]`: openfermion, qiskit, qiskit-aer;
   qiskit-ibm-runtime for TREX + ZNE): Jordan-Wigner mapping of a restricted OBDF active

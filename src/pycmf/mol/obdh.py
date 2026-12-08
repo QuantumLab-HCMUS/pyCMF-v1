@@ -44,7 +44,9 @@ fitted with a perturbative second-order energy on Kohn-Sham orbitals; they
 have not been re-optimised for the self-consistent scheme.
 '''
 
-from pyscf import dft, scf
+import numpy
+from pyscf import dft, lib, scf
+from pyscf.dft import rks as _rks, uks as _uks
 from pyscf.lib import logger
 
 from pycmf.core import status
@@ -63,6 +65,18 @@ FUNCTIONALS = {
     'PBEQIDH': (3**(-1. / 3), 1. / 3, 'PBE', 'PBE'),   # Bremond et al., JCP 141, 031101 (2014)
     'PBE02': (2**(-1. / 3), 0.5, 'PBE', 'PBE'),  # Chai, Mao, CPL 538, 121 (2012)
 }
+
+
+def _unbound(f):
+    return getattr(f, '__func__', f)
+
+
+# the standard potentials of PySCF, for which J and K can be shared between
+# the HF and the Kohn-Sham parts
+_HF_VEFF = {_unbound(scf.hf.RHF.get_veff), _unbound(scf.hf.SCF.get_veff),
+            _unbound(scf.uhf.UHF.get_veff)}
+_KS_VEFF = {_rks.get_veff, _uks.get_veff, _unbound(dft.rks.RKS.get_veff),
+            _unbound(dft.uks.UKS.get_veff)}
 
 
 def _key(name):
@@ -143,9 +157,59 @@ class _OBDHMixin:
             self._ks = ks
         return ks
 
+    def _get_hf_veff(self, hf, dm):
+        '''J - K, keeping J and K so that the hybrid part does not compute
+        them a second time (only for the standard HF potential of PySCF).'''
+        self._jk = None
+        if (_unbound(type(hf).get_veff) in _HF_VEFF and 'get_veff' not in vars(hf)
+                and 'get_jk' not in vars(hf)):
+            vj, vk = hf.get_jk(self.mol, dm)
+            self._jk = (dm, vj, vk)
+            if isinstance(hf, scf.uhf.UHF):
+                return vj[0] + vj[1] - vk
+            return vj - vk * .5
+        return hf.get_veff(self.mol, dm)
+
+    def _get_ks_veff(self, ks, dm):
+        '''Kohn-Sham potential of the hybrid part, tagged like the one of
+        PySCF (ecoul, exc, vj, vk).  J and K of the HF part are reused for a
+        global hybrid without non-local correlation; otherwise PySCF's
+        get_veff is called.'''
+        jk = getattr(self, '_jk', None)
+        mol = self.mol
+        if (jk is None or jk[0] is not dm or 'get_veff' not in dir(ks)
+                or _unbound(type(ks).get_veff) not in _KS_VEFF
+                or 'get_veff' in vars(ks) or ks.do_nlc()):
+            return ks.get_veff(mol, dm)
+        ni = ks._numint
+        omega, alpha, hyb = ni.rsh_and_hybrid_coeff(ks.xc, spin=mol.spin)
+        if omega != 0:
+            return ks.get_veff(mol, dm)
+        if ks.grids.coords is None:
+            ks.initialize_grids(mol, dm)
+        _, vj, vk = jk
+        max_memory = ks.max_memory - lib.current_memory()[0]
+        if isinstance(ks, dft.uks.UKS):
+            n, exc, vxc = ni.nr_uks(mol, ks.grids, ks.xc, dm, max_memory=max_memory)
+            vj = vj[0] + vj[1]
+            vk = vk * hyb
+            vxc += vj - vk
+            exc -= (numpy.einsum('ij,ji', dm[0], vk[0]).real +
+                    numpy.einsum('ij,ji', dm[1], vk[1]).real) * .5
+            ecoul = numpy.einsum('ij,ji', dm[0] + dm[1], vj).real * .5
+        else:
+            n, exc, vxc = ni.nr_rks(mol, ks.grids, ks.xc, dm, max_memory=max_memory)
+            vk = vk * hyb
+            vxc += vj - vk * .5
+            exc -= numpy.einsum('ij,ji', dm, vk).real * .25
+            ecoul = numpy.einsum('ij,ji', dm, vj).real * .5
+        logger.debug(self, 'nelec by numeric integration = %s', n)
+        return lib.tag_array(vxc, ecoul=ecoul, exc=exc, vj=vj, vk=vk)
+
     def get_reference(self, dm, h1e, vhf, fock_hf, e_hf):
         ks = self.get_ks()
-        vxc = ks.get_veff(self.mol, dm)
+        vxc = self._get_ks_veff(ks, dm)
+        self._jk = None
         e_ks = ks.energy_elec(dm, h1e, vxc)[0] + ks.energy_nuc()
         return self._unpack(h1e + vxc), e_ks, self._functional()[1]
 

@@ -32,10 +32,29 @@ from pyscf.lib import logger
 from pycmf.core import occupation
 
 
-def _diagonalize(fock_ao, mo_coeff):
+def _diagonalize(fock_ao, mo_coeff, nocc=None, shift=0.):
+    '''Eigenvectors of the Fock matrices in the space of the current orbitals.
+
+    With ``shift`` > 0 the virtual orbitals of the current determinant are
+    raised by ``shift`` before the diagonalisation (level shifting), which
+    damps large occupied-virtual rotations.  The returned orbital energies
+    are then the expectation values of the unshifted Fock matrix; at
+    self-consistency (f_ov = 0) the shift changes neither the orbitals nor
+    the energies.
+    '''
     mo_energy, mo_new = [], []
-    for f, c in zip(fock_ao, mo_coeff):
-        e, u = scipy.linalg.eigh(c.conj().T.dot(f).dot(c))
+    for s, (f, c) in enumerate(zip(fock_ao, mo_coeff)):
+        fmo = c.conj().T.dot(f).dot(c)
+        if shift and nocc is not None:
+            fs = fmo.copy()
+            n = nocc[s]
+            fs[n:, n:] += shift * numpy.eye(fs.shape[0] - n)
+            _, u = scipy.linalg.eigh(fs)
+            e = numpy.einsum('pi,pq,qi->i', u.conj(), fmo, u).real
+            order = numpy.argsort(e, kind='stable')
+            e, u = e[order], u[:, order]
+        else:
+            e, u = scipy.linalg.eigh(fmo)
         mo_energy.append(e)
         mo_new.append(c.dot(u))
     return mo_energy, mo_new
@@ -85,6 +104,11 @@ def kernel(mp, mo_energy, mo_coeff, nocc, verbose=None):
     scheme = mp.occupation
     ref_occ = [c[:, :n].copy() for c, n in zip(mo_coeff, nocc)]
 
+    diis_start_grad = getattr(mp, 'diis_start_grad', None)
+    if diis_start_grad is None:
+        diis_start_grad = numpy.inf
+    diis_on = False
+
     converged = False
     e_tot = 0.
     im = None
@@ -108,14 +132,19 @@ def kernel(mp, mo_energy, mo_coeff, nocc, verbose=None):
             break
 
         fock = im.fock_ao
-        if adiis is not None and cycle >= mp.diis_start_cycle:
+        use_diis = (adiis is not None and cycle >= mp.diis_start_cycle
+                    and (diis_on or norm_g < diis_start_grad))
+        if use_diis:
+            diis_on = True
             fock = list(adiis.update(numpy.array(fock),
                                      xerr=_diis_error(fock, im.dm_chan, s1e, mo_diis)))
         if scheme == 'mom':
             ref_occ = [c[:, :n].copy() for c, n in zip(mo_coeff, nocc)]
         # Diagonalise in the space spanned by the current orbitals, so that
         # truncated or linearly dependent orbital spaces are preserved.
-        mo_energy, mo_coeff = _diagonalize(fock, mo_coeff)
+        # the level shift acts in the cycles without DIIS extrapolation
+        shift = 0. if use_diis else getattr(mp, 'fock_shift', 0.)
+        mo_energy, mo_coeff = _diagonalize(fock, mo_coeff, nocc, shift)
         for s in range(nchan):
             mo_energy[s], mo_coeff[s] = occupation.select(
                 mo_energy[s], mo_coeff[s], nocc[s], scheme, ref_occ[s], s1e[s])

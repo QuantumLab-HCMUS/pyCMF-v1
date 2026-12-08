@@ -36,6 +36,29 @@ is carried by the caller.
 '''
 
 
+class Block(tuple):
+    '''An amplitude block ``(x, y, t, same_spin)`` that may record how ``t``
+    relates to another block, so that the correlation potential can skip
+    redundant work.  It is a plain 4-tuple for every other purpose.
+
+    Attributes:
+        transpose_of : None or a C-contiguous array t0 with
+            ``t = t0.transpose(2, 3, 0, 1)`` (the (beta, alpha) partner of an
+            opposite-spin block)
+        scale_of : None or (t0, r) with ``t = r * t0``, where t0 is the
+            amplitude of the opposite-spin block of a restricted reference
+    '''
+
+    def __new__(cls, x, y, t, same_spin, transpose_of=None, scale_of=None):
+        self = tuple.__new__(cls, (x, y, t, same_spin))
+        self.transpose_of = transpose_of
+        self.scale_of = scale_of
+        return self
+
+    def __getnewargs__(self):
+        return tuple(self)
+
+
 def get_tbar(block):
     '''Antisymmetrised amplitude of a block: t - t.transpose(0,3,2,1) for a
     same-spin block (a new array), t itself for an opposite-spin block.'''
@@ -45,9 +68,13 @@ def get_tbar(block):
     return t
 
 
-def _denominator(e_x, e_y, shift):
-    # e_x[i,a] = e_i - e_a (negative for an Aufbau determinant)
-    return e_x[:, :, None, None] + e_y[None, None, :, :] - shift
+def _divide_denominator(t, e_x, e_y, shift):
+    '''t[i,a,j,b] /= e_x[i,a] + e_y[j,b] - shift, one occupied index at a
+    time so that no O(o^2 v^2) denominator array is formed.'''
+    e_y = e_y - shift
+    for i in range(t.shape[0]):
+        t[i] /= e_x[i][:, None, None] + e_y[None]
+    return t
 
 
 def make_blocks(ints, mo_energy, nocc, c_os=1., c_ss=1., shift=0.):
@@ -65,28 +92,30 @@ def make_blocks(ints, mo_energy, nocc, c_os=1., c_ss=1., shift=0.):
     if nchan == 1:
         if c_ss == 0 and c_os == 0:
             return blocks
-        t = ints.ovov(0, 0)
-        t /= _denominator(e_ia[0], e_ia[0], shift)
-        if c_ss != 0:
-            blocks.append((0, 0, t * c_ss, True))
+        t = _divide_denominator(ints.ovov(0, 0), e_ia[0], e_ia[0], shift)
         if c_os != 0:
-            blocks.append((0, 0, t * c_os if c_os != 1 else t, False))
+            t_os = t * c_os if c_os != 1 else t
+            if c_ss != 0:
+                # t_ss = (c_ss / c_os) t_os: recorded so that the restricted
+                # same- and opposite-spin blocks are contracted in one pass
+                blocks.append(Block(0, 0, t * c_ss, True, scale_of=(t_os, c_ss / c_os)))
+            blocks.append(Block(0, 0, t_os, False))
+        else:
+            blocks.append(Block(0, 0, t * c_ss, True))
         return blocks
 
     if c_ss != 0:
         for x in range(nchan):
-            t = ints.ovov(x, x)
-            t /= _denominator(e_ia[x], e_ia[x], shift)
+            t = _divide_denominator(ints.ovov(x, x), e_ia[x], e_ia[x], shift)
             if c_ss != 1:
                 t *= c_ss
-            blocks.append((x, x, t, True))
+            blocks.append(Block(x, x, t, True))
     if c_os != 0:
-        t = ints.ovov(0, 1)
-        t /= _denominator(e_ia[0], e_ia[1], shift)
+        t = _divide_denominator(ints.ovov(0, 1), e_ia[0], e_ia[1], shift)
         if c_os != 1:
             t *= c_os
-        blocks.append((0, 1, t, False))
-        blocks.append((1, 0, t.transpose(2, 3, 0, 1), False))
+        blocks.append(Block(0, 1, t, False))
+        blocks.append(Block(1, 0, t.transpose(2, 3, 0, 1), False, transpose_of=t))
     return blocks
 
 

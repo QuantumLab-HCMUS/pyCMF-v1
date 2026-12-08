@@ -188,25 +188,31 @@ class DFInts(_IntsBase):
                 continue
             no, nv = self.nocc[y], self.nmo[y] - self.nocc[y]
             c0 -= weight * numpy.dot(self._bov(y).ravel(), m.ravel())
-            # Build general-index tensors on the fly from AO integrals
+            # c1[p,k] += 2 sum_Ql B^Q_pl m^Q_kl and c1[p,l] -= 2 sum_Qk B^Q_kp m^Q_kl
+            # through the AO basis: with X^Q = [C_v m^Q.T | -C_o m^Q] (nao, n),
+            # c1 += 2 C^T sum_Q L^Q X^Q, one GEMM per chunk of L
             m = m.reshape(-1, no, nv)
             c = self.mo_coeff[y]
-            n = self.nmo[y]
+            nao = c.shape[0]
+            cv = numpy.ascontiguousarray(c[:, no:])
+            co = numpy.ascontiguousarray(c[:, :no])
+            y_occ = numpy.zeros((nao, no))
+            y_vir = numpy.zeros((nao, nv))
+            mem = max(200., self.max_memory - lib.current_memory()[0]) * .5e6 / 8
+            blksize = max(1, min(m.shape[0], int(mem / (2 * nao * nao + nao * (no + nv)))))
             p0 = 0
-            for eri1 in self.with_df.loop():
+            for eri1 in self.with_df.loop(blksize):
                 p1 = p0 + eri1.shape[0]
-                # B^Q_pv (general-virtual)
-                bgv = _ao2mo.nr_e2(
-                    eri1, c, (0, n, no, n), aosym='s2').reshape(p1 - p0, n, nv)
-                c1[y][:, :no] += 2 * lib.einsum('Qpl,Qkl->pk', bgv, m[p0:p1])
-                bgv = None
-                # B^Q_io (occupied-general)
-                if no > 0:
-                    bog = _ao2mo.nr_e2(
-                        eri1, c, (0, no, 0, n), aosym='s2').reshape(p1 - p0, no, n)
-                    c1[y][:, no:] -= 2 * lib.einsum('Qkp,Qkl->pl', bog, m[p0:p1])
-                    bog = None
+                nq = p1 - p0
+                low = lib.unpack_tril(eri1).reshape(nq * nao, nao)
+                x = numpy.matmul(cv, m[p0:p1].transpose(0, 2, 1))     # (nq, nao, no)
+                lib.dot(low.T, x.reshape(nq * nao, no), 1, y_occ, 1)
+                x = numpy.matmul(co, m[p0:p1])                        # (nq, nao, nv)
+                lib.dot(low.T, x.reshape(nq * nao, nv), -1, y_vir, 1)
+                low = x = None
                 p0 = p1
+            y_ao = numpy.hstack((y_occ, y_vir))
+            c1[y] += 2 * lib.dot(c.T, y_ao)
         return c0, c1
 
 

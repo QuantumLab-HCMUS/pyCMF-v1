@@ -93,6 +93,23 @@ class OBMP2Base(lib.StreamObject):
             calculations started from a non-Aufbau determinant).
         diis, diis_space, diis_start_cycle :
             DIIS extrapolation of the correlated Fock matrix.
+        solver : str
+            'diis' (default): self-consistent loop with DIIS.  'gdm':
+            geometric direct minimization (:mod:`pycmf.core.gdm`), only for
+            methods whose energy is variational in the orbitals (OO-DH).
+        gdm_trust, gdm_history :
+            Maximum step (norm of the rotation) and L-BFGS memory of GDM.
+        diis_start_grad : float or None
+            DIIS starts only once |f_ov| has dropped below this value (and
+            from cycle ``diis_start_cycle``); it stays on afterwards.  None
+            (default): no condition on |f_ov|.
+        fock_shift : float
+            Level shift (Hartree) of the virtual orbitals in the orbital
+            update, applied in the cycles without DIIS extrapolation (not
+            in the amplitudes, see ``level_shift``).  Damps large rotations;
+            the converged solution does not depend on it.  Default 0.
+            ``fock_shift=0.3, diis_start_grad=1e-2`` is a robust choice for
+            difficult cases (stretched bonds, charge delocalisation).
         with_df :
             Density-fitting object.  None means exact integrals.
         laplace : bool
@@ -130,12 +147,20 @@ class OBMP2Base(lib.StreamObject):
     diis = True
     diis_space = 8
     diis_start_cycle = 1
+    fock_shift = 0.
+    diis_start_grad = None
+    solver = 'diis'
+    gdm_trust = 0.5
+    gdm_history = 20
+    # whether the energy is stationary in the orbitals (needed by solver='gdm')
+    _variational = False
     laplace = False
     laplace_nquad = 8
     laplace_naf = None
 
     _keys = {'conv_tol', 'conv_tol_grad', 'max_cycle', 'bch_order', 'c_os', 'c_ss',
              'level_shift', 'occupation', 'diis', 'diis_space', 'diis_start_cycle',
+             'fock_shift', 'diis_start_grad', 'solver', 'gdm_trust', 'gdm_history',
              'laplace', 'laplace_nquad', 'laplace_naf', 'mol', 'max_memory', 'frozen', 'with_df',
              'mo_energy', 'mo_coeff', 'mo_occ', 'converged', 'e_tot', 'e_corr', 'e_ref',
              'e_hf'}
@@ -216,6 +241,10 @@ class OBMP2Base(lib.StreamObject):
         log.info('conv_tol = %g', self.conv_tol)
         log.info('max_cycle = %d', self.max_cycle)
         log.info('DIIS = %s, space = %d', self.diis, self.diis_space)
+        if self.fock_shift:
+            log.info('fock_shift = %g', self.fock_shift)
+        if self.diis_start_grad is not None:
+            log.info('diis_start_grad = %g', self.diis_start_grad)
         log.info('integrals = %s', 'density fitting' if self.with_df is not None else 'exact')
         if self.laplace:
             log.info('Laplace-transformed denominators, %d points', self.laplace_nquad)
@@ -251,6 +280,11 @@ class OBMP2Base(lib.StreamObject):
             else:
                 self._ints = integrals.IncoreInts(self)
         return self._ints
+
+    def _get_hf_veff(self, hf, dm):
+        '''HF potential J - K of the density ``dm`` (overloaded by the double
+        hybrids, which keep J and K for the Kohn-Sham part).'''
+        return hf.get_veff(self.mol, dm)
 
     def get_reference(self, dm, h1e, vhf, fock_hf, e_hf):
         '''Reference Fock matrix (AO), reference energy and the weight of the
@@ -288,12 +322,11 @@ class OBMP2Base(lib.StreamObject):
         [occupied | virtual].
         '''
         hf = self.get_hf()
-        mol = self.mol
         s1e = hf.get_ovlp()
         h1e = hf.get_hcore()
         dm_chan = self._make_dm(mo_coeff, nocc)
         dm = self._pack(dm_chan)
-        vhf = hf.get_veff(mol, dm)
+        vhf = self._get_hf_veff(hf, dm)
         e_hf = hf.energy_elec(dm, h1e, vhf)[0] + hf.energy_nuc()
         fock_hf_ao = self._unpack(h1e + vhf)
         fock_hf = [c.conj().T.dot(f).dot(c) for c, f in zip(mo_coeff, fock_hf_ao)]
@@ -355,8 +388,19 @@ class OBMP2Base(lib.StreamObject):
         if self.occupation not in occupation.SCHEMES:
             raise ValueError('occupation must be one of %s' % (occupation.SCHEMES,))
         mo_energy, mo_coeff, nocc = self._init_orbitals()
-        self.converged, self.e_tot, mo_energy, mo_coeff, im = scf_loop.kernel(
-            self, mo_energy, mo_coeff, nocc)
+        if self.solver == 'gdm':
+            if not self._variational:
+                raise NotImplementedError(
+                    "solver='gdm' minimizes the energy; the energy of %s is not "
+                    'stationary at the solution of its equations.' % self.__class__.__name__)
+            from pycmf.core import gdm
+            self.converged, self.e_tot, mo_energy, mo_coeff, im = gdm.kernel(
+                self, mo_coeff, nocc)
+        elif self.solver == 'diis':
+            self.converged, self.e_tot, mo_energy, mo_coeff, im = scf_loop.kernel(
+                self, mo_energy, mo_coeff, nocc)
+        else:
+            raise ValueError("solver must be 'diis' or 'gdm'")
         self.e_ref = im.e_ref
         if self.e_hf is not None:
             self.e_corr = self.e_tot - self.e_hf

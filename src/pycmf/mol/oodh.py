@@ -185,6 +185,7 @@ class UOODH(_OBDHMixin, UOBMP2):
 
     e_pt2 = None
     e_dh = None
+    _variational = True
     # the Laplace cost is linear in the number of points here (n_q^2 for the
     # OBMP2 potential): 10 points, 3e-8 Ha in E_os for six waters/cc-pVDZ
     laplace_nquad = 10
@@ -207,7 +208,10 @@ class UOODH(_OBDHMixin, UOBMP2):
         log.info('occupation = %s', self.occupation)
         log.info('conv_tol = %g  conv_tol_grad = %s', self.conv_tol, self.conv_tol_grad)
         log.info('max_cycle = %d', self.max_cycle)
-        log.info('DIIS = %s, space = %d', self.diis, self.diis_space)
+        if self.solver == 'gdm':
+            log.info('solver = GDM, trust = %g, history = %d', self.gdm_trust, self.gdm_history)
+        else:
+            log.info('DIIS = %s, space = %d', self.diis, self.diis_space)
         log.info('integrals = %s', 'density fitting' if self.with_df is not None else 'exact')
         if self.laplace:
             log.info('Laplace-transformed denominators, %d points', self.laplace_nquad)
