@@ -242,11 +242,57 @@ def pair_amplitudes(h1, h2, npair):
     return -P[:npair, npair:] / pair_excitation_energies(h1, h2, npair)
 
 
+def spa_energy(h1, h2, e_core, pairs, theta):
+    '''Energy of the SPA state, computed classically.
+
+    In the pair encoding the SPA state is a product of two-qubit states
+    cos(theta_k/2)|i_k> + sin(theta_k/2)|a_k>, so <N_p N_q> factorises between
+    different pairs and pair hopping only acts inside a pair.
+    '''
+    eps, W, P = pair_coefficients(h1, h2)
+    occ, vir = (np.asarray(x) for x in zip(*pairs))
+    theta = np.asarray(theta, dtype=float)
+    c2 = np.cos(theta / 2) ** 2
+    s2 = 1 - c2
+    n = np.zeros(eps.size)
+    n[occ] = c2
+    n[vir] = s2
+    return float(e_core + eps.dot(n) + .5 * n.dot(W).dot(n)
+                 - (W[occ, vir] * c2 * s2).sum() + (P[occ, vir] * np.sin(theta)).sum())
+
+
+def _best_pairing(h1, h2, npair, max_assign=20000):
+    '''Assignment of virtual orbitals to the occupied ones with the lowest
+    SPA energy (exhaustive; angles optimised for every assignment).'''
+    import scipy.optimize
+    n = h1.shape[0]
+    t = pair_amplitudes(h1, h2, npair)
+    nassign = 1
+    for k in range(npair):
+        nassign *= n - npair - k
+    if nassign > max_assign:
+        raise ValueError(f'{nassign} pair assignments; use pairing="pt".')
+    best = None
+    for vir in itertools.permutations(range(npair, n), npair):
+        pairs = list(zip(range(npair), vir))
+        t0 = np.array([2 * np.arctan(t[i, a - npair]) for i, a in pairs])
+        for x0 in (t0, np.full(npair, .1), np.full(npair, -.1)):
+            r = scipy.optimize.minimize(lambda x: spa_energy(h1, h2, 0., pairs, x), x0,
+                                        method='BFGS', options={'gtol': 1e-9})
+            if best is None or r.fun < best[0] - 1e-12:
+                best = (r.fun, pairs, r.x)
+    return [(int(i), int(a)) for i, a in best[1]], best[2]
+
+
 def spa_pairing(h1, h2, npair, method='pt'):
     '''Pair every occupied orbital with one virtual orbital of the active space.
 
     method : 'pt'    maximise sum (P_ia / Delta_ia)^2, the first-order weights of
-                     the pair excitations i->a (polynomial cost)
+                     the pair excitations i->a (polynomial cost).  Unreliable
+                     when some Delta_ia are close to zero (stretched bonds,
+                     degenerate pi orbitals)
+             'best'  lowest SPA energy over all assignments, from the classical
+                     SPA energy (:func:`spa_energy`; nvir!/(nvir-npair)! assignments)
              'doci'  maximise the weights of the single pair excitations in the
                      exact pair-space ground state (exponential cost; reference)
 
@@ -257,6 +303,8 @@ def spa_pairing(h1, h2, npair, method='pt'):
     if nvir < npair:
         raise ValueError('SPA needs at least as many active virtual orbitals as pairs '
                          f'(npair={npair}, nvir={nvir}).')
+    if method == 'best':
+        return _best_pairing(h1, h2, npair)
     t = pair_amplitudes(h1, h2, npair)
     if method == 'pt':
         score = t ** 2

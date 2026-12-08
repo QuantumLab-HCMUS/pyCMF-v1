@@ -210,3 +210,106 @@ def test_noisy_spaoo_one_pair(hf_obdf):
     assert 0 < err['zne'] < err['readout'] < err['raw']
     # fixed-angle evaluation agrees with the noisy SPA-OO energy at its own optimum
     assert abs(mc.energy(noise_params={}, mode='raw') - e - err['raw']) < 5e-3
+
+
+def test_estimator_counts_circuit_executions():
+    h1, h2 = _random_ham(4, 5)
+    est = PauliEstimator(pair.spa_circuit(4, [(0, 3), (1, 2)]),
+                         pair.pair_hamiltonian(h1, h2, 0.), noise_params={})
+    ng = len(est.groups)
+    est.energy(numpy.array([.3, .4]), 'readout')
+    assert est.ncircuits == ng
+    est.energy(numpy.array([.3, .4]), 'zne')
+    assert est.ncircuits == ng * (1 + len(est.zne_factors))
+
+
+def _spread(mol, c):
+    '''Sum of the second-moment spreads <r^2> - <r>^2 of the orbitals c (Boys functional).'''
+    r = mol.intor('int1e_r')
+    r2 = mol.intor('int1e_r2')
+    return sum(c[:, k].dot(r2).dot(c[:, k]) - sum(c[:, k].dot(x).dot(c[:, k]) ** 2 for x in r)
+               for k in range(c.shape[1]))
+
+
+def test_pair_orbitals_and_bare_integrals(h4):
+    from pyscf import mcscf
+    obdf = spa.obdf_active_space(h4, 4, 4)
+    ni = obdf.active_info['ninactive']
+    c_act = obdf.mp.mo_coeff[:, ni:ni + 4]
+    s = obdf.mol.intor_symmetric('int1e_ovlp')
+    d = s.dot(c_act).T.dot(obdf.dm1_obmp2_ao).dot(s.dot(c_act))
+    h1, h2, e_core, nelec = spa.bare_integrals(obdf)
+    cas = mcscf.CASCI(h4._scf, 4, 4)
+    cas.verbose = 0
+    e_cas = cas.kernel(obdf.mp.mo_coeff)[0]
+    e_obdf = obdf.kernel()
+    assert abs(fci.direct_spin1.kernel(h1, h2, 4, nelec)[0] + e_core - e_cas) < 1e-9
+    assert spa.pair_orbitals(obdf, 'semicanonical').shape == (4, 4)
+    for kind in ('no', 'lno'):
+        u = spa.pair_orbitals(obdf, kind)
+        assert abs(u.T.dot(u) - numpy.eye(4)).max() < 1e-10
+        assert abs(u[:2, 2:]).max() < 1e-10 and abs(u[2:, :2]).max() < 1e-10
+        # active rotations leave both Hamiltonians' exact energies unchanged
+        a1, a2 = pair.rotate_integrals(h1, h2, u)
+        assert abs(fci.direct_spin1.kernel(a1, a2, 4, nelec)[0] + e_core - e_cas) < 1e-9
+        mc = spa.SPAOO.from_obdf(obdf)
+        b1, b2 = pair.rotate_integrals(mc.h1_in, mc.h2_in, u)
+        assert abs(spa.SPAOO(b1, b2, mc.e_core, nelec).e_exact() - e_obdf) < 1e-9
+    u_no = spa.pair_orbitals(obdf, 'no')
+    dn = u_no.T.dot(d).dot(u_no)
+    assert abs(dn - numpy.diag(numpy.diag(dn))).max() < 1e-10
+    assert dn[0, 0] >= dn[1, 1] and dn[2, 2] >= dn[3, 3]
+    # the localized NOs are more compact than the symmetric NOs
+    c_no = c_act.dot(u_no)
+    c_lno = c_act.dot(spa.pair_orbitals(obdf, 'lno'))
+    for sl in (slice(0, 2), slice(2, 4)):
+        assert _spread(h4.mol, c_lno[:, sl]) < _spread(h4.mol, c_no[:, sl]) - 1.
+    with pytest.raises(ValueError):
+        spa.pair_orbitals(obdf, 'boys')
+
+
+def test_spa_lno_vs_oo_h4(h4):
+    obdf = spa.obdf_active_space(h4, 4, 4)
+    e0 = obdf.kernel()
+    res = {}
+    for kind, oo in (('no', False), ('lno', False), ('oo', True)):
+        mc = spa.SPAOO.from_obdf(obdf)
+        mc.verbose = 0
+        mc.orbital_opt = oo
+        res[kind] = (mc.kernel(u0=spa.pair_orbitals(obdf, 'no' if kind == 'no' else 'lno')),
+                     mc.ncircuits, mc)
+    e_no, e_lno, e_oo = (res[k][0] for k in ('no', 'lno', 'oo'))
+    # SPA-OO started at the LNOs reaches the 12-start optimum (test_spaoo_h4)
+    assert abs((e_oo - e0) * 1e3 - 0.639) < 0.01
+    assert res['oo'][2].converged
+    # LNOs are close to the optimised orbitals; the symmetric NOs are not
+    assert -1e-10 < e_lno - e_oo < 2e-3
+    assert e_no - e_oo > 0.1
+    # the pairs are chosen in the LNO basis: occupied i paired with one virtual each
+    assert sorted(i for i, _ in res['lno'][2].pairs) == [0, 1]
+    assert res['lno'][1] < res['oo'][1]
+
+
+def test_classical_spa_energy_and_best_pairing():
+    h1, h2 = _random_ham(6, 21)
+    pairs = [(0, 4), (1, 3), (2, 5)]
+    theta = numpy.array([.4, -1.1, 2.3])
+    qc = pair.spa_circuit(6, pairs)
+    e_qc = ideal_energy(qc, pair.pair_hamiltonian(h1, h2, .3), theta)
+    assert abs(pair.spa_energy(h1, h2, .3, pairs, theta) - e_qc) < 1e-10
+    # the best assignment is at least as good as the perturbative one
+    p_best, th_best = pair.spa_pairing(h1, h2, 3, 'best')
+    p_pt, _ = pair.spa_pairing(h1, h2, 3, 'pt')
+    m = spa.SPAOO(h1, h2, .3, 6)
+    m.verbose = 0
+    m.orbital_opt = False
+    m.pairs = p_pt
+    e_pt = m.kernel()
+    e_best = pair.spa_energy(h1, h2, .3, p_best, th_best)
+    assert e_best <= e_pt + 1e-9
+    m = spa.SPAOO(h1, h2, .3, 6)
+    m.verbose = 0
+    m.orbital_opt = False
+    m.pairing = 'best'
+    assert abs(m.kernel() - e_best) < 1e-7
+    assert sorted(i for i, _ in m.pairs) == [0, 1, 2]

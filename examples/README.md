@@ -8,7 +8,7 @@
 | `04-obdf.py` | one-body downfolding along the N₂ dissociation curve, FCIDUMP export |
 | `05-obdh.py` | OBDH and O2BDH, double hybrids by name or by parameters, open shells |
 | `06-properties.py` | densities, dipole moment, ⟨S²⟩ and hyperfine couplings of CN |
-| `qcsolver/` | OBDF + SPA-OO on a simulated quantum computer, ideal and noisy (needs `pip install -e .[qc]` and matplotlib) |
+| `qcsolver/` | OBDF + SPA / SPA-OO (natural, localized or optimised orbitals) on a simulated quantum computer, ideal and noisy (needs `pip install -e .[qc]` and matplotlib) |
 | `experimental/` | RO-OBMP2, projection embedding, k-point OBMP2 and downfolding (under development) |
 
 `reference_output/` holds the expected output of every script.

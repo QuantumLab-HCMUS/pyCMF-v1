@@ -19,8 +19,14 @@ Workflow::
 
     mp = pycmf.OBMP2(mf).run()
     obdf = spa.obdf_active_space(mp, ncas=4, nelecas=4)        # OBMP2 natural orbitals
-    mc = spa.SPAOO.from_obdf(obdf).run()                         # ideal SPA-OO
+    u = spa.pair_orbitals(obdf, 'lno')                           # localized NOs
+    mc = spa.SPAOO.from_obdf(obdf)
+    mc.orbital_opt = False
+    mc.kernel(u0=u)                                              # SPA in fixed LNOs
+    mc = spa.SPAOO.from_obdf(obdf)
+    mc.kernel(u0=u)                                              # SPA-OO started at the LNOs
     mc.energy(encoding='pair', noise_params={}, mode='readout')  # noisy energy at theta*
+    h1, h2, e_core, nelec = spa.bare_integrals(obdf)             # undressed Hamiltonian
 
 The quantum state is the separable pair approximation (SPA) in the pair
 encoding (:mod:`pycmf.qcsolver.pair`).  The orbitals of the active space are
@@ -29,6 +35,12 @@ circuit and the rotation that minimises the energy of these RDMs is applied to
 the integrals (two-step orbital optimisation).  Rotations among active orbitals
 leave the downfolded Hamiltonian, and hence its exact (FCI) energy, unchanged;
 they only change the quality of the pair ansatz.
+
+The pair (seniority-zero) ansatz is not invariant to these rotations.  The
+symmetric natural orbitals are a poor choice when bonds are stretched; NOs
+localized separately in the occupied and virtual blocks (:func:`pair_orbitals`)
+are close to the optimised orbitals and need no orbital optimisation on the
+device.
 '''
 
 import copy
@@ -156,9 +168,10 @@ def obdf_active_space(mp, ncas, nelecas, orbitals='natural', irreps=None):
         raise ValueError('Active space does not fit in the orbital space.')
     s = mol.intor_symmetric('int1e_ovlp')
     fock = np.asarray(mp.get_fock(ao_repr=True))
+    d = rdm.make_rdm1_mo(mp, correlated=True)[0]       # alpha occupations in [0, 1]
+    sc = s.dot(c)
+    dm_ao = c.dot(d).dot(c.T)                            # alpha OBMP2 density, AO basis
     if orbitals == 'natural':
-        d = rdm.make_rdm1_mo(mp, correlated=True)[0]   # alpha occupations in [0, 1]
-        sc = s.dot(c)
         mat = sc.dot(d).dot(sc.T)                        # c'^T mat c' = density in orbitals c'
         co, wo, lo = _block_diag(mol, c[:, :nocc], mat, s)
         cv, wv, lv = _block_diag(mol, c[:, nocc:], mat, s)
@@ -201,7 +214,83 @@ def obdf_active_space(mp, ncas, nelecas, orbitals='natural', irreps=None):
         mo_energy=e_new[act].tolist(),
         irreps=[labs[i] for i in range(ninact, ninact + ncas)],
         ninactive=int(ninact))
+    obdf.dm1_obmp2_ao = dm_ao
     return obdf
+
+
+def bare_integrals(obdf):
+    '''(h1, h2, e_core, nelec) of the bare (undressed) active-space Hamiltonian
+    in the active orbitals of ``obdf``.
+
+    Same orbitals and frozen inactive core as the OBDF Hamiltonian, without
+    the one-body dressing from the external space; comparing the two separates
+    the external (dynamic) correlation brought by OBDF from the ansatz error.
+    '''
+    from pyscf import mcscf, ao2mo
+    mp = obdf.mp
+    ncas = obdf.ncas
+    nelec = tuple(int(n) for n in obdf.nelecas)
+    cas = mcscf.CASCI(mp._scf, ncas, nelec)
+    h1, e_core = cas.get_h1eff(mp.mo_coeff)
+    h2 = ao2mo.restore(1, cas.get_h2eff(mp.mo_coeff), ncas)
+    return np.asarray(h1), h2, float(e_core), nelec
+
+
+def _boys(mol, c, seed=3, scale=.3):
+    '''Boys-localized orbitals spanning c.  Symmetric (canonical or natural)
+    orbitals are a stationary point of the Boys functional, so the search
+    starts from a small random rotation of c.'''
+    from pyscf import lo
+    if c.shape[1] < 2:
+        return c
+    k = np.random.default_rng(seed).normal(0, scale, (c.shape[1],) * 2)
+    loc = lo.Boys(mol, c.dot(scipy.linalg.expm(k - k.T)))
+    loc.init_guess = None
+    loc.conv_tol = 1e-10
+    loc.verbose = 0
+    return loc.kernel()
+
+
+def pair_orbitals(obdf, kind='lno', seed=3):
+    '''Rotation u of the active orbitals of ``obdf`` (columns: new orbitals in
+    the basis of the active orbitals), to fix or start the SPA orbitals.
+
+    Args:
+        obdf : OBDF object from :func:`obdf_active_space`
+        kind : 'semicanonical' (identity: the orbitals of ``obdf``),
+            'no' (natural orbitals of the OBMP2 density in the active occupied
+            and active virtual blocks, decreasing occupation) or
+            'lno' (these NOs Boys-localized separately in the occupied and in
+            the virtual block; breaks the point-group symmetry)
+        seed : seed of the small random rotation that starts the localization
+
+    Use with ``SPAOO.kernel(u0=u)``; the pairs are then chosen in the rotated
+    orbitals.  Occupied and virtual orbitals are never mixed, so the closed-shell
+    reference determinant is unchanged.
+    '''
+    ncas = obdf.ncas
+    nocc = obdf.nelecas[0]
+    if kind == 'semicanonical':
+        return np.eye(ncas)
+    if kind not in ('no', 'lno'):
+        raise ValueError(f'Unknown kind: {kind}')
+    ni = obdf.active_info['ninactive']
+    c_act = obdf.mp.mo_coeff[:, ni:ni + ncas]
+    s = obdf.mol.intor_symmetric('int1e_ovlp')
+    sc = s.dot(c_act)
+    d = sc.T.dot(obdf.dm1_obmp2_ao).dot(sc)
+    u = np.zeros((ncas, ncas))
+    u[:nocc, :nocc] = np.linalg.eigh(d[:nocc, :nocc])[1][:, ::-1]
+    u[nocc:, nocc:] = np.linalg.eigh(d[nocc:, nocc:])[1][:, ::-1]
+    if kind == 'no':
+        return u
+    cno = c_act.dot(u)
+    loc = np.hstack([_boys(obdf.mol, cno[:, :nocc], seed),
+                     _boys(obdf.mol, cno[:, nocc:], seed)])
+    u = sc.T.dot(loc)
+    # remove the round-off of the AO back-transformation (u is orthogonal)
+    w, _, vt = np.linalg.svd(u)
+    return w.dot(vt)
 
 
 def circuit_resources(qc):
@@ -241,7 +330,8 @@ class SPAOO(lib.StreamObject):
 
     Attributes:
         pairs : list of (i, a); None = chosen by ``pairing``
-        pairing : 'pt' (perturbative pair weights) or 'doci'
+        pairing : 'pt' (perturbative pair weights), 'best' (lowest classical SPA
+            energy over all assignments, in the starting orbitals) or 'doci'
         orbital_opt : optimise the active orbitals (False = plain SPA-VQE)
         noise_params : None for an ideal device, a dict (``{}`` = default noise)
             for a noisy simulation of the whole SPA-OO loop
@@ -254,14 +344,15 @@ class SPAOO(lib.StreamObject):
     Saved results:
         e_tot, theta, u (rotation of the active orbitals), h1, h2 (rotated
         integrals), dm1, dm2 (pair RDMs in the rotated basis), converged,
-        history (energy per macro iteration)
+        history (energy per macro iteration), ncircuits (circuit executions
+        of kernel, one per measurement basis and ZNE fold factor, all starts)
     '''
 
     _keys = {'h1_in', 'h2_in', 'e_core', 'nelec', 'npair', 'norb', 'pairs', 'pairing',
              'orbital_opt', 'noise_params', 'mode', 'shots', 'seed', 'zne_factors',
              'max_cycle', 'conv_tol', 'conv_tol_grad', 'e_tot', 'theta', 'u', 'h1', 'h2',
              'dm1', 'dm2', 'converged', 'history', 'grad_norm', 'theta0', 'n_starts',
-             'start_scale'}
+             'start_scale', 'ncircuits'}
 
     def __init__(self, h1, h2, e_core, nelec):
         h1 = np.asarray(h1, dtype=float)
@@ -306,6 +397,7 @@ class SPAOO(lib.StreamObject):
         self.converged = False
         self.history = []
         self.grad_norm = None
+        self.ncircuits = 0
 
     @classmethod
     def from_obdf(cls, obdf):
@@ -346,23 +438,22 @@ class SPAOO(lib.StreamObject):
         '''Alternate SPA-VQE (angles) and orbital steps until self-consistent.
 
         Args:
-            u0 : starting rotation of the active orbitals.  Default: the identity
+            u0 : starting rotation of the active orbitals (e.g. from
+                :func:`pair_orbitals`); a single start.  Default: the identity
                 and ``n_starts - 1`` random rotations; the lowest result is kept.
                 The symmetric starting orbitals are usually a stationary point
                 of the orbital landscape (not the minimum), so the random
                 starts are needed.
-            theta0 : starting angles (default from the pair perturbation weights)
+            theta0 : starting angles.  Default: ``self.theta0``; else, with
+                ``pairing='best'``, the optimal angles of the classical SPA energy
+                in the first starting orbitals; else 2 arctan(t_ia) from the
+                first-order pair amplitudes
 
         Returns:
             e_tot
         '''
         log = logger.new_logger(self)
         n = self.norb
-        if self.pairs is None:
-            self.pairs, _ = pair.spa_pairing(self.h1_in, self.h2_in, self.npair, self.pairing)
-        else:
-            self.pairs = [tuple(int(v) for v in p) for p in self.pairs]
-        self.dump_flags()
         if u0 is not None:
             starts = [np.asarray(u0, dtype=float)]
         else:
@@ -373,16 +464,32 @@ class SPAOO(lib.StreamObject):
                 for _ in range(max(self.n_starts, 1) - 1)]
             if not self.orbital_opt:
                 starts = starts[:1]
+        theta_pairing = None
+        if self.pairs is None:   # chosen in the first starting orbitals
+            self.pairs, th = pair.spa_pairing(*self._rotated(starts[0]), self.npair,
+                                              self.pairing)
+            if self.pairing == 'best':
+                # optimal angles of the classical SPA energy in these orbitals
+                theta_pairing = th
+        else:
+            self.pairs = [tuple(int(v) for v in p) for p in self.pairs]
+        self.dump_flags()
         best = None
+        self.ncircuits = 0
         for k, u in enumerate(starts):
-            out = self._run(u, theta0)
+            t0 = theta0 if theta0 is not None else self.theta0
+            if t0 is None and k == 0:
+                t0 = theta_pairing
+            out = self._run(u, t0)
+            self.ncircuits += out.pop('ncircuits')
             log.info('start %2d: E = %.12f  cycles = %d  converged = %s',
                      k, out['e_tot'], len(out['history']), out['converged'])
             if best is None or out['e_tot'] < best['e_tot'] - 1e-10:
                 best = out
         for key, val in best.items():
             setattr(self, key, val)
-        log.note('SPA-OO E = %.12f  (%s)', self.e_tot, 'ideal' if self.noise_params is None
+        log.note('%s E = %.12f  (%s)', 'SPA-OO' if self.orbital_opt else 'SPA', self.e_tot,
+                 'ideal' if self.noise_params is None
                  else f'noisy, mode = {self.mode}')
         if not self.converged:
             log.warn('SPA-OO not converged in %d cycles', self.max_cycle)
@@ -436,7 +543,8 @@ class SPAOO(lib.StreamObject):
             u = u.dot(step)
             h1, h2 = self._rotated(u)
         return dict(e_tot=e, theta=theta, u=u, h1=h1, h2=h2, dm1=dm1, dm2=dm2,
-                    grad_norm=gnorm, history=history, converged=converged)
+                    grad_norm=gnorm, history=history, converged=converged,
+                    ncircuits=est.ncircuits)
 
     # -- analysis -------------------------------------------------------------
     def circuit(self, encoding='pair'):

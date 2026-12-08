@@ -54,6 +54,21 @@ SYSTEMS = {
     'hf': dict(basis='6-31g', symmetry='C2v', ncas=2, nelecas=2, irreps={'A1': (1, 1)},
                points=[0.75, 0.92, 1.1, 1.3, 1.6, 1.9, 2.2, 2.5],
                coordinate='R(H-F) / Angstrom'),
+    'lih': dict(basis='6-31g', symmetry='C2v', ncas=2, nelecas=2, irreps={'A1': (1, 1)},
+                points=[1.2, 1.6, 2.0, 2.5, 3.0, 3.5, 4.0],
+                coordinate='R(Li-H) / Angstrom'),
+    'beh2': dict(basis='6-31g', symmetry='D2h', ncas=4, nelecas=4,
+                 irreps={'Ag': (1, 1), 'B1u': (1, 1)},
+                 points=[1.0, 1.33, 1.6, 2.0, 2.5, 3.0, 3.5],
+                 coordinate='R(Be-H), symmetric stretch / Angstrom'),
+    'h6': dict(basis='6-31g', symmetry=False, ncas=6, nelecas=6, irreps=None,
+               points=[0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0],
+               coordinate='R(H-H) / Angstrom'),
+    'n2': dict(basis='6-31g', symmetry='D2h', ncas=6, nelecas=6, fci=False,
+               irreps={'Ag': (1, 0), 'B2u': (1, 0), 'B3u': (1, 0),
+                       'B2g': (0, 1), 'B3g': (0, 1), 'B1u': (0, 1)},
+               points=[0.95, 1.1, 1.3, 1.5, 1.75, 2.0, 2.4],
+               coordinate='R(N-N) / Angstrom'),
 }
 
 
@@ -67,6 +82,14 @@ def geometry(system, r):
                 ('H', (0., -r * np.sin(half), r * np.cos(half)))]
     if system == 'hf':
         return [('H', (0., 0., 0.)), ('F', (0., 0., r))]
+    if system == 'lih':
+        return [('Li', (0., 0., 0.)), ('H', (0., 0., r))]
+    if system == 'beh2':
+        return [('Be', (0., 0., 0.)), ('H', (0., 0., r)), ('H', (0., 0., -r))]
+    if system == 'h6':
+        return [('H', (0., 0., i * r)) for i in range(6)]
+    if system == 'n2':
+        return [('N', (0., 0., 0.)), ('N', (0., 0., r))]
     raise ValueError(system)
 
 
@@ -91,7 +114,7 @@ def casscf_energy(mf, cfg):
     mc.conv_tol = 1e-10
     mc.max_cycle_macro = 200
     if mol.symmetry:
-        mc.fcisolver.wfnsym = 'A1'
+        mc.fcisolver.wfnsym = mol.irrep_name[0]   # totally symmetric (A1, Ag)
     mo = mc.sort_mo(caslist)
     e_cas = mc.kernel(mo)[0]
     return float(e_cas), bool(mc.converged)
@@ -101,7 +124,7 @@ def fci_energy(mf):
     from pyscf import fci
     solver = fci.FCI(mf)
     if mf.mol.symmetry:
-        solver.wfnsym = 'A1'
+        solver.wfnsym = mf.mol.irrep_name[0]
     solver = fci.addons.fix_spin_(solver, ss=0)
     solver.conv_tol = 1e-10
     return float(solver.kernel()[0])
@@ -125,7 +148,7 @@ def run_point(args):
     mf.conv_tol = 1e-11
     mf.kernel()
     out['e_hf'] = float(mf.e_tot)
-    out['e_fci'] = None if opts['no_fci'] else fci_energy(mf)
+    out['e_fci'] = None if opts['no_fci'] or not cfg.get('fci', True) else fci_energy(mf)
     out['e_casscf'], out['casscf_converged'] = casscf_energy(mf, cfg)
 
     mp = pycmf.OBMP2(mf)

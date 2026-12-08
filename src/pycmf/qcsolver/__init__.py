@@ -44,13 +44,14 @@ pair
     RDMs, orbital gradient and rotation, SPA circuits (pair and Jordan-Wigner).
 spa
     SPA-VQE with active-space orbital optimisation (SPA-OO) on OBDF
-    Hamiltonians built on OBMP2 natural orbitals.
+    Hamiltonians built on OBMP2 natural orbitals; natural and localized
+    natural orbitals (LNO) for SPA without orbital optimisation.
 '''
 
 from pycmf.qcsolver.vqe import VQE
 from pycmf.qcsolver.mapping import casci_guided_mapping, compute_locality
 from pycmf.qcsolver.ansatz import hea_brick
-from pycmf.qcsolver.spa import SPAOO, obdf_active_space
+from pycmf.qcsolver.spa import SPAOO, obdf_active_space, pair_orbitals, bare_integrals
 
 __all__ = ['VQE', 'casci_guided_mapping', 'compute_locality', 'hea_brick', 'SPAOO',
-           'obdf_active_space']
+           'obdf_active_space', 'pair_orbitals', 'bare_integrals']

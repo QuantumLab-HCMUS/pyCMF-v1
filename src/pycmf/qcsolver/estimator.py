@@ -401,6 +401,7 @@ class PauliEstimator:
                 for _ in range(self.n):
                     self.Minv = np.kron(inv, self.Minv)
         self._circuits = {}
+        self.ncircuits = 0   # circuit executions so far (one per basis and fold factor)
 
     def _measurement_circuits(self, factor):
         if factor not in self._circuits:
@@ -421,6 +422,7 @@ class PauliEstimator:
 
     def _probabilities(self, x, factor):
         circs = [c.assign_parameters(x) for c in self._measurement_circuits(factor)]
+        self.ncircuits += len(circs)
         if self.noisy:
             result = self.sim.run(circs, shots=1).result()
             if not result.success:

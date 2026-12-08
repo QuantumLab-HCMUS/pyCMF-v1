@@ -28,6 +28,20 @@ Rewrite of the molecular methods on a common core, prepared for publication.
   FCI, pair and JW circuits give the same energy, analytic orbital gradient, SPA-OO of H4/6-31G
   equal to a joint (angles + rotations) minimisation, one pair (HF, CAS(2,2)) exact.
   `examples/qcsolver/`: ideal and noisy dissociation curves of H4, H2O and HF, noise-strength scan.
+* `qcsolver.spa.pair_orbitals`: OBMP2 natural orbitals of the active occupied and virtual
+  blocks and their Boys-localized form (LNO) as fixed SPA orbitals or as the start of SPA-OO
+  (one start instead of twelve; the pairs are chosen in the starting orbitals).
+  `qcsolver.spa.bare_integrals`: undressed active-space Hamiltonian in the OBDF orbitals, to
+  separate the OBDF (external correlation) shift from the ansatz error.
+  `PauliEstimator.ncircuits` / `SPAOO.ncircuits`: circuit executions.
+  `qcsolver.pair.spa_energy`: classical SPA energy (the SPA state is a product of two-qubit
+  states in the pair encoding); `spa_pairing(method='best')` / `SPAOO.pairing = 'best'`:
+  lowest SPA energy over all pair assignments (the perturbative weights pick wrong pi pairs
+  in stretched N2).  SPA in LNOs is within 0.1-6 mHa of SPA-OO for H4, H6, H2O and BeH2
+  near equilibrium; LNOs fail for N2 and for stretched BeH2, where SPA-OO from one start
+  also stops in a local minimum.
+  `examples/qcsolver/spa_lno_oo.py`, `plot_lno_oo.py`: SPA(NO), SPA(LNO), SPA-OO, ideal and
+  noisy (exact probabilities and finite shots), for H4, H6, LiH, HF, BeH2, H2O and N2.
 * Electronic g-tensor (`OBMP2.g_tensor`, `pycmf.properties.gtensor`): RMC, one-electron
   DSO and coupled-perturbed PSO with 1e or SOMF spin-orbit operators; rotationally
   covariant, Breit limit for the H atom, coupled PSO checked against complex GHF.
