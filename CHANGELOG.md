@@ -16,6 +16,18 @@ Rewrite of the molecular methods on a common core, prepared for publication.
   ordering, ideal/noisy/TREX+ZNE estimators and a `VQE` driver.  The ideal VQE reproduces
   the OBDF CASCI energy for H2/6-31G; the A gates between alpha and beta qubits conserve
   the particle number but not S_z.
+* `pycmf.qcsolver.pair`, `pycmf.qcsolver.spa`: separable pair approximation (SPA) for
+  OBDF active spaces.  Pair (hard-core boson) encoding of the seniority-zero Hamiltonian
+  (one qubit per orbital, three measurement groups), SPA circuits in the pair encoding
+  (one CNOT per pair) and in Jordan-Wigner form (three CNOTs per pair), pair RDMs from Pauli
+  expectation values, active-space orbital optimisation by alternating VQE and orbital steps
+  (`SPAOO`, multistart because the symmetric natural orbitals are a stationary point), OBDF on
+  OBMP2 natural orbitals with symmetry-adapted active-space selection (`obdf_active_space`).
+  `estimator.PauliEstimator`: ideal or density-matrix expectation values of Pauli lists with
+  readout correction and CNOT-folding ZNE.  Checks: pair Hamiltonian = seniority-zero block of
+  FCI, pair and JW circuits give the same energy, analytic orbital gradient, SPA-OO of H4/6-31G
+  equal to a joint (angles + rotations) minimisation, one pair (HF, CAS(2,2)) exact.
+  `examples/qcsolver/`: ideal and noisy dissociation curves of H4, H2O and HF, noise-strength scan.
 * Electronic g-tensor (`OBMP2.g_tensor`, `pycmf.properties.gtensor`): RMC, one-electron
   DSO and coupled-perturbed PSO with 1e or SOMF spin-orbit operators; rotationally
   covariant, Breit limit for the H atom, coupled PSO checked against complex GHF.

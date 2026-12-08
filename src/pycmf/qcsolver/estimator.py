@@ -291,3 +291,174 @@ class TrexZneEstimator:
         obs = self.H.apply_layout(isa.layout)
         vals = np.array([self._once(isa, obs) for _ in range(self.repeats)])
         return float(vals.mean()), float(vals.std(ddof=1) / np.sqrt(len(vals)))
+
+
+def fold_cx(qc, factor):
+    '''Copy of *qc* with every CNOT replaced by ``factor`` CNOTs (odd factor):
+    the circuit is unchanged without noise, the CNOT noise is amplified.'''
+    if factor < 1 or factor % 2 != 1:
+        raise ValueError('ZNE fold factors must be odd positive integers')
+    out = qc.copy_empty_like()
+    for inst in qc.data:
+        out.append(inst.operation, inst.qubits, inst.clbits)
+        if inst.operation.name == 'cx':
+            for _ in range(factor - 1):
+                out.append(inst.operation, inst.qubits, inst.clbits)
+    return out
+
+
+def _qwc_groups(paulis):
+    '''Qubit-wise commuting groups: list of (basis, indices); basis[q] is 'X', 'Y',
+    'Z' or None.  Identity strings are left out (their expectation value is 1).'''
+    from qiskit.quantum_info import SparsePauliOp
+    labels = paulis.to_labels()
+    pos = {}
+    for k, lab in enumerate(labels):
+        pos.setdefault(lab, []).append(k)
+    keep = [k for k, p in enumerate(paulis) if p.x.any() or p.z.any()]
+    if not keep:
+        return []
+    uniq = list(dict.fromkeys(labels[k] for k in keep))
+    groups = []
+    for g in SparsePauliOp(uniq).group_commuting(qubit_wise=True):
+        basis = [None] * paulis.num_qubits
+        idx = []
+        for p, lab in zip(g.paulis, g.paulis.to_labels()):
+            for q in range(paulis.num_qubits):
+                if p.x[q] or p.z[q]:
+                    basis[q] = ('Y' if p.z[q] else 'X') if p.x[q] else 'Z'
+            idx += pos[lab]
+        groups.append((basis, idx))
+    return groups
+
+
+class PauliEstimator:
+    '''Expectation values of a fixed list of Pauli strings for a parameterised
+    circuit: exact (statevector) or noisy (density matrix with the noise model of
+    :mod:`pycmf.qcsolver.noise`), qubit-wise commuting measurement groups.
+
+    Parameters
+    ----------
+    qc : QuantumCircuit
+        Parameterised state preparation (gates x, ry, rz, h, sdg, cx receive noise).
+    observables : SparsePauliOp
+        Pauli strings to evaluate (coefficients are used by :meth:`energy`).
+    noise_params : dict or None
+        None for an ideal device; otherwise overrides of
+        :data:`~pycmf.qcsolver.noise.DEFAULT_NOISE` (``{}`` = default noise).
+    shots : int or None
+        None for exact probabilities; otherwise multinomial sampling per group.
+    seed : int
+        Seed for the shot sampling.
+    zne_factors : tuple of odd int
+        CNOT fold factors for zero-noise extrapolation.
+    zne_degree : int or None
+        Degree of the polynomial fit in the fold factor (default: Richardson,
+        ``len(zne_factors) - 1``).
+
+    Modes: ``'raw'`` (no correction), ``'readout'`` (inverse of the readout
+    matrix of the noise model), ``'zne'`` (readout correction and CNOT-folding
+    extrapolation to zero noise).
+    '''
+
+    def __init__(self, qc, observables, noise_params=None, shots=None, seed=7,
+                 zne_factors=(1, 3, 5), zne_degree=None):
+        self.qc = qc
+        self.n = qc.num_qubits
+        self.observables = observables
+        self.paulis = observables.paulis
+        self.coeffs = np.real(np.asarray(observables.coeffs))
+        self.noisy = noise_params is not None
+        self.shots = shots
+        self.rng = np.random.default_rng(seed)
+        self.zne_factors = tuple(zne_factors)
+        self.zne_degree = len(self.zne_factors) - 1 if zne_degree is None else zne_degree
+        if self.zne_degree >= len(self.zne_factors):
+            raise ValueError('zne_degree must be smaller than the number of fold factors')
+        self.groups = _qwc_groups(self.paulis)
+        self.identity = np.array([not (p.x.any() or p.z.any()) for p in self.paulis])
+        # parity masks over the measured bits
+        self.masks = [np.array([sum(1 << q for q in range(self.n)
+                                    if self.paulis[k].x[q] or self.paulis[k].z[q])
+                                for k in idx]) for _, idx in self.groups]
+        states = np.arange(2 ** self.n)
+        self.signs = [np.array([1 - 2 * (np.array([_popcount(j & m) for j in states]) % 2)
+                                for m in masks]) for masks in self.masks]
+        if self.noisy:
+            nz = noise_parameters(noise_params)
+            self.noise_params = nz
+            self.sim = AerSimulator(method='density_matrix',
+                                    noise_model=build_noise_model(nz),
+                                    max_parallel_threads=1)
+            p10, p01 = nz['p_meas_1_given_0'], nz['p_meas_0_given_1']
+            self.M = readout_matrix(self.n, p10, p01)
+            single = np.array([[1 - p10, p01], [p10, 1 - p01]])
+            if abs(np.linalg.det(single)) < 1e-8:
+                self.Minv = None
+            else:
+                inv = np.linalg.inv(single)
+                self.Minv = np.array([[1.0]])
+                for _ in range(self.n):
+                    self.Minv = np.kron(inv, self.Minv)
+        self._circuits = {}
+
+    def _measurement_circuits(self, factor):
+        if factor not in self._circuits:
+            base = fold_cx(self.qc, factor) if factor != 1 else self.qc
+            circs = []
+            for basis, _ in self.groups:
+                c = base.copy()
+                for q, b in enumerate(basis):
+                    if b == 'Y':
+                        c.sdg(q)
+                    if b in ('X', 'Y'):
+                        c.h(q)
+                if self.noisy:
+                    c.save_probabilities()
+                circs.append(c)
+            self._circuits[factor] = circs
+        return self._circuits[factor]
+
+    def _probabilities(self, x, factor):
+        circs = [c.assign_parameters(x) for c in self._measurement_circuits(factor)]
+        if self.noisy:
+            result = self.sim.run(circs, shots=1).result()
+            if not result.success:
+                raise RuntimeError(f'Aer failed: {result.status}')
+            probs = [self.M @ np.asarray(result.data(k)['probabilities'])
+                     for k in range(len(circs))]
+        else:
+            probs = [Statevector(c).probabilities() for c in circs]
+        if self.shots is not None:
+            out = []
+            for p in probs:
+                p = np.clip(p, 0, None)
+                out.append(self.rng.multinomial(self.shots, p / p.sum()) / self.shots)
+            probs = out
+        return probs
+
+    def _expect_once(self, x, factor, correct):
+        vals = np.ones(len(self.paulis))
+        for g, p in enumerate(self._probabilities(x, factor)):
+            if correct:
+                if self.Minv is None:
+                    raise RuntimeError('Readout matrix is singular')
+                p = self.Minv @ p
+            vals[self.groups[g][1]] = self.signs[g] @ p
+        return vals
+
+    def expectations(self, x, mode='raw'):
+        '''Expectation values of all observables (identity strings give 1).'''
+        if mode not in ('raw', 'readout', 'zne'):
+            raise ValueError(f'Unknown mode: {mode}')
+        if not self.noisy or mode == 'raw':
+            return self._expect_once(x, 1, False)
+        if mode == 'readout':
+            return self._expect_once(x, 1, True)
+        vals = np.array([self._expect_once(x, f, True) for f in self.zne_factors])
+        coef = np.polyfit(np.asarray(self.zne_factors, dtype=float), vals, self.zne_degree)
+        return coef[-1]
+
+    def energy(self, x, mode='raw'):
+        '''sum_k c_k <P_k> with the coefficients of *observables*.'''
+        return float(self.coeffs @ self.expectations(x, mode))

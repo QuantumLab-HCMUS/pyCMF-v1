@@ -35,13 +35,22 @@ noise
     Noise model builder for depolarising + thermal relaxation + readout.
 estimator
     Energy estimators: ideal (statevector), noisy (density-matrix), and
-    noise-mitigated (TREX + ZNE).
+    noise-mitigated (TREX + ZNE); PauliEstimator for lists of Pauli strings
+    with readout correction and CNOT-folding ZNE.
 vqe
     VQE driver that ties mapping, ansatz and estimator together.
+pair
+    Seniority-zero (pair, hard-core boson) encoding: pair Hamiltonian, pair
+    RDMs, orbital gradient and rotation, SPA circuits (pair and Jordan-Wigner).
+spa
+    SPA-VQE with active-space orbital optimisation (SPA-OO) on OBDF
+    Hamiltonians built on OBMP2 natural orbitals.
 '''
 
 from pycmf.qcsolver.vqe import VQE
 from pycmf.qcsolver.mapping import casci_guided_mapping, compute_locality
 from pycmf.qcsolver.ansatz import hea_brick
+from pycmf.qcsolver.spa import SPAOO, obdf_active_space
 
-__all__ = ['VQE', 'casci_guided_mapping', 'compute_locality', 'hea_brick']
+__all__ = ['VQE', 'casci_guided_mapping', 'compute_locality', 'hea_brick', 'SPAOO',
+           'obdf_active_space']
