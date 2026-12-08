@@ -59,13 +59,18 @@ def kernel(mp, verbose=None):
     coeff = numpy.array(mp.mo_coeff)[:, idx]
     nmo = coeff.shape[1]
 
-    e_a = getattr(mf.mo_energy, 'mo_ea', None)
-    e_b = getattr(mf.mo_energy, 'mo_eb', None)
-    if e_a is None:
-        dm = mf.make_rdm1(mf.mo_coeff, mo_occ)
+    # starting denominators: those saved with the orbitals (a restart from a
+    # previous ROOBMP2 solution), else the ROHF spin energies, else the
+    # diagonals of the ROHF spin Fock matrices in the starting orbitals
+    src = mp.mo_energy if mp.mo_energy is not None else mf.mo_energy
+    e_a = getattr(src, 'mo_ea', None)
+    e_b = getattr(src, 'mo_eb', None)
+    if e_a is None or (mp.mo_energy is None and mp.mo_coeff is not mf.mo_coeff):
+        mo = numpy.asarray(mp.mo_coeff)
+        dm = mf.make_rdm1(mo, mo_occ)
         focka, fockb = mf.get_hcore() + mf.get_veff(mp.mol, dm)
-        e_a = numpy.einsum('pi,pq,qi->i', mf.mo_coeff, focka, mf.mo_coeff)
-        e_b = numpy.einsum('pi,pq,qi->i', mf.mo_coeff, fockb, mf.mo_coeff)
+        e_a = numpy.einsum('pi,pq,qi->i', mo, focka, mo)
+        e_b = numpy.einsum('pi,pq,qi->i', mo, fockb, mo)
     e_a, e_b = numpy.asarray(e_a)[idx], numpy.asarray(e_b)[idx]
 
     occ_a = numpy.where(numpy.arange(nmo) < nocc[0], 1., 0.)
@@ -74,6 +79,21 @@ def kernel(mp, verbose=None):
     conv_tol_grad = mp.conv_tol_grad
     if conv_tol_grad is None:
         conv_tol_grad = numpy.sqrt(mp.conv_tol)
+
+    # DIIS on Roothaan's effective Fock matrix, expressed in the fixed basis
+    # of the starting orbitals; the error vector is the antisymmetrised
+    # non-redundant part (core-open, core-virtual, open-virtual) of it
+    adiis = None
+    if mp.diis:
+        adiis = lib.diis.DIIS()
+        adiis.space = mp.diis_space
+        adiis.verbose = log.verbose
+        adiis.stdout = mp.stdout
+    s1e = mf.get_ovlp()
+    coeff0 = coeff.copy()
+    mask = numpy.zeros((nmo, nmo), dtype=bool)
+    for x, y in ((c, o), (c, v), (o, v)):
+        mask[x, y] = True
 
     converged = False
     e_tot = 0.
@@ -92,6 +112,16 @@ def kernel(mp, verbose=None):
                 and norm_e < mp.conv_tol_denom):
             converged = True
             break
+        if cycle == mp.max_cycle - 1:
+            # keep the orbitals that belong to the last energy evaluation
+            break
+        if adiis is not None and cycle >= mp.diis_start_cycle:
+            # coeff = coeff0 w with w orthogonal
+            w = coeff0.T.dot(s1e).dot(coeff)
+            err = numpy.where(mask, f_eff, 0.)
+            err = w.dot(err - err.T).dot(w.T)
+            f0 = adiis.update(w.dot(f_eff).dot(w.T), xerr=err)
+            f_eff = w.T.dot(f0).dot(w)
         e_eff, u = scipy.linalg.eigh(f_eff)
         order = _fill_occ(e_eff, numpy.einsum('pi,pq,qi->i', u, fa, u), ncore, nopen)
         u = u[:, order]
@@ -119,7 +149,6 @@ class ROOBMP2(UOBMP2):
             spin energies ``mo_ea`` and ``mo_eb``
     '''
     conv_tol_denom = 1e-6
-    diis = False
     _keys = UOBMP2._keys | {'conv_tol_denom'}
 
     def __init__(self, mf, frozen=None, mo_coeff=None, mo_occ=None):

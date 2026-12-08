@@ -67,7 +67,8 @@ class IncoreInts(_IntsBase):
         nao = numpy.asarray(mp.mo_coeff).shape[-2]
         if eri is None:
             nao_pair = nao * (nao + 1) // 2
-            if nao_pair**2 * 4 / 1e6 > self.max_memory:
+            # 8-fold packed integrals plus their 4-fold copy, 8 bytes each
+            if nao_pair**2 * 12 / 1e6 > self.max_memory:
                 raise RuntimeError(
                     'The AO integrals do not fit in max_memory (%d MB).  Use density '
                     'fitting: pycmf.OBMP2(mf).density_fit().' % self.max_memory)

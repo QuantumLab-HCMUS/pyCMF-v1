@@ -47,7 +47,9 @@ have not been re-optimised for the self-consistent scheme.
 from pyscf import dft, scf
 from pyscf.lib import logger
 
+from pycmf.core import status
 from pycmf.mol.obmp2 import ROBMP2, UOBMP2
+from pycmf.mol.roobmp2 import ROOBMP2
 
 #: Global double hybrids: name -> (a_x, a_c, semilocal exchange, semilocal correlation).
 #: The semilocal correlation enters with the weight 1 - a_c in all of them.
@@ -165,19 +167,25 @@ class UOBDH(_OBDHMixin, UOBMP2):
     _keys = UOBMP2._keys | _OBDHMixin._obdh_keys
 
 
-def OBDH(mf, ax=None, ac=None, frozen=None, mo_coeff=None, mo_occ=None, xc=None, **kwargs):
-    '''One-body double hybrid.  ``mf`` is a converged HF or KS object that
-    provides the starting orbitals.
+class ROOBDH(_OBDHMixin, ROOBMP2):
+    '''OBDH with a high-spin restricted open-shell reference (experimental).
 
-    ``xc`` names a double hybrid (default 'B2PLYP') or is a PySCF functional
-    string of the Kohn-Sham part; ``ax`` and ``ac`` given explicitly override
-    the parameters of the named functional.  Further keyword arguments are
-    set as attributes.
+    The alpha and beta Kohn-Sham Fock matrices of the hybrid part (evaluated
+    with the alpha and beta densities of the common orbitals) take the place
+    of the HF ones in RO-OBMP2: each is augmented by a_c times the spin
+    correlation potential and the two are combined into Roothaan's effective
+    Fock matrix.  The determinant is a spin eigenfunction.
     '''
-    if isinstance(mf, scf.uhf.UHF) or isinstance(mf, scf.rohf.ROHF):
-        mp = UOBDH(mf, frozen, mo_coeff, mo_occ)
-    else:
-        mp = ROBDH(mf, frozen, mo_coeff, mo_occ)
+    _keys = ROOBMP2._keys | _OBDHMixin._obdh_keys
+
+    def __init__(self, mf, frozen=None, mo_coeff=None, mo_occ=None, xc=None, ax=None,
+                 ac=None):
+        ROOBMP2.__init__(self, mf, frozen, mo_coeff, mo_occ)
+        status.experimental('ROOBDH')
+        _configure(self, ax, ac, xc, {})
+
+
+def _configure(mp, ax, ac, xc, kwargs):
     if xc is not None:
         if double_hybrid(xc) is not None:
             mp.set_functional(xc)
@@ -193,9 +201,37 @@ def OBDH(mf, ax=None, ac=None, frozen=None, mo_coeff=None, mo_occ=None, xc=None,
     return mp.set(**kwargs)
 
 
+def OBDH(mf, ax=None, ac=None, frozen=None, mo_coeff=None, mo_occ=None, xc=None, **kwargs):
+    '''One-body double hybrid.  ``mf`` is a converged HF or KS object that
+    provides the starting orbitals.
+
+    ``xc`` names a double hybrid (default 'B2PLYP') or is a PySCF functional
+    string of the Kohn-Sham part; ``ax`` and ``ac`` given explicitly override
+    the parameters of the named functional.  Further keyword arguments are
+    set as attributes.
+
+    A ROHF ``mf`` gives the unrestricted method started from the ROHF
+    orbitals; the restricted open-shell method is :class:`ROOBDH`.
+    '''
+    if isinstance(mf, scf.uhf.UHF) or isinstance(mf, scf.rohf.ROHF):
+        mp = UOBDH(mf, frozen, mo_coeff, mo_occ)
+    else:
+        mp = ROBDH(mf, frozen, mo_coeff, mo_occ)
+    return _configure(mp, ax, ac, xc, kwargs)
+
+
 def O2BDH(mf, c_os=None, ax=None, ac=None, frozen=None, mo_coeff=None, mo_occ=None,
           xc=None, **kwargs):
     '''Spin-opposite-scaled one-body double hybrid.  ``c_os`` must be given.'''
     if c_os is None:
         raise ValueError('O2BDH needs an explicit c_os (e.g. c_os=1.2).')
     return OBDH(mf, ax, ac, frozen, mo_coeff, mo_occ, xc, c_os=c_os, c_ss=0., **kwargs)
+
+
+def ROO2BDH(mf, c_os=None, ax=None, ac=None, frozen=None, mo_coeff=None, mo_occ=None,
+            xc=None, **kwargs):
+    '''Spin-opposite-scaled restricted open-shell one-body double hybrid
+    (experimental).  ``mf`` must be a ROHF object and ``c_os`` must be given.'''
+    if c_os is None:
+        raise ValueError('ROO2BDH needs an explicit c_os (e.g. c_os=1.2).')
+    return ROOBDH(mf, frozen, mo_coeff, mo_occ, xc, ax, ac).set(c_os=c_os, c_ss=0., **kwargs)

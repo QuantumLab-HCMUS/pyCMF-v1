@@ -338,7 +338,9 @@ class OBMP2Base(lib.StreamObject):
     def _init_orbitals(self):
         '''Starting orbitals, occupied first, as lists over spin channels.'''
         mf = self._scf
-        mo_energy = self._unpack(numpy.array(mf.mo_energy, copy=True))
+        # orbital energies saved with the orbitals (a restart) if there are any
+        e0 = mf.mo_energy if self.mo_energy is None else self.mo_energy
+        mo_energy = self._unpack(numpy.array(e0, copy=True))
         mo_coeff = self._unpack(numpy.array(self.mo_coeff, copy=True))
         mo_occ = self._unpack(numpy.asarray(self.mo_occ))
         out = [occupation.sort_by_occupation(e, c, o)
