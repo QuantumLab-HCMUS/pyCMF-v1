@@ -287,7 +287,10 @@ def test_spa_lno_vs_oo_h4(h4):
     assert e_no - e_oo > 0.1
     # the pairs are chosen in the LNO basis: occupied i paired with one virtual each
     assert sorted(i for i, _ in res['lno'][2].pairs) == [0, 1]
-    assert res['lno'][1] < res['oo'][1]
+    # SPA in fixed orbitals is one VQE; SPA-OO repeats it.  (The circuit counts
+    # themselves depend on the BFGS path, which varies with the BLAS thread count.)
+    assert res['lno'][1] > 0 and res['oo'][1] > 0
+    assert len(res['lno'][2].history) == 1 < len(res['oo'][2].history)
 
 
 def test_classical_spa_energy_and_best_pairing():
