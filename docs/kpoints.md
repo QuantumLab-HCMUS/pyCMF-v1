@@ -255,6 +255,28 @@ k-points and expanded in a symmetry-consistent gauge in every cycle. If the
 mean-field solution does not have the symmetry of the mesh, the full mesh is
 used.
 
+**Little group of kj** (`little_group=True`, default). The operations that
+leave kj fixed map the quadruple (ki, ka, kj, kb) on (g·ki, g·ka, kj, g·kb).
+For every irreducible kj, kb runs over one representative of each orbit of
+this group (all ki; ka = ki + kj − kb), weighted by the orbit size. The b
+terms are completed by the group average as before; the j terms are placed
+at kj with the weight of its star, so that the same group average becomes
+the average over the little group. Both use the exact orbital rotations; the
+result equals the full sum to the symmetry of the three-index integrals
+(about 1e-11 Ha with the default `cell.precision` = 1e-8, 1e-14 with 1e-12;
+`tests/test_kobmp2.py::test_little_group_reduction`). The exchange partner
+of a quadruple is in general not a representative, so the integrals of a
+pair are not shared in this mode: it is used for a kj only when it needs
+fewer products (3 × orbits < 2 Nk), and never when a frozen set cuts a
+degenerate level. Diamond gth-dzvp 3×3×3 (4 irreducible k-points, 48
+operations), converged KOBMP2 on one thread of a loaded p500: 111 s before,
+63 s after (with the AO→MO transformations as matrix products instead of a
+complex einsum).
+
+**Threads.** The blocks are small (diamond gth-dzvp: o = 4, v = 22,
+naux = 168); on p500 one OpenMP thread per process was 2.5 times faster than
+eight (2×2×2). Use MPI over ki with `OMP_NUM_THREADS=1`–2.
+
 **Self-consistency.** The loop is `pycmf.core.scf_loop`, with the
 irreducible k-points as channels: DIIS with the commutator [F, D],
 convergence on ΔE and on the occupied–virtual block of the correlated Fock
@@ -386,6 +408,30 @@ Hartree–Fock and FCI.
 $-\xi N_{\rm act}/2$ for the active electrons and `get_fock` shifts the
 occupied levels by $-\xi$, as PySCF does for KRHF; the integrals do not
 contain the term. See [status.md](status.md) for the difference to KROBDF.
+
+## Double hybrids (`KOBDH`, `KO2BDH`)
+
+`pycmf.pbc.KOBDH(mf, xc='B2PLYP')` is the periodic counterpart of
+`pycmf.mol.obdh`: fbar(k) = f_KS(k) + a_c v_OBMP2(k), E = E_KS + a_c E_c,
+with f_KS = h + J − a_x/2 K + v_xc[(1 − a_x) X, (1 − a_c) C]. J and K are
+those of the Hartree–Fock part (K from the integral pass, with the `exxdiv`
+of the mean field); v_xc comes from PySCF's numerical integration on the
+grid of a KRKS object (`mp.grids`, uniform by default; note that
+`dft.KRKS(...).density_fit()` switches to Becke grids, which integrate the
+density of diamond gth-szv 2×2×2 to 8.006 instead of 8 electrons). The
+functionals of `pycmf.mol.obdh.FUNCTIONALS` or any PySCF string with an
+explicit `ac` are accepted; range-separated hybrids are not. `mf` may be a
+KRHF or a KRKS object (starting orbitals).
+
+Band energies: `band_gap()` is the gap of the eigenvalues of fbar (they
+contain a_c Σ_in); `mp.self_energy()` returns the second-order table scaled
+by a_c, so that `kqp.quasiparticle(se, 'static')` adds a_c Σ_out
+(IPEA-KOBDH), and 'linear'/'dynamic' as for KOBMP2.
+
+Checks (`tests/test_kobdh.py`): the KS part equals KRKS on the same density
+and grid (1e-15 Ha); a_c = 0 is the self-consistent hybrid KRKS (5e-13 Ha);
+`xc='HF', ac=1` is KOBMP2 (identical); symmetry on/off and KRKS/KRHF start
+give the same solution; the scaled self-energy.
 
 ## Not done
 

@@ -18,7 +18,7 @@ from pyscf.pbc import df, gto, scf
 
 import pycmf
 from pycmf.core.status import ExperimentalWarning
-from pycmf.pbc import KOBMP2, KOBDF, kqp
+from pycmf.pbc import KOBDF, KOBDH, KOBMP2, kqp
 
 pytestmark = pytest.mark.filterwarnings('ignore::pycmf.core.status.ExperimentalWarning')
 
@@ -250,3 +250,109 @@ def gamma_pair():
     mf.kernel(dm0=kmf.make_rdm1()[0].real)
     assert abs(mf.e_tot - kmf.e_tot) < 1e-9
     return kmf, mf
+
+
+# ---- double hybrids
+RSH_XC = '0.5*SR_HF(0.3) + 0.25*LR_HF(0.3) + 0.75*PBE + -0.25*HJS_PBE, 0.875*PBE'
+
+
+@pytest.fixture(scope='module')
+def h2_chain():
+    '''Stretched H chain (two atoms per cell, equal spacing 1.5 Angstrom),
+    small enough for the full CI of the complete active space.'''
+    R = 1.5
+    cell = gto.M(atom='H 0 0 0; H 0 0 %f' % R, a=numpy.diag([5., 5., 2 * R]),
+                 basis='gth-dzv', pseudo='gth-pade', verbose=0)
+    kpts = cell.make_kpts([1, 1, 2])
+    mf = scf.KRHF(cell, kpts, exxdiv=None)
+    mf.with_df = df.GDF(cell, kpts)
+    mf.conv_tol = 1e-11
+    return mf.run()
+
+
+def _reference_fock(mp):
+    '''Reference Fock matrices of mp (AO, all k-points) at its orbitals.'''
+    dm = numpy.asarray([2 * c[:, o > 0].dot(c[:, o > 0].conj().T) for c, o in zip(mp.mo_coeff, mp.mo_occ)])
+    h1e = mp._hcore()
+    vhf, e_hf, vj, vk = mp._hf_part(dm, h1e)
+    return mp.get_reference(dm, h1e, vj, vk, h1e + vhf, e_hf)[0], e_hf
+
+
+def test_double_hybrid_with_hf_functional_is_kobdf(kmf_cache, mp_cache):
+    # KOBDH with the functional 'HF' and a_c = 1 is KOBMP2: both double
+    # counting choices give the Hamiltonian of KOBDF
+    mp = mp_cache('h4')
+    ref = KOBDF(mp, 4, 2)
+    h1, ec = ref.get_h1eff()
+    dh = KOBDH(kmf_cache('h4'), xc='HF', ac=1.)
+    dh.conv_tol = 1e-10
+    dh.kernel()
+    assert abs(dh.e_tot - mp.e_tot) < 1e-8
+    for dc in ('fock', 'hf'):
+        ham = KOBDF(dh, 4, 2, dc=dc)
+        h1d, ecd = ham.get_h1eff()
+        assert abs(ecd - ec) < 1e-7
+        assert abs(numpy.linalg.eigvalsh(h1d) - numpy.linalg.eigvalsh(h1)).max() < 1e-7
+
+
+@pytest.mark.parametrize('exxdiv', [None, 'ewald'])
+def test_double_hybrid_limits_and_sum_rule(kmf_cache, exxdiv):
+    dh = KOBDH(kmf_cache('h4', exxdiv), xc='PBE0-DH')
+    dh.conv_tol = 1e-10
+    dh.kernel()
+    nmo = dh.mo_coeff[0].shape[1]
+    fock_ref, e_hf = _reference_fock(dh)
+    # empty active space: E(KOBDH), or E_HF + a_c E_c with the bare Hamiltonian
+    assert abs(KOBDF(dh, 0, 0).get_h1eff()[1] - dh.e_tot) < 1e-9
+    assert abs(KOBDF(dh, 0, 0, dc='hf').get_h1eff()[1] - (e_hf + dh.e_corr)) < 1e-9
+    # complete active space, dc='fock': the mean field of H_act is f_KS
+    full = KOBDF(dh, nmo, dh.cell.nelectron).build()
+    f_ks = [c.conj().T.dot(f).dot(c) for c, f in zip(full.mo_coeff, fock_ref)]
+    assert max(abs(a - b).max() for a, b in zip(full.get_fock(full.reference_rdm1()), f_ks)) < 1e-8
+    assert abs(full.e_corr_act - dh.e_corr) < 1e-10
+    # sum rule of any active space; dc='hf': the bare Hamiltonian on the
+    # orbitals of the double hybrid
+    for ncas, nelecas in ((4, 2), (3, 4), (2, 2)):
+        ham = KOBDF(dh, ncas, nelecas)
+        assert abs(ham.energy_tot() - (dh.e_tot - ham.e_corr_act)) < 1e-10
+        ham_hf = KOBDF(dh, ncas, nelecas, dc='hf')
+        assert abs(ham_hf.energy_tot() - (e_hf + dh.e_corr - ham_hf.e_corr_act)) < 1e-9
+        assert abs(ham.e_corr_act - ham_hf.e_corr_act) < 1e-12
+        assert ham.scf() <= ham.energy_tot(ham.reference_rdm1()) + 1e-12 and ham.converged
+
+
+def _ground_state(ham, nroots=4):
+    # near-degenerate bands of the stretched chain: the Davidson solver with
+    # one root can converge to an excited state; take the lowest of a few
+    ham.fcisolver.nroots = nroots
+    return min(ham.kernel())
+
+
+@pytest.mark.parametrize('xc, omega_c', [('PBE0-DH', None), (RSH_XC, 0.3)])
+def test_double_hybrid_complete_space_is_full_ci(h2_chain, xc, omega_c):
+    # dc='hf' with a complete active space: the full CI of the k-point
+    # Hamiltonian on the orbitals of the double hybrid (bare Coulomb
+    # integrals also with a short-range correlation part)
+    mp = KOBMP2(h2_chain)
+    mp.conv_tol = 1e-10
+    mp.kernel()
+    nmo = mp.mo_coeff[0].shape[1]
+    e_fci = _ground_state(KOBDF(mp, nmo, 2))
+    dh = KOBDH(h2_chain, xc=xc)
+    dh.omega_c = omega_c
+    dh.conv_tol = 1e-10
+    dh.kernel()
+    assert abs(_ground_state(KOBDF(dh, nmo, 2, dc='hf')) - e_fci) < 1e-9
+    # the sigma/sigma* active space: the bare full CI lies above the exact one
+    ham = KOBDF(dh, 2, 2, dc='hf')
+    assert _ground_state(ham) > e_fci - 1e-9
+    with pytest.raises(ValueError):
+        KOBDF(dh, 2, 2, dc='dft')
+
+
+def test_virtual_window_is_refused(kmf_cache):
+    mp = KOBMP2(kmf_cache('h4'))
+    mp.vir_window = 0.5
+    mp.kernel()
+    with pytest.raises(NotImplementedError):
+        KOBDF(mp, 4, 2)

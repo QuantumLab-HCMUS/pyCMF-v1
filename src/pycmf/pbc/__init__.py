@@ -22,8 +22,9 @@ of the package and emit an ExperimentalWarning when instantiated.
 from pycmf.pbc.kobmp2 import KOBMP2, KO2BMP2, remove_linear_dependency_
 from pycmf.pbc.kuobmp2 import KUOBMP2
 from pycmf.pbc.kobdf import KOBDF
+from pycmf.pbc.kobdh import KOBDH, KO2BDH
 from pycmf.pbc.kband import BandStructure
 from pycmf.pbc.kdos import DOS
 
-__all__ = ['KOBMP2', 'KO2BMP2', 'KUOBMP2', 'KOBDF', 'BandStructure', 'DOS',
+__all__ = ['KOBMP2', 'KO2BMP2', 'KUOBMP2', 'KOBDF', 'KOBDH', 'KO2BDH', 'BandStructure', 'DOS',
            'remove_linear_dependency_']

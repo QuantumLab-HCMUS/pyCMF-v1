@@ -59,6 +59,31 @@ not contain it.  The Fock matrix of :meth:`get_fock` carries the usual shift
 of the occupied levels, so that its eigenvalues are those of KRHF for a
 complete active space.
 
+Double hybrids.  For a :class:`pycmf.pbc.KOBDH` object the reference is the
+Kohn-Sham part f_KS of the double hybrid and the correlation potential enters
+with its weight a_c.  The active electrons interact through the bare
+Coulomb operator (also with a short-range correlation part, omega_c), and
+the semilocal exchange-correlation inside the active space has to be taken
+out again (double counting, ``dc``):
+
+    dc='fock' (default)
+        hbar = f_KS[D] - G[D_act] + a_c v_ext,  G = J - K/2 of the bare Coulomb
+        operator, D_act the density of the occupied active bands.  The mean
+        field of H_act at the reference density is f_KS + a_c v_ext (the
+        bands of KOBDH without the correlation within the active space), and
+        E_core is chosen so that the sum rule holds,
+        <ref|H_act|ref> = E(KOBDH) - a_c E_c[T_act].  The semilocal
+        exchange-correlation of the active electrons is kept as a static
+        one-body term: a complete active space is not exact.
+    dc='hf'
+        hbar = h + v_core^HF + a_c v_ext: the Hamiltonian of KOBDF on the
+        orbitals of the double hybrid.  A complete active space gives the
+        exact (full CI) energy of the k-point Hamiltonian;
+        <ref|H_act|ref> = E_HF[D] + a_c (E_c - E_c[T_act]).
+
+For the Hartree-Fock reference of KOBMP2 the two choices are the same.  A
+virtual window of the correlation part (``vir_window``) is not supported.
+
 Reference:
     N. T. Le and L. N. Tran, J. Phys. Chem. A 127, 5222 (2023)   (molecules)
 '''
@@ -70,7 +95,7 @@ from pyscf.lib import logger
 from pyscf.pbc import tools
 
 from pycmf.core import mpi, status
-from pycmf.pbc import kbch, kqp
+from pycmf.pbc import kbch, kintegrals, kqp
 from pycmf.pbc.kobmp2 import KOBMP2
 
 
@@ -87,6 +112,8 @@ class KOBDF(lib.StreamObject):
         cas_list : indices (0-based, in the energy order of ``mp``) of the
             active bands, the same at every k-point.  By default the ``ncas``
             bands around the Fermi level that hold ``nelecas`` electrons.
+        dc : double counting for a double-hybrid ``mp``, 'fock' (default) or
+            'hf' (see the module docstring)
 
     Attributes:
         fcisolver : solver of :meth:`kernel`, interface of :mod:`pyscf.fci`
@@ -108,9 +135,9 @@ class KOBDF(lib.StreamObject):
     _keys = {'cell', 'mol', 'mp', 'kpts', 'nkpts', 'ncas', 'nelecas', 'cas_list', 'ncore',
              'fcisolver', 'conv_tol', 'max_cycle', 'max_memory', 'e_core', 'h1eff',
              'mo_coeff', 'e_hf', 'mo_energy', 'mo_rot', 'mo_occ', 'converged', 'e_tot',
-             'e_cas', 'ci', 'e_ref', 'e_corr_act'}
+             'e_cas', 'ci', 'e_ref', 'e_corr_act', 'dc'}
 
-    def __init__(self, mp, ncas, nelecas, cas_list=None):
+    def __init__(self, mp, ncas, nelecas, cas_list=None, dc='fock'):
         status.experimental(self.__class__.__name__)
         if not isinstance(mp, KOBMP2):
             raise TypeError('KOBDF needs a KOBMP2 object.')
@@ -118,7 +145,12 @@ class KOBDF(lib.StreamObject):
             raise RuntimeError('Run the KOBMP2 calculation (or init_from_scf()) first.')
         if nelecas % 2 or nelecas < 0:
             raise ValueError('nelecas must be an even number (closed shell).')
+        if dc not in ('fock', 'hf'):
+            raise ValueError("dc must be 'fock' or 'hf'")
+        if getattr(mp, 'vir_window', None) is not None:
+            raise NotImplementedError('KOBDF with a virtual window of the correlation part')
         self.mp = mp
+        self.dc = dc
         self.cell = self.mol = mp.cell
         self.kpts = mp.kpts
         self.nkpts = mp.nkpts
@@ -215,12 +247,50 @@ class KOBDF(lib.StreamObject):
         ints._rows = {}
         ints._h5 = None
         mp._ints = None
+        if getattr(mp, 'omega_c', None):
+            # short-range correlation part: the active electrons interact
+            # through the bare Coulomb operator
+            ints = kintegrals.KDFInts(kintegrals.as_gdf(mf), self.kpts, self.max_memory,
+                                      self.verbose, self.stdout)
+            ints.update(mo_bz, occ_act, vir_act, nrows, nocc_bz)
         self._ints = ints
         self._cderi = {}
 
-        # mean field of the core electrons
+        # weight of the correlation potential (a_c of a double hybrid) and
+        # the reference Fock matrices of the determinant (all k-points)
         h1e = mp._hcore()
-        e_core = mf.energy_nuc() + im.c0 - c0_act
+        dm = numpy.asarray([2 * c[:, :n].dot(c[:, :n].conj().T) for c, n in zip(mo_bz, nocc_bz)])
+        vhf, e_hf, vj, vk = mpi.root_call(mp._hf_part, dm, h1e)
+        fock_ref, e_ref, scale = mpi.root_call(mp.get_reference, dm, h1e, vj, vk, h1e + vhf, e_hf)
+        dh = type(mp).get_reference is not KOBMP2.get_reference
+        v_ext = [scale * v for v in v_ext]
+
+        # correlation energy of the active double excitations (sum rule)
+        e_c_act = c0_act
+        for i, k in enumerate(ibz):
+            o = numpy.arange(nocc_bz[k])
+            e_c_act += 2. * sym.star[i] / nk * numpy.trace(v_act[i][numpy.ix_(o, o)]).real
+        self.e_corr_act = float(scale * e_c_act)
+        self.e_ref = float(im.e_tot)
+        self.mo_coeff = [c[:, a] for c, a in zip(mo_bz, act)]
+        self.e_hf = self.mo_energy = self.mo_rot = self.mo_occ = self._se = None
+
+        if dh and self.dc == 'fock':
+            # hbar = f_KS[D] - G[D_act] + a_c v_ext; E_core from the sum rule
+            no = self.nelecas // 2
+            dm_act = numpy.asarray([2 * c[:, :no].dot(c[:, :no].conj().T) for c in self.mo_coeff])
+            g_act = numpy.asarray(mpi.root_call(mf.get_veff, self.cell, dm_act))
+            self.h1eff = numpy.asarray([c.conj().T.dot(f - g).dot(c) + v[numpy.ix_(a, a)]
+                                        for c, f, g, v, a in zip(self.mo_coeff, fock_ref, g_act,
+                                                                 v_ext, act)])
+            self.h1eff = .5 * (self.h1eff + self.h1eff.conj().transpose(0, 2, 1))
+            self.e_core = 0.
+            self.e_core = float(self.e_ref - self.e_corr_act - self.energy_tot(self.reference_rdm1()))
+            self._log_build(log, cput0)
+            return self
+
+        # mean field of the core electrons
+        e_core = mf.energy_nuc() + scale * (im.c0 - c0_act)
         if self.ncore:
             dm_core = numpy.asarray([2 * c[:, i].dot(c[:, i].conj().T) for c, i in zip(mo_bz, core)])
             vhf_core = numpy.asarray(mpi.root_call(mf.get_veff, self.cell, dm_core))
@@ -232,25 +302,19 @@ class KOBDF(lib.StreamObject):
         if mf.exxdiv == 'ewald':
             e_core -= .5 * self._madelung() * self.nelecas
 
-        self.mo_coeff = [c[:, a] for c, a in zip(mo_bz, act)]
         self.h1eff = numpy.asarray([c.conj().T.dot(f).dot(c) + v[numpy.ix_(a, a)]
                                     for c, f, v, a in zip(self.mo_coeff, fock_core, v_ext, act)])
         self.h1eff = .5 * (self.h1eff + self.h1eff.conj().transpose(0, 2, 1))
         self.e_core = float(e_core)
-        # correlation energy of the active double excitations (sum rule)
-        e_c_act = c0_act
-        for i, k in enumerate(ibz):
-            o = numpy.arange(nocc_bz[k])
-            e_c_act += 2. * sym.star[i] / nk * numpy.trace(v_act[i][numpy.ix_(o, o)]).real
-        self.e_corr_act = float(e_c_act)
-        self.e_ref = float(im.e_tot)
-        self.e_hf = self.mo_energy = self.mo_rot = self.mo_occ = self._se = None
-        log.info('KOBDF: %d active bands with %d electrons, %d core bands, %d k-points',
-                 self.ncas, self.nelecas, self.ncore, nk)
-        log.info('E_core = %.15g   E(KOBMP2) = %.15g   E_c[T_act] = %.15g',
-                 self.e_core, self.e_ref, self.e_corr_act)
-        log.timer('KOBDF Hamiltonian', *cput0)
+        self._log_build(log, cput0)
         return self
+
+    def _log_build(self, log, cput0):
+        log.info('KOBDF: %d active bands with %d electrons, %d core bands, %d k-points',
+                 self.ncas, self.nelecas, self.ncore, self.nkpts)
+        log.info('E_core = %.15g   E(KOBMP2) = %.15g   E_c[T_act] = %.15g   dc = %s',
+                 self.e_core, self.e_ref, self.e_corr_act, self.dc)
+        log.timer('KOBDF Hamiltonian', *cput0)
 
     def _madelung(self):
         return tools.madelung(self.cell, self.kpts)
@@ -296,6 +360,8 @@ class KOBDF(lib.StreamObject):
         '''Coulomb and exchange matrices of H_act for the density matrices
         ``dm`` (nkpts, ncas, ncas) in the basis of the active orbitals.'''
         nk, n = self.nkpts, self.ncas
+        if n == 0:
+            return numpy.zeros((2, nk, 0, 0), dtype=numpy.complex128)
         rho = 0.
         for k in range(nk):
             l = self.get_cderi(k, k)

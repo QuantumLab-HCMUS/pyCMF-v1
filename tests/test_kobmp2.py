@@ -531,3 +531,51 @@ def test_self_energy_symmetry(c222, opts):
         g_full = kqp.gaps(full, kqp.quasiparticle(full, scheme)[0])
         g_red = kqp.gaps(red, kqp.quasiparticle(red, scheme)[0])
         assert abs(g_full[0] - g_red[0]) < 1e-8 and abs(g_full[1] - g_red[1]) < 1e-8
+
+
+@pytest.mark.parametrize('opts', [{}, {'c_os': 1.2, 'c_ss': 1 / 3.}, {'c_os': 1.3, 'c_ss': 0.},
+                                  {'bch_order': 1}])
+def test_little_group_reduction(c222_precise, opts):
+    '''Sum over kb restricted to the orbits of the little group of kj (with
+    the group averages) = sum over all kb, for the same orbitals.  The
+    reduction uses the symmetry of the three-index integrals, which holds to
+    the precision of the lattice sums: with the default cell.precision (1e-8)
+    the two sums differ by about 1e-11, with 1e-12 by rounding errors only.'''
+    from pycmf.pbc import kbch
+    mp = run(c222_precise, max_cycle=2, **opts)
+    sym = mp._sym
+    assert not sym.trivial
+    for kj in sym.ibz2bz:
+        assert sum(w for _, w in kbch.kb_orbits(sym, kj)) == sym.nkpts
+    assert len(kbch.kb_orbits(sym, 0)) < sym.nkpts // 2
+    ibz = sym.ibz2bz
+    mo_e = [mp.mo_energy[k] for k in ibz]
+    mo_c = [mp.mo_coeff[k] for k in ibz]
+    nocc = [int((mp.mo_occ[k] > 0).sum()) for k in ibz]
+    out = []
+    for flag in (True, False):
+        mp.little_group = flag
+        out.append(mp.build(mo_e, mo_c, nocc))
+    a, b = out
+    assert abs(a.e_tot - b.e_tot) < 1e-12
+    assert max(abs(x - y).max() for x, y in zip(a.v, b.v)) < 1e-11
+    if opts.get('bch_order', 2) == 2:
+        for ra, rb in zip(a.rdm, b.rdm):
+            assert max(abs(x - y).max() for x, y in zip(ra, rb)) < 1e-11
+
+
+@pytest.fixture(scope='module')
+def c222_precise():
+    cell = diamond()
+    cell.precision = 1e-12
+    cell.build()
+    return krhf(cell, [2, 2, 2])
+
+
+def test_little_group_ewald():
+    cell = diamond()
+    cell.precision = 1e-12
+    cell.build()
+    mf = krhf(cell, [2, 2, 2], exxdiv='ewald')
+    e = [run(mf, max_cycle=3, little_group=flag).e_tot for flag in (True, False)]
+    assert abs(e[0] - e[1]) < 1e-11

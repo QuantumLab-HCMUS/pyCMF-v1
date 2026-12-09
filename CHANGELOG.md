@@ -61,6 +61,13 @@ Rewrite of the molecular methods on a common core, prepared for publication.
   Checks: single-shot = `OBDF` (4e-16 Ha), no dressing = CASSCF (3e-10 Ha), full active = FCI.
   E_OBDF is not variational: away from the OBMP2 orbitals (OO, B1, B2) it can fall below FCI
   (H4/cc-pVDZ CAS(4,4), B2: -2 to -8 mHa for 1.4-3.0 A; B1 below FCI at every distance).
+* `pycmf.pbc.KOBDH`, `KO2BDH` (experimental): periodic one-body double hybrids,
+  fbar = f_KS + a_c v_OBMP2 with the k-point correlation potential; KS part from PySCF's
+  KNumInt, HF exchange from the integral pass. `self_energy()` is scaled by a_c for
+  IPEA-KOBDH. KOBMP2.build has a `get_reference` hook (HF Fock, energy, weight 1).
+* k-point OBMP2: the sum over kb is reduced by the little group of kj (`little_group`,
+  default True; exact to the symmetry of the integrals); AO→MO transformations of
+  `KDFInts` as matrix products. Diamond gth-dzvp 3×3×3, converged: 111 s → 63 s.
 * `pycmf.qcsolver` (optional, `pip install pycmf[qc]`: openfermion, qiskit, qiskit-aer;
   qiskit-ibm-runtime for TREX + ZNE): Jordan-Wigner mapping of a restricted OBDF active
   space, particle-conserving A-gate HEA (paired and brick-layer), CASCI-guided qubit

@@ -165,9 +165,14 @@ class KDFInts:
     def _left(c, half):
         '''sum_p conj(c[p,i]) half[L,p,q] -> [L,i,q]'''
         naux, nao, ncol = half.shape
-        if c.shape[1] == 0 or ncol == 0:
-            return numpy.zeros((naux, c.shape[1], ncol), dtype=numpy.complex128)
-        return lib.einsum('pi,Lpq->Liq', c.conj(), half)
+        nc = c.shape[1]
+        if nc == 0 or ncol == 0:
+            return numpy.zeros((naux, nc, ncol), dtype=numpy.complex128)
+        # one matrix product; a general einsum over complex arrays does not use BLAS
+        # a slice of a wider array can reshape to a strided view that zdot refuses
+        h = numpy.ascontiguousarray(half.transpose(1, 0, 2).reshape(nao, naux * ncol))
+        out = lib.dot(c.conj().T, h).reshape(nc, naux, ncol)
+        return numpy.ascontiguousarray(out.transpose(1, 0, 2))
 
     def row(self, k):
         '''List over k' of L^Q_ia(k, k') with shape (naux, nocc_k, nvir_k').'''
@@ -218,13 +223,21 @@ class KDFInts:
             for ka in range(nk):
                 lpq = self._ao_pair(k, ka)
                 t0 = logger.perf_counter()
-                if not done:
-                    half = self._half(lpq, ka, self._cv[ka])
-                    out.append(self._left(self._co[k], half))
-                if with_k and c_occ[ka].shape[1]:
+                k_cols = with_k and c_occ[ka].shape[1] > 0
+                nv = self._cv[ka].shape[1]
+                if not done and k_cols:
+                    # one transformation for the virtual and the occupied columns
+                    both = self._half(lpq, ka, numpy.hstack([self._cv[ka], c_occ[ka]]))
+                    out.append(self._left(self._co[k], both[:, :, :nv]))
+                    half = both[:, :, nv:]
+                elif not done:
+                    out.append(self._left(self._co[k], self._half(lpq, ka, self._cv[ka])))
+                elif k_cols:
                     half = self._half(lpq, ka, c_occ[ka])
+                if k_cols:
                     naux, nao, nocc = half.shape
-                    half = half.transpose(1, 0, 2).reshape(nao, naux * nocc)
+                    # (with one occupied band the reshape is a strided view)
+                    half = numpy.ascontiguousarray(half.transpose(1, 0, 2).reshape(nao, naux * nocc))
                     vk[k] += lib.dot(half, half.conj().T)
                 self.t_mo += logger.perf_counter() - t0
             if not done:

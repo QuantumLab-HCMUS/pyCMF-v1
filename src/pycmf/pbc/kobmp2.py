@@ -108,13 +108,25 @@ class KOBMP2(lib.StreamObject):
     #: take the exchange matrices of the Hartree-Fock part from the pass over the
     #: three-index integrals that builds the amplitudes (plain KRHF with GDF, no MPI)
     direct_exchange = True
+    #: reduce the sum over kb by the little group of kj (see pycmf.pbc.kbch)
+    little_group = True
+    #: orbital window of the correlation part: virtual orbitals more than
+    #: ``vir_window`` Hartree above the conduction-band minimum of the starting
+    #: orbitals are left out of the amplitudes (the sets of orbitals are fixed
+    #: at the first cycle).  ``window_env`` says what happens to their part:
+    #: 'cut' drops it; 'frozen' evaluates it once, in the full orbital space
+    #: and with the starting orbitals, and keeps it as a fixed (embedding)
+    #: potential, so that only the window is iterated; the self-energy is
+    #: then evaluated in the full space.
+    vir_window = None
+    window_env = 'frozen'
 
     _keys = {'conv_tol', 'conv_tol_grad', 'max_cycle', 'bch_order', 'c_os', 'c_ss',
              'level_shift', 'occupation', 'diis', 'diis_space', 'diis_start_cycle',
              'kpt_symmetry', 'cell', 'mol', 'kpts', 'nkpts', 'max_memory', 'frozen',
              'with_df', 'mo_energy', 'mo_coeff', 'mo_occ', 'converged', 'e_tot',
              'e_corr', 'e_ref', 'e_hf', 'fock_hf', 'ip', 'ea', 'single_precision',
-             'direct_exchange'}
+             'direct_exchange', 'little_group', 'vir_window', 'window_env'}
 
     def __init__(self, mf, frozen=None, kpt_symmetry=None):
         status.experimental(self.__class__.__name__)
@@ -158,6 +170,9 @@ class KOBMP2(lib.StreamObject):
         log.info('c_os = %g  c_ss = %g', self.c_os, self.c_ss)
         log.info('level_shift = %g', self.level_shift)
         log.info('frozen = %s', self.frozen)
+        if self.vir_window is not None:
+            log.info('virtual window = %g Hartree above the CBM, outside part: %s',
+                     self.vir_window, self.window_env)
         log.info('conv_tol = %g', self.conv_tol)
         log.info('max_cycle = %d', self.max_cycle)
         log.info('DIIS = %s, space = %d', self.diis, self.diis_space)
@@ -256,6 +271,8 @@ class KOBMP2(lib.StreamObject):
         occ = [numpy.array([i for i in range(n) if i not in frozen], dtype=int) for n in nocc]
         vir = [numpy.array([a for a in range(n, m) if a not in frozen], dtype=int)
                for n, m in zip(nocc, nmo)]
+        if self.vir_window is not None and not self._cache.get('window_off'):
+            vir = [v[numpy.isin(v, w)] for v, w in zip(vir, self._window_sets(nocc, nmo, mo_energy))]
         if frozen and mo_energy is not None and not self._cache.get('frozen_checked'):
             # a frozen set that cuts a degenerate level is not invariant under
             # rotations of the degenerate orbitals: the energy is then ill defined
@@ -266,26 +283,54 @@ class KOBMP2(lib.StreamObject):
                         warnings.warn('KOBMP2: the frozen orbitals cut the degenerate level %d/%d at '
                                       'k-point %d; the energy then depends on the arbitrary rotation '
                                       'of the degenerate orbitals.' % (p, p + 1, k))
+                        self._cache['frozen_cuts_level'] = True
                         return occ, vir
         return occ, vir
 
+    def _window_sets(self, nocc, nmo, mo_energy=None):
+        '''Virtual orbitals inside the window (fixed at the first call).'''
+        sets = self._cache.get('window_vir')
+        if sets is None:
+            if mo_energy is None:
+                mo_energy = self.mo_energy
+            ecbm = min(e[n] for e, n in zip(mo_energy, nocc) if len(e) > n)
+            sets = [numpy.array([a for a in range(n, m) if mo_energy[k][a] - ecbm < self.vir_window],
+                                dtype=int) for k, (n, m) in enumerate(zip(nocc, nmo))]
+            self._cache['window_vir'] = sets
+            logger.info(self, 'virtual window: %d to %d of %d to %d virtual orbitals per k-point',
+                        min(len(x) for x in sets), max(len(x) for x in sets),
+                        min(m - n for n, m in zip(nocc, nmo)), max(m - n for n, m in zip(nocc, nmo)))
+        return sets
+
+    def _frozen_env(self):
+        '''True if the part outside the virtual window is a fixed potential.'''
+        return self.vir_window is not None and self.window_env == 'frozen'
+
     # ---- one cycle
     def _hf_part(self, dm, h1e, vk=None):
-        '''Hartree-Fock potential and energy of the density matrices ``dm``.
-        With ``vk`` (exchange matrices from :meth:`KDFInts.build_rows`) only
-        the Coulomb part is computed here.'''
+        '''Hartree-Fock potential and energy of the density matrices ``dm``,
+        and the Coulomb and exchange matrices (exchange with the correction
+        of ``exxdiv``).  With ``vk`` (exchange matrices from
+        :meth:`KDFInts.build_rows`) only the Coulomb part is computed here.'''
         mf = self._scf
         if vk is None:
-            vhf = numpy.asarray(mf.get_veff(self.cell, dm))
+            vj, vk = mf.get_jk(self.cell, dm, hermi=1)
+            vj, vk = numpy.asarray(vj), numpy.asarray(vk)
         else:
             vj = numpy.asarray(mf.get_j(self.cell, dm, hermi=1))
             if mf.exxdiv == 'ewald':
                 from pyscf.pbc.df.df_jk import _ewald_exxdiv_for_G0
                 vk = numpy.array(vk)
                 _ewald_exxdiv_for_G0(self.cell, self.kpts, dm[None], vk[None])
-            vhf = vj - .5 * vk
+        vhf = vj - .5 * vk
         e_hf = mf.energy_elec(dm, h1e, vhf)[0].real + mf.energy_nuc()
-        return vhf, float(e_hf)
+        return vhf, float(e_hf), vj, vk
+
+    def get_reference(self, dm, h1e, vj, vk, fock_hf_ao, e_hf):
+        '''Reference Fock matrices (AO, all k-points of the mesh), reference
+        energy and the weight of the correlation potential.  OBMP2: the
+        Hartree-Fock ones and 1; the double hybrids override it.'''
+        return fock_hf_ao, e_hf, 1.
 
     def _exchange_from_rows(self):
         '''True if the exchange matrices of Hartree-Fock can be taken from the
@@ -331,40 +376,73 @@ class KOBMP2(lib.StreamObject):
         ints = self._ints
         ints.single_precision = self.single_precision
         nrows = len(set(mpi.split(range(nk))) | set(int(k) for k in sym.ibz2bz))
-        ints.update(mo_bz, occ, vir, nrows, nocc_bz)
+        # frozen environment of the virtual window: first cycle in the full
+        # space as well (the window part is subtracted below)
+        first_env = self._frozen_env() and 'v_env' not in self._cache
+        if first_env:
+            self._cache['window_off'] = True
+            occ_full, vir_full = self._active(nocc_bz, nmo_bz, e_bz)
+            del self._cache['window_off']
+            ints.update(mo_bz, occ_full, vir_full, nrows, nocc_bz)
+        else:
+            ints.update(mo_bz, occ, vir, nrows, nocc_bz)
         # one pass over the integrals: (ov) tensors of all k-points and, if
         # possible, the exchange matrices of the Hartree-Fock part
         vk = ints.build_rows(with_k=True) if direct else None
 
         dm = numpy.asarray([2 * c[:, :n].dot(c[:, :n].conj().T) for c, n in zip(mo_bz, nocc_bz)])
-        vhf, e_hf = mpi.root_call(self._hf_part, dm, h1e, vk)
+        vhf, e_hf, vj, vk = mpi.root_call(self._hf_part, dm, h1e, vk)
         fock_hf_ao = h1e + vhf
         fock_hf = [c.conj().T.dot(f).dot(c) for c, f in zip(mo_bz, fock_hf_ao)]
         cput1 = log.timer_debug1('HF part and (ov) integrals' if direct else 'HF part', *cput0)
 
+        little = self.little_group and not self._cache.get('frozen_cuts_level', False)
+        if first_env:
+            v_full, c0_full, _ = kbch.correlation_potential(
+                ints, sym, self._kconserv(), e_bz, mo_bz, s1e, fock_hf, occ_full, vir_full,
+                self.c_os, self.c_ss, self.level_shift, self.bch_order, log, little_group=little)
+            ints.update(mo_bz, occ, vir, nrows, nocc_bz)
         v, c0, rdm = kbch.correlation_potential(
             ints, sym, self._kconserv(), e_bz, mo_bz, s1e, fock_hf, occ, vir,
-            self.c_os, self.c_ss, self.level_shift, self.bch_order, log)
+            self.c_os, self.c_ss, self.level_shift, self.bch_order, log, little_group=little)
+        if first_env:
+            # part of the potential outside the window, kept in the AO basis
+            env = []
+            for i, k in enumerate(sym.ibz2bz):
+                sc = s1e[k].dot(mo_bz[k])
+                env.append(sc.dot(v_full[i] - v[i]).dot(sc.conj().T))
+            self._cache['v_env'] = (env, c0_full - c0)
+            log.info('frozen environment of the virtual window: constant %.10g', c0_full - c0)
         log.debug1('  reading AO integrals %.2f s, transformation %.2f s', ints.t_ao, ints.t_mo)
         ints.t_ao = ints.t_mo = 0.
         log.timer_debug1('correlation potential', *cput1)
 
+        fock_ref_ao, e_ref, scale = mpi.root_call(self.get_reference, dm, h1e, vj, vk,
+                                                  fock_hf_ao, e_hf)
         e_c = c0
+        env, c0_env = self._cache['v_env'] if self._frozen_env() else (None, 0.)
+        e_c += c0_env
         fock_ao, fock_mo, dm_chan = [], [], []
         for i, k in enumerate(sym.ibz2bz):
             n = nocc[i]
             e_c += 2. * sym.star[i] / nk * numpy.trace(v[i][:n, :n]).real
             sc = s1e[k].dot(mo_bz[k])
-            f = fock_hf_ao[k] + sc.dot(v[i]).dot(sc.conj().T)
+            v_ao = sc.dot(v[i]).dot(sc.conj().T)
+            if env is not None:
+                co = mo_bz[k][:, :n]
+                e_c += 2. * sym.star[i] / nk * numpy.trace(co.conj().T.dot(env[i]).dot(co)).real
+                v_ao = v_ao + env[i]
+            f = fock_ref_ao[k] + scale * v_ao
             c = mo_coeff[i]
             fock_ao.append(f)
             fock_mo.append(c.conj().T.dot(f).dot(c))
             dm_chan.append(c[:, :n].dot(c[:, :n].conj().T))
 
         im = Intermediates()
-        im.e_ref = im.e_hf = e_hf
-        im.e_corr = e_c
-        im.e_tot = e_hf + e_c
+        im.e_ref = e_ref
+        im.e_hf = e_hf
+        im.e_corr = scale * e_c
+        im.e_tot = e_ref + scale * e_c
         im.dm_chan = dm_chan
         im.fock_ao = fock_ao
         im.fock_mo = fock_mo
@@ -390,6 +468,8 @@ class KOBMP2(lib.StreamObject):
         mo_energy, mo_coeff, nocc = mpi.bcast(self._init_orbitals())
         sym = self._sym = self._init_symmetry(mo_energy, mo_coeff, nocc, log)
         self._ints = None
+        for key in ('window_vir', 'v_env'):
+            self._cache.pop(key, None)
         ibz = sym.ibz2bz
         nocc_ibz = [nocc[k] for k in ibz]
         self.converged, self.e_tot, mo_energy, mo_coeff, im = scf_loop.kernel(
@@ -403,7 +483,7 @@ class KOBMP2(lib.StreamObject):
             o[:n] = 2
             self.mo_occ.append(o)
         self.e_ref = im.e_ref
-        self.e_corr = self.e_tot - self.e_hf if self.e_hf is not None else None
+        self.e_corr = self._correlation_energy(im)
         # HF Fock matrices in the basis of the final orbitals (all k-points)
         self.fock_hf = im.fock_hf
         self._last = im
@@ -411,13 +491,18 @@ class KOBMP2(lib.StreamObject):
         self._finalize()
         return self.e_tot
 
+    def _correlation_energy(self, im):
+        '''e_tot - E(KRHF) (None without the energy of the mean field).'''
+        return self.e_tot - self.e_hf if self.e_hf is not None else None
+
     def _finalize(self):
         log = logger.new_logger(self)
         if self.converged:
             log.note('%s converged', self.__class__.__name__)
         else:
             log.warn('%s not converged in %d cycles', self.__class__.__name__, self.max_cycle)
-        log.note('E(%s) = %.15g  E_corr = %.15g', self.__class__.__name__, self.e_tot, self.e_corr)
+        log.note('E(%s) = %.15g  E_corr = %s', self.__class__.__name__, self.e_tot,
+                 'n/a' if self.e_corr is None else '%.15g' % self.e_corr)
         return self
 
     # ---- results
@@ -463,8 +548,14 @@ class KOBMP2(lib.StreamObject):
         '''Tabulated second-order self-energy of the band-edge states, see
         :mod:`pycmf.pbc.kqp`.  The result is kept in ``self._se``.'''
         from pycmf.pbc import kqp
-        self._se = kqp.self_energy(self, nvir, kpts_index, grid, mo_energy, nocc, scaling,
-                                   symmetry)
+        # frozen environment of the virtual window: the self-energy is that of
+        # the full orbital space (the window only saves cycles)
+        self._cache['window_off'] = self._frozen_env()
+        try:
+            self._se = kqp.self_energy(self, nvir, kpts_index, grid, mo_energy, nocc, scaling,
+                                       symmetry)
+        finally:
+            self._cache['window_off'] = False
         return self._se
 
     def quasiparticle_gap(self, scheme='static', reference='obmp2'):
@@ -484,11 +575,12 @@ class KOBMP2(lib.StreamObject):
         from pycmf.pbc import kpeom
         return kpeom.gap(self, kpt_v, kpts_c, symmetry)
 
-    def downfold(self, ncas, nelecas, cas_list=None):
+    def downfold(self, ncas, nelecas, cas_list=None, dc='fock'):
         '''Active-space Hamiltonian downfolded with the present correlation
-        potential, see :class:`pycmf.pbc.kobdf.KOBDF`.'''
+        potential, see :class:`pycmf.pbc.kobdf.KOBDF` (``dc``: double
+        counting of a double hybrid).'''
         from pycmf.pbc.kobdf import KOBDF
-        return KOBDF(self, ncas, nelecas, cas_list)
+        return KOBDF(self, ncas, nelecas, cas_list, dc)
 
     def ipea(self, nvir=4, kpts_index=None):
         '''Second-order IP/EA corrections (IPEA-KOBMP2).
@@ -528,20 +620,30 @@ def remove_linear_dependency_(mf, threshold=1e-4):
     '''
     import scipy.linalg
 
-    def eig(h_kpts, s_kpts, x=None):
+    def orth(s_k):
+        w, u = scipy.linalg.eigh(s_k)
+        keep = w > threshold
+        return u[:, keep] / numpy.sqrt(w[keep])
+
+    def eig(h_kpts, s_kpts, *args, **kwargs):
         nkpts, nao = len(h_kpts), h_kpts[0].shape[0]
         mo_energy = numpy.full((nkpts, nao), 1e30)
         mo_coeff = numpy.zeros((nkpts, nao, nao), dtype=numpy.complex128)
         for k in range(nkpts):
-            w, u = scipy.linalg.eigh(s_kpts[k])
-            keep = w > threshold
-            x_k = u[:, keep] / numpy.sqrt(w[keep])
+            x_k = orth(s_kpts[k])
             e, c = scipy.linalg.eigh(x_k.conj().T.dot(h_kpts[k]).dot(x_k))
             mo_energy[k, :e.size] = e
             mo_coeff[k, :, :e.size] = x_k.dot(c)
         return mo_energy, mo_coeff
 
+    def check_linear_dependency(s, verbose=None):
+        # the orthonormal basis of PySCF's DIIS error vector (Corth): the same
+        # space as eig, else its components along the removed functions, which
+        # the iterations cannot reduce, keep the DIIS error from vanishing
+        return [orth(s_k) for s_k in s]
+
     mf.eig = eig
+    mf.check_linear_dependency = check_linear_dependency
     return mf
 
 
