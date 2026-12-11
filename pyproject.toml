@@ -29,6 +29,7 @@ dependencies = [
 test = ["pytest>=7"]
 mpi = ["mpi4py>=3.1"]
 qc = ["openfermion", "qiskit>=1.0", "qiskit-aer"]
+sqd = ["qiskit-addon-sqd", "ffsim"]
 dev = ["pytest>=7", "ruff>=0.5", "pre-commit>=3.6.0"]
 
 [project.urls]

@@ -52,6 +52,15 @@ Rewrite of the molecular methods on a common core, prepared for publication.
   singlets within 0.11-0.25 eV of spin- and symmetry-resolved full CI; H2O, CH2 and BH
   (14 states): mean absolute error 0.19 eV. Equal to an independent script with
   symmetry-adapted orbitals to 1e-4 eV.
+* OBDF-VQE experiments in `examples/experimental/` (need openfermion, `pip install pycmf[qc]`;
+  import them with that folder on `sys.path`): `obdf_vqe_scf.py` (OBDF-VQE fed back into the
+  OBMP2 correlated Fock matrix through the VQE cumulant), `oo_obdf.py` + `oo_obdf_vqe.py`
+  (orbital-optimised OBDF with a UCCSD-VQE active solver, `frozen` and `full` levels) and
+  `sc_obdf_vqe.py` (SC-OBDF: CASSCF on h + v_ext with a VQE fcisolver; B1 frozen v_ext,
+  B2 dressing rebuilt at the current orbitals with F-bar orbital energies and a fixed gauge).
+  Checks: single-shot = `OBDF` (4e-16 Ha), no dressing = CASSCF (3e-10 Ha), full active = FCI.
+  E_OBDF is not variational: away from the OBMP2 orbitals (OO, B1, B2) it can fall below FCI
+  (H4/cc-pVDZ CAS(4,4), B2: -2 to -8 mHa for 1.4-3.0 A; B1 below FCI at every distance).
 * `pycmf.qcsolver` (optional, `pip install pycmf[qc]`: openfermion, qiskit, qiskit-aer;
   qiskit-ibm-runtime for TREX + ZNE): Jordan-Wigner mapping of a restricted OBDF active
   space, particle-conserving A-gate HEA (paired and brick-layer), CASCI-guided qubit
@@ -84,6 +93,25 @@ Rewrite of the molecular methods on a common core, prepared for publication.
   also stops in a local minimum.
   `examples/qcsolver/spa_lno_oo.py`, `plot_lno_oo.py`: SPA(NO), SPA(LNO), SPA-OO, ideal and
   noisy (exact probabilities and finite shots), for H4, H6, LiH, HF, BeH2, H2O and N2.
+* `pycmf.qcsolver.ADAPTVQE` (`qcsolver/adapt.py`): ADAPT-VQE on a closed-shell OBDF active
+  space with singlet spin-adapted SD and GSD pools, all matrices restricted to the
+  (n_alpha, n_beta) sector, and operator selection by gradient (`grad`), by the two-level
+  model with exact H_kk (`exact`) or H_kk ~ 2 N d_eps from the active Fock matrix (`fock`),
+  or by the legacy g^2/|d_eps| score (`proj1`); optional Spearman rank diagnostics.
+  Port of the ADAPT_VQE scripts of the group: H6/6-31G, r = 1.0 A, CAS(6,6) reproduces their
+  operator sequence, gradient norms and energies (6e-9 Ha, the OBMP2 convergence of the old
+  run), about 10x faster.  Example: `examples/experimental/adapt_vqe_hkk.py`.
+* OBDF-Guide SQD (`qcsolver/sqd.py`, needs `qiskit-addon-sqd`): two-phase sample-based
+  quantum diagonalisation with configuration recovery guided by the OBMP2 amplitudes of the
+  OBDF Hamiltonian (T1/T2 reference rebuilt on Psi) and a phase-II stir channel with
+  certainty from the reference (`phase2='prior'`) or a 2x2 first-order estimate on the
+  selected-CI candidate space (`'pt1'`); also the original SQD baseline (`sqd_baseline`),
+  a selected-CI scan and same-D comparison.  Port of the reference script of the group
+  (`make_two_phase_inferred_sqd`): identical energies and subspace dimensions at every
+  iteration with the same data and seed (H6/cc-pVDZ, 10 and 14 active orbitals).
+  `qcsolver/lucj.py` (needs `ffsim`): HF + LUCJ circuit from CCSD amplitudes of the active
+  Hamiltonian, ladder layout, depolarising + readout noise model and Aer sampling.
+  ffsim needs Python >= 3.9.8 (3.9.7 breaks its dataclass/Protocol classes).
 * Electronic g-tensor (`OBMP2.g_tensor`, `pycmf.properties.gtensor`): RMC, one-electron
   DSO and coupled-perturbed PSO with 1e or SOMF spin-orbit operators; rotationally
   covariant, Breit limit for the H atom, coupled PSO checked against complex GHF.

@@ -46,12 +46,22 @@ spa
     SPA-VQE with active-space orbital optimisation (SPA-OO) on OBDF
     Hamiltonians built on OBMP2 natural orbitals; natural and localized
     natural orbitals (LNO) for SPA without orbital optimisation.
+adapt
+    ADAPT-VQE with spin-adapted fermionic pools (SD, GSD) and operator
+    selection by gradient or by the curvature H_kk (two-level model).
+sqd
+    OBDF-Guide SQD (two-phase configuration recovery guided by the OBMP2
+    amplitudes) and the original SQD baseline; needs ``qiskit-addon-sqd``.
+    Import it as ``from pycmf.qcsolver import sqd``.
+lucj
+    LUCJ circuits, noise model and Aer sampling for SQD; needs ``ffsim``.
 '''
 
 from pycmf.qcsolver.vqe import VQE
+from pycmf.qcsolver.adapt import ADAPTVQE
 from pycmf.qcsolver.mapping import casci_guided_mapping, compute_locality
 from pycmf.qcsolver.ansatz import hea_brick
 from pycmf.qcsolver.spa import SPAOO, obdf_active_space, pair_orbitals, bare_integrals
 
-__all__ = ['VQE', 'casci_guided_mapping', 'compute_locality', 'hea_brick', 'SPAOO',
+__all__ = ['VQE', 'ADAPTVQE', 'casci_guided_mapping', 'compute_locality', 'hea_brick', 'SPAOO',
            'obdf_active_space', 'pair_orbitals', 'bare_integrals']
