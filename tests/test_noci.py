@@ -23,6 +23,8 @@ E_BARE_REF = [-76.02593706410548, -75.7788533659335, -75.75342569279312,
               -75.6956601427206, -75.6814161710584]
 F_BARE_REF = 0.020275393542891353      # root 2, the bright singlet
 MU_BARE_REF = 0.33407037242274157
+# overlap_symmetric model (default), same basis (examples/experimental/noci.py)
+E_OS_REF = [-76.23133478, -75.94726594, -75.92183827, -75.86179280, -75.84754883]
 
 
 @pytest.fixture(scope='module')
@@ -157,6 +159,11 @@ def test_regression_h2o_bare():
     assert abs(m.f[2] - F_BARE_REF) < 1e-7
     assert abs(numpy.linalg.norm(m.dipole[:, 2]) - MU_BARE_REF) < 1e-7
     assert abs(m.spin_square[1] - 2) < 1e-3 and abs(m.spin_square[2]) < .02
+    # the default model: OBMP2 diagonal, spin-adapted roots
+    e_os = m.kernel()
+    assert m.model == 'overlap_symmetric'
+    assert abs(e_os - E_OS_REF).max() < 1e-7
+    assert abs(m.spin_square - [0, 2, 0, 2, 0]).max() < .02
     # the state-specific Fock model keeps the alpha and beta branches degenerate
     e_ssf = m.kernel('state_specific_fock')
     assert abs(e_ssf[0] - states[0].e_tot) < 1e-6
@@ -209,3 +216,24 @@ def test_make_basis_parallel(small):
     e_par = noci.NOCI(st, lab).kernel()
     e_ser = noci.NOCI(states, labels).kernel()
     assert abs(e_par - e_ser).max() < 1e-7
+
+
+def test_default_model_is_spin_adapted(small):
+    '''The default model separates singlets and triplets; the one-body
+    'state_specific_fock' model does not and says so.'''
+    import io
+    from pyscf.lib import logger
+    mol, mf, labels, states = small
+    m = noci.NOCI(states, labels)
+    assert m.hamiltonian == 'overlap_symmetric'
+    m.kernel()
+    ss = m.spin_square
+    assert (numpy.minimum(abs(ss), abs(ss - 2)) < .05).all()
+    m.verbose, m.stdout = logger.WARN, io.StringIO()
+    m.kernel('state_specific_fock')
+    assert 'not coupled' in m.stdout.getvalue()
+
+
+def test_spin_partners():
+    labels = ['GS', 'h4_p5_a', 'h4_p5_b', 'h3_p6_a', 'h4_p6_b', 'h4_p6_a', 'x']
+    assert sorted(noci.spin_partners(labels)) == [(1, 2), (5, 4)]

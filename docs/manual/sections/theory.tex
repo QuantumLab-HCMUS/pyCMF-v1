@@ -315,11 +315,11 @@ available:
 \begin{itemize}
   \item \code{'bare'}: the physical Hamiltonian; the diagonal is the HF energy
         of each OBMP2 determinant.
-  \item \code{'overlap_symmetric'}:
+  \item \code{'overlap_symmetric'} (default):
         $H_{IJ} = H^{\mathrm{bare}}_{IJ} + \tfrac12(\Delta_I+\Delta_J)S_{IJ}$
         with $\Delta_I = E_I - H^{\mathrm{bare}}_{II}$, so the diagonal is the
         OBMP2 energy.
-  \item \code{'state_specific_fock'} (default): each determinant carries its
+  \item \code{'state_specific_fock'}: each determinant carries its
         correlated Fock operator $F_I$ and a constant $c_I$ with
         $c_I+\sum_{\mathrm{occ}}F_I=E_I$;
         $H_{IJ}=\tfrac12(c_I+c_J)S_{IJ}+\sum_\sigma\mathrm{tr}
@@ -328,7 +328,17 @@ available:
 The last two are model choices; only their diagonal is fixed by the theory.
 The averaged Fock operator is a one-body operator, so it does not couple the
 $\alpha$ and $\beta$ determinants of one channel, which differ by two spin
-orbitals (known issue~8).
+orbitals (known issue~8); for this reason \code{'overlap_symmetric'} is the
+default.
+
+\paragraph{Sum rule for open-shell singlets.} From a closed-shell state, the
+$M_s=0$ determinant of a single excitation $i\to a$ is an equal mixture of
+the open-shell singlet and the $M_s=0$ triplet,
+$E_{\mathrm{mix}}=\tfrac12(E_S+E_T)$. The triplet is the single determinant
+at $M_s=1$, so that $E_S = 2E_{\mathrm{mix}}-E_T$ (Ziegler, Rauk and
+Baerends). \code{excited.ziegler} applies it with state-specific OBMP2. The
+rule gives energies only and treats every channel separately; excitation
+energies are measured from a single-determinant ground state.
 
 \section{One-body downfolding (OBDF)}
 \label{sec:theory-obdf}

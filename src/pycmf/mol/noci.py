@@ -33,10 +33,10 @@ Three Hamiltonians are available (``hamiltonian``):
 ``'bare'``
     <I|H|J> with the physical Hamiltonian.  The diagonal is the HF energy of
     each OBMP2 determinant, not its OBMP2 energy.
-``'overlap_symmetric'``
+``'overlap_symmetric'`` (default)
     H_IJ = H^bare_IJ + (D_I + D_J) S_IJ / 2 with D_I = E_I - H^bare_II, so that
     the diagonal is the OBMP2 energy.
-``'state_specific_fock'`` (default)
+``'state_specific_fock'``
     Each determinant carries its converged correlated Fock operator F_I and a
     constant c_I with c_I + sum_occ F_I = E_I.  The coupling uses the average
     operator, H_IJ = (c_I + c_J)/2 S_IJ + sum_s tr[(F_I,s + F_J,s)/2 D_IJ,s],
@@ -45,6 +45,17 @@ Three Hamiltonians are available (``hamiltonian``):
 The last two are model choices (the averaging of two state-specific operators
 is an approximation); only the diagonal of the effective matrices is fixed by
 the OBMP2 theory (N. T. Tran and L. N. Tran, J. Chem. Phys. 162, 104109 (2025)).
+
+Spin.  The alpha and beta determinants of a channel differ by two spin
+orbitals, one alpha and one beta.  Their coupling, which splits them into the
+open-shell singlet and the triplet, is the exchange integral between the two
+open shells: a two-electron term.  'bare' and 'overlap_symmetric' keep it and
+give spin-adapted roots (<S^2> = 0 or 2 up to the spin contamination of the
+UOBMP2 orbitals).  The averaged Fock operator of 'state_specific_fock' is a
+one-body operator, so the pair stays nearly degenerate and its roots are
+spin mixtures; this model is therefore not the default.  The couplings of
+'overlap_symmetric' are bare (uncorrelated), which is the main source of error
+in its singlet-triplet splittings.
 '''
 
 import re
@@ -318,7 +329,7 @@ class NOCI(lib.StreamObject):
         mol : the molecule; needed only if all states are :class:`Determinant`
 
     Attributes:
-        hamiltonian : 'state_specific_fock' (default), 'overlap_symmetric' or 'bare'
+        hamiltonian : 'overlap_symmetric' (default), 'state_specific_fock' or 'bare'
         lindep : eigenvalues of S below this are removed.  Default 1e-7.
         direct : evaluate the two-electron terms with direct J/K builds instead
             of the AO integrals in memory.  Default: only if the integrals
@@ -336,7 +347,7 @@ class NOCI(lib.StreamObject):
         nlindep : number of removed directions of S
     '''
 
-    hamiltonian = 'state_specific_fock'
+    hamiltonian = 'overlap_symmetric'
     lindep = 1e-7
     direct = None
     duplicate_overlap = .9
@@ -463,6 +474,12 @@ class NOCI(lib.StreamObject):
             if err > 1e-8:
                 raise RuntimeError('Effective diagonal differs from the state energies '
                                    'by %.2e Eh' % err)
+            pairs = spin_partners(self.labels)
+            if pairs:
+                logger.warn(self, "NOCI 'state_specific_fock': the alpha and beta determinants "
+                            'of %d channel(s) are not coupled by this one-body model, so their '
+                            'singlet and triplet are not separated.  Use '
+                            "'overlap_symmetric' for spin-adapted roots.", len(pairs))
             return H
         raise ValueError('Unknown NOCI Hamiltonian %r' % (model,))
 
@@ -532,6 +549,17 @@ class NOCI(lib.StreamObject):
                      self.e[k], self.e_exc[k] * nist.HARTREE2EV, mu[0], mu[1], mu[2],
                      self.f[k], self.spin_square[k], ref[k], main)
         return self
+
+
+def spin_partners(labels):
+    '''Index pairs (i, j) of the alpha and beta determinants of one channel,
+    from labels of the form 'h<hole>_p<particle>_<a|b>'.'''
+    found = {}
+    for i, label in enumerate(labels):
+        m = re.fullmatch(r'h([0-9]+)_p([0-9]+)_([ab])', label)
+        if m:
+            found.setdefault((m.group(1), m.group(2)), {})[m.group(3)] = i
+    return [(v['a'], v['b']) for v in found.values() if len(v) == 2]
 
 
 def solve(H, S, lindep=1e-7):

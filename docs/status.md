@@ -21,6 +21,7 @@ with respect to 0.2.
 | k-point OBMP2 (unrestricted) | `pbc/kuobmp2.py` | — | **experimental**: known inconsistency, see below |
 | transition dipole between two state-specific determinants | `properties/transition.py`, `mol/excited.py` | full-CI expansion of the two determinants (Löwdin pair, 1e-9); unrelaxed single excitation = −⟨i\|r\|a⟩; OB-O2B-simple scripts with the 0.2 library (H₂O/cc-pVDZ, 1e-7) | **experimental**: determinant-level moment, no correlated transition density; `singlet=True` is the √2 approximation |
 | NOCI of state-specific OBMP2/O2BMP2 determinants | `mol/noci.py` | S, H, dipole, S² against full CI (1e-9), also with a singular orbital overlap; OB-O2B-simple scripts with the 0.2 library (matrices 1e-13, bare NOCI energies 1e-7) | **experimental**: the effective Hamiltonians are model choices, see known issue 8 |
+| Ziegler sum rule for open-shell singlets | `mol/excited.py` (`mom_triplet`, `ziegler`) | H₂O, CH₂, BH/6-31G against spin- and symmetry-resolved full CI: 14 states, mean absolute error 0.19 eV with UOBMP2; an independent script with symmetry-adapted orbitals to 1e-4 eV | **experimental**: energies only; one channel per state; too low by 0.16–0.36 eV when the ground state has static correlation (CH₂, BH) |
 | k-point OBDF | `pbc/kobdf.py` | four-index KROBDF of the group (branch `thai`, 67a4494) to 1e-8 Ha; molecular OBDF at the Γ point; complete and empty active space; sum rule | **experimental**: rewritten on the integrals of KOBMP2 (see [kpoints.md](kpoints.md)); closed shell; the Wannier90, band and DOS tools of the branch are not ported |
 
 "0.2 energies" means total energies of the previous implementation
@@ -79,7 +80,13 @@ numbers has been re-run with this version yet.
    Example: H₂O/cc-pVDZ, 4→5, gives two roots at 8.0759 eV with ⟨S²⟩ ≈ 1.
    The `bare` and `overlap_symmetric` models keep the two-electron coupling
    (triplet 6.72/7.73 eV, singlet 7.42/8.42 eV). The original scripts show
-   the same degeneracy.
+   the same degeneracy. Since 03/12/2026 the default is `overlap_symmetric`,
+   and `state_specific_fock` prints a warning when the basis holds α/β pairs.
+   The couplings of `overlap_symmetric` are bare, so its singlet–triplet
+   splittings carry no dynamic correlation: against full CI (H₂O, CH₂, BH,
+   6-31G) they deviate by up to 0.45 and −0.71 eV, while the excitation
+   energies have a mean absolute error of 0.20 eV (Ziegler sum rule with
+   UOBMP2, `excited.ziegler`: 0.19 eV).
 9. **The OB-O2B-simple scripts with the 0.2 library `uobmp2_mom_conv`.**
    These problems were found while porting the scripts; they are absent from
    `pycmf.properties.transition` and `pycmf.mol.noci`:

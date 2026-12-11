@@ -306,8 +306,16 @@ holds for singular $X$ [14]. The transition dipole is taken between the
 Löwdin-orthogonalized pair [13], $f=\tfrac23\Delta E|\mu|^2$. NOCI solves
 $HC=SCE$ in the basis of the ground-state and state-specific excited
 determinants with the bare Hamiltonian or two effective ones whose diagonals
-are the OBMP2 energies (`'overlap_symmetric'`, `'state_specific_fock'`); see
-`pycmf.mol.noci` and known issue 8 in [status.md](status.md).
+are the OBMP2 energies (`'overlap_symmetric'`, the default, and
+`'state_specific_fock'`); see `pycmf.mol.noci` and known issue 8 in
+[status.md](status.md).
+
+Open-shell singlets without NOCI: the Ms = 0 determinant of a single
+excitation from a closed-shell state is an equal mixture of the singlet and
+the triplet, so with the separately optimized Ms = 1 triplet
+$E_S = 2E_{\rm mix} - E_T$ (Ziegler, Rauk and Baerends [8];
+`excited.ziegler`). The rule gives energies only and treats every channel
+separately.
 
 ## References
 
@@ -318,6 +326,7 @@ are the OBMP2 energies (`'overlap_symmetric'`, `'state_specific_fock'`); see
 5. N. T. Tran, H. T. Nguyen and L. N. Tran, *J. Phys. Chem. A* **128**, 1543 (2024).
 6. N. T. Tran and L. N. Tran, *J. Chem. Phys.* **162**, 104109 (2025).
 7. S. Grimme, *J. Chem. Phys.* **124**, 034108 (2006).
+8. T. Ziegler, A. Rauk and E. J. Baerends, *Theor. Chim. Acta* **43**, 261 (1977).
 8. A. T. B. Gilbert, N. A. Besley and P. M. W. Gill, *J. Phys. Chem. A* **112**, 13164 (2008).
 9. G. M. J. Barca, A. T. B. Gilbert and P. M. W. Gill, *J. Chem. Theory Comput.* **14**, 1501 (2018).
 10. U. Bozkaya, J. M. Turney, Y. Yamaguchi, H. F. Schaefer and C. D. Sherrill, *J. Chem. Phys.* **135**, 104103 (2011).

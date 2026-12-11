@@ -102,6 +102,19 @@ gradient.}
 MOM-UHF determinant with one electron moved from \code{hole} to
 \code{particle} in spin \code{spin}; \code{mf_gs} is not modified.}
 
+\apientry{excited.mom_triplet(mf_gs, hole, particle, conv_tol=None, max_cycle=None)}{%
+MOM-UHF $M_s=S+1$ determinant: $\beta$ electron removed from \code{hole},
+$\alpha$ electron added to \code{particle}; the molecule is a copy with
+\code{spin} + 2.}
+
+\apientry{excited.ziegler(mf_gs, channels, method=None, gs=None, **kwargs)}{%
+Sum rule $E_S=2E_{\mathrm{mix}}-E_T$ for a closed-shell reference; returns
+\code{(gs, records)}, one dict per channel (\code{e_mix}, \code{e_triplet},
+\code{e_singlet}, \code{exc_triplet}, \code{exc_singlet},
+\code{spin_square_mix}, \code{spin_square_triplet}, \code{grad},
+\code{converged}, \code{error}). Experimental.
+\code{excited.ziegler_singlet(e_mix, e_triplet)} is the formula.}
+
 \apientry{excited.select_channels(mf_gs, nchannels=None)}{%
 List of \code{(hole, particle, gap)} sorted by the spin-averaged HF gap.}
 
@@ -114,7 +127,7 @@ worker processes (excited states then returned as \code{Determinant}).
 dropped states are listed in \code{make_basis.failed}.}
 
 \apientry{class noci.NOCI(states, labels=None, hamiltonian=None, mol=None)}{%
-Methods \code{build()} $\to$ \code{(S, H_bare, dipole, S2)},
+Default \code{hamiltonian='overlap_symmetric'}. Methods \code{build()} $\to$ \code{(S, H_bare, dipole, S2)},
 \code{get_hamiltonian(model=None)}, \code{kernel(model=None)} $\to$ energies,
 \code{reference_weight()}, \code{channel_weights()}, \code{analyze()}.
 Results \code{e}, \code{ci}, \code{e_exc}, \code{dipole}, \code{f},
@@ -122,8 +135,10 @@ Results \code{e}, \code{ci}, \code{e_exc}, \code{dipole}, \code{f},
 
 \apientry{class noci.Determinant(occ_coeff, e_tot, label='', fock_ao=None, converged=True)}{%
 One determinant of the basis; \code{Determinant.from_state(state, label='')}.
-Module functions \code{noci.solve(H, S, lindep=1e-7)} and
-\code{noci.effective_pair(left, right, s1e)}.}
+Module functions \code{noci.solve(H, S, lindep=1e-7)},
+\code{noci.effective_pair(left, right, s1e)} and
+\code{noci.spin_partners(labels)} (index pairs of the $\alpha$ and $\beta$
+determinants of a channel).}
 
 \apientry{class roobmp2.ROOBMP2(UOBMP2)}{%
 \code{ROOBMP2(mf, frozen=None, mo_coeff=None, mo_occ=None)}; ROHF reference,

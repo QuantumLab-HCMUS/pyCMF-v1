@@ -44,6 +44,14 @@ Rewrite of the molecular methods on a common core, prepared for publication.
 * `docs/solvers.md`: which solver to use, multiple OBDH solutions, the open He2+ OO-DH case.
 
 ### Added
+* Ziegler sum rule for open-shell singlets (`pycmf.mol.excited`, experimental):
+  `mom_triplet` (MOM-UHF Ms = 1 determinant: beta electron removed from the hole, alpha
+  electron added to the particle), `ziegler_singlet` (E_S = 2 E_mix - E_T) and the driver
+  `ziegler(mf_gs, channels, method=None)`, which optimizes the Ms = 0 and Ms = 1
+  determinants of every channel state-specifically. Water/6-31G, 4 channels: triplets and
+  singlets within 0.11-0.25 eV of spin- and symmetry-resolved full CI; H2O, CH2 and BH
+  (14 states): mean absolute error 0.19 eV. Equal to an independent script with
+  symmetry-adapted orbitals to 1e-4 eV.
 * `pycmf.qcsolver` (optional, `pip install pycmf[qc]`: openfermion, qiskit, qiskit-aer;
   qiskit-ibm-runtime for TREX + ZNE): Jordan-Wigner mapping of a restricted OBDF active
   space, particle-conserving A-gate HEA (paired and brick-layer), CASCI-guided qubit

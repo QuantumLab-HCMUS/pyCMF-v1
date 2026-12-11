@@ -595,7 +595,7 @@ from pycmf.mol import excited, noci
 channels = excited.select_channels(mf, 2)       # (hole, particle, gap)
 labels, states = noci.make_basis(mf, channels)  # GS + alpha/beta per channel
 m = noci.NOCI(states, labels)
-m.kernel('bare')                # or 'overlap_symmetric', 'state_specific_fock'
+m.kernel()                      # 'overlap_symmetric'; or 'bare', 'state_specific_fock'
 m.e, m.e_exc, m.dipole, m.f, m.spin_square
 m.channel_weights(); m.reference_weight(); m.analyze()
 \end{lstlisting}
@@ -616,7 +616,7 @@ space; above about 0.3 the state has left its channel) of every branch.
 states are then returned as \code{Determinant} objects. \code{NOCI.build}
 warns when two determinants overlap by more than \code{duplicate_overlap}
 (0.9). Attributes of \code{NOCI}: \code{hamiltonian}
-(default \code{'state_specific_fock'}), \code{lindep} (default $10^{-7}$,
+(default \code{'overlap_symmetric'}), \code{lindep} (default $10^{-7}$,
 eigenvalues of $S$ removed) and \code{direct} (direct $J/K$ builds instead of
 AO integrals in memory). From \code{examples/experimental/noci.py} (water,
 cc-pVDZ, two channels):
@@ -633,5 +633,23 @@ bare
 
 The \code{bare} and \code{overlap_symmetric} models separate the singlet and
 the triplet of a channel; \code{state_specific_fock} does not (known
-issue~8).
+issue~8) and prints a warning when the basis holds $\alpha/\beta$ pairs.
+
+Without NOCI, the open-shell singlets and triplets of single excitations
+follow from the sum rule $E_S = 2E_{\mathrm{mix}} - E_T$:
+
+\begin{lstlisting}[style=python]
+gs, recs = excited.ziegler(mf, excited.select_channels(mf, 4))
+[(r['exc_triplet'], r['exc_singlet']) for r in recs]    # Hartree
+\end{lstlisting}
+
+For every channel \code{ziegler} optimizes the $M_s=0$ determinant
+(\code{mom_excitation}, $\alpha$ excitation) and the $M_s=1$ triplet
+(\code{mom_triplet}: $\beta$ electron removed from the hole, $\alpha$
+electron added to the particle) with \code{method} (default
+\code{pycmf.OBMP2}) and the convergence settings of \code{make_basis}. Each
+record holds the total and excitation energies, $\langle S^2\rangle$ of the
+two determinants, the largest $|F_{ov}|$ and the convergence flag. For water
+in 6-31G (four channels) the triplets and singlets are within 0.11--0.25~eV of
+full CI.
 
