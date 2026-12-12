@@ -336,3 +336,72 @@ def test_point_group_mask_matches_krylov_mask():
     b = ADAPTVQE(ham, screen='symmetry', orbsym='auto', max_cycle=6)
     b.kernel()
     assert a.op_indices == b.op_indices and a.n_grad == b.n_grad
+
+
+@pytest.fixture(scope='module')
+def n2_obdf():
+    # OBMP2 mixes the degenerate pi orbitals of N2: the raw labels fail
+    mol = gto.M(atom='N 0 0 0; N 0 0 1.1', basis='sto-3g', verbose=0)
+    mp = pycmf.OBMP2(scf.RHF(mol).run(conv_tol=1e-12), verbose=0).run()
+    return pycmf.OBDF(mp, ncas=6, nelecas=6)
+
+
+def test_rotate_sector_state_matches_fci_in_rotated_orbitals():
+    norb, nelec = 4, (2, 2)
+    h1, h2 = _random_ham(norb, 3)
+    u = numpy.linalg.qr(numpy.random.RandomState(4).randn(norb, norb))[0]
+    sec = adapt.sector_basis(norb, nelec)
+    e0, v0 = numpy.linalg.eigh(adapt.sector_hamiltonian(h1, h2, sec).toarray())
+    h1r = u.T @ h1 @ u
+    h2r = numpy.einsum('pqrs,pi,qj,rk,sl->ijkl', h2, u, u, u, u)
+    e1, v1 = numpy.linalg.eigh(adapt.sector_hamiltonian(h1r, h2r, sec).toarray())
+    assert numpy.allclose(e0, e1)
+    w = adapt.rotate_sector_state(v0[:, 0], u, norb, nelec, sec)
+    assert abs(abs(w.dot(v1[:, 0])) - 1) < 1e-10
+
+
+@pytest.mark.parametrize('orbitals', ['sym', 'nosym'])
+def test_symmetry_adapted_orbitals_give_point_group_mask(n2_obdf, orbitals):
+    with pytest.raises(ValueError):
+        adapt.obdf_active_orbsym(n2_obdf)
+    u, orbsym, occ = adapt.active_orbital_rotation(n2_obdf, orbitals)
+    assert numpy.allclose(u.T @ u, numpy.eye(6))
+    assert (occ is None) == (orbitals == 'sym')
+    if occ is not None:
+        # decreasing; the active trace is not exactly 6 (correlation with the
+        # inactive orbitals)
+        assert (numpy.diff(occ) <= 1e-12).all() and abs(occ.sum() - 6) < .05
+        assert ((occ > 0) & (occ < 2)).all()
+    else:      # 'sym' only mixes occupied with occupied, virtual with virtual
+        assert numpy.allclose(u[:3, 3:], 0) and numpy.allclose(u[3:, :3], 0)
+    h1, h2, _, nelec = adapt.obdf_integrals(n2_obdf)
+    h1 = u.T @ h1 @ u
+    h2 = numpy.einsum('pqrs,pi,qj,rk,sl->ijkl', h2, u, u, u, u)
+    fops = adapt.singlet_gsd_pool(6)
+    sec = adapt.sector_basis(6, nelec)
+    hmat = adapt.sector_hamiltonian(h1, h2, sec)
+    gens = [adapt.sector_operator(op, 6, sec) for op in fops]
+    ref = numpy.zeros(sec.size)
+    ref[numpy.searchsorted(sec, adapt.reference_index(6, nelec))] = 1.
+    pg = adapt.point_group_mask(fops, orbsym)
+    assert 0 < pg.sum() < len(fops)
+    assert (pg == adapt.symmetry_mask(gens, hmat, ref)).all()
+
+
+def test_adapt_in_natural_orbitals(n2_obdf):
+    base = ADAPTVQE(n2_obdf, screen='symmetry')
+    base.verbose = 0
+    base.kernel()
+    av = ADAPTVQE(n2_obdf, orbitals='nosym', screen='obdf', orbsym='auto',
+                  screen_frac=0.2, screen_sweep=5)
+    av.verbose = 0
+    av.kernel()
+    assert av.converged and abs(av.e_fci - base.e_fci) < 1e-9
+    assert abs(av.e_tot - av.e_fci) < 1e-5
+    assert len(av.op_indices) <= len(base.op_indices)
+    assert av.n_grad < base.n_grad
+    assert av.mo_rotation is not None and av.no_occ is not None
+    with pytest.raises(ValueError):
+        ADAPTVQE(n2_obdf, orbitals='nosym', orbital_energies='obmp2').check_sanity()
+    with pytest.raises(ValueError):
+        ADAPTVQE(n2_obdf, orbitals='bad').check_sanity()

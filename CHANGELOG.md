@@ -9,6 +9,15 @@ and this project adheres to Semantic Versioning.
 
 Rewrite of the molecular methods on a common core, prepared for publication.
 
+### Added (qcsolver ADAPT-VQE, branch adapt-symorb)
+* `ADAPTVQE(orbitals='sym'|'nosym')`: solve the OBDF Hamiltonian in the symmetry-adapted
+  OBMP2 orbitals (Loewdin projection; OBMP2 mixes degenerate pairs such as the pi orbitals
+  of N2) or in the symmetry-adapted OBMP2 natural orbitals.  `orbsym='auto'` then takes the
+  point-group labels of the rotated orbitals, and the OBDF screening state is rotated
+  exactly (`rotate_sector_state`).  New helpers `symmetrize_active`,
+  `active_orbital_rotation`.  Matches the research code (obdf/adapt_select) on N2/cc-pVDZ
+  CAS(6,6) to 1e-13 in the integrals.
+
 ### Changed (performance and convergence of OBMP2/OBDH, branch perf-obdh)
 * `bch.second_order`/`first_order`: every contraction is a GEMM on the stored amplitude
   arrays.  The (beta, alpha) partner of an opposite-spin block is no longer transposed in

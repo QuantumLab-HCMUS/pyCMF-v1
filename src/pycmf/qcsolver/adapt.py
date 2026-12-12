@@ -50,6 +50,13 @@ gradients measured per step without changing the selected sequence in practice:
                 also measured every n-th step and generators with
                 |g| >= ``screen_grow`` max|g| join the candidate set
 
+Active orbitals (``orbitals``): 'obdf' solves the OBDF Hamiltonian in its own
+(OBMP2) orbitals; 'sym' rotates them to the closest symmetry-adapted orbitals
+(OBMP2 mixes degenerate pairs, which hides point-group zeros); 'nosym' uses the
+symmetry-adapted natural orbitals of the OBMP2 density matrix, whose reference
+determinant usually needs fewer operators.  With either, ``orbsym='auto'``
+takes the point-group labels of the rotated orbitals.
+
 The orbital energies of 'fock'/'proj1' are by default the diagonal of the
 Fock matrix of the active Hamiltonian that is actually solved,
 f = h1eff + sum_j [2 (pq|jj) - (pj|jq)], j occupied in the reference.
@@ -337,25 +344,156 @@ def point_group_mask(fops, orbsym):
                             for term in op.terms) for op in fops])
 
 
-def obdf_active_orbsym(obdf, tol=1e-6):
-    '''PySCF irrep ids of the active orbitals of a restricted OBDF object.  Raises
-    ValueError when the orbitals are not symmetry adapted (OBMP2 may mix
-    degenerate orbitals, e.g. pi pairs of linear molecules).'''
-    from pyscf import gto, symm
-    mp = obdf.mp
-    _, _, nocc = mp._channels()
-    act = numpy.asarray(obdf._active_indices(nocc)[1][0])
-    mol = mp.mol
+def _symmetry_mol(mol):
+    from pyscf import gto
     ms = gto.M(atom=mol.atom, basis=mol.basis, unit=mol.unit, charge=mol.charge,
                spin=mol.spin, symmetry=True, verbose=0)
     if not numpy.allclose(ms.atom_coords(), mol.atom_coords()):
         raise ValueError('the molecule is not in the PySCF symmetry frame')
+    return ms
+
+
+def _active_orbitals(obdf):
+    '''(active indices, active MO coefficients, number of active occupied).'''
+    mp = obdf.mp
+    _, _, nocc = mp._channels()
+    if len(nocc) != 1:
+        raise NotImplementedError('active orbital rotations: restricted OBMP2 only')
+    act = numpy.asarray(obdf._active_indices(nocc)[1][0])
     c = numpy.asarray(mp.mo_coeff)
-    c = (c[0] if c.ndim == 3 else c)[:, act]
+    return act, (c[0] if c.ndim == 3 else c)[:, act], int((act < nocc[0]).sum())
+
+
+def _proper(u):
+    if numpy.linalg.det(u) < 0:
+        u = u.copy()
+        u[:, -1] *= -1
+    return u
+
+
+def symmetrize_active(obdf, rot=None, tol=1e-6):
+    '''Rotation U (active x active, block diagonal in the occupied and virtual
+    blocks) that makes the active orbitals C_act rot symmetry adapted, and the
+    PySCF irrep ids of the rotated orbitals C_act rot U.
+
+    Each orbital is assigned to its dominant irrep and projected onto it; the
+    projections are orthonormalised symmetrically (Loewdin) within the occupied
+    and the virtual block, giving the symmetry-adapted orbitals closest to the
+    given ones (U = 1 when they are already pure).  OBMP2 mixes degenerate
+    orbitals (e.g. the pi pairs of linear molecules), which hides point-group
+    zeros of the gradients.  Raises ValueError when the assignment is ambiguous.'''
+    from pyscf import symm
+    act, c, nocc = _active_orbitals(obdf)
+    if rot is not None:
+        c = c @ rot
+    ms = _symmetry_mol(obdf.mp.mol)
+    s = ms.intor('int1e_ovlp')
+    proj = []
+    for b in ms.symm_orb:
+        cb = c.T @ s @ b
+        proj.append(cb @ numpy.linalg.solve(b.T @ s @ b, cb.T))
+    weight = numpy.array([numpy.diag(p) for p in proj])          # (irrep, orbital)
+    irr = numpy.argmax(weight, axis=0)
+    u = numpy.zeros((act.size, act.size))
+    for blk in (numpy.arange(nocc), numpy.arange(nocc, act.size)):
+        if blk.size == 0:
+            continue
+        x = numpy.column_stack([proj[irr[j]][numpy.ix_(blk, blk)][:, n]
+                                for n, j in enumerate(blk)])
+        uu, sv, vt = numpy.linalg.svd(x)
+        if sv.min() < 1e-3:
+            raise ValueError('ambiguous irrep assignment of the active orbitals')
+        u[numpy.ix_(blk, blk)] = uu @ vt
+    u = _proper(u)
+    lab = symm.label_orb_symm(ms, ms.irrep_id, ms.symm_orb, c @ u, tol=tol)
+    return u, numpy.asarray(lab)
+
+
+def active_orbital_rotation(obdf, orbitals='sym'):
+    '''Rotation U of the active OBDF orbitals (phi' = phi U), the irrep ids of
+    the rotated orbitals and, for natural orbitals, their occupations.
+
+        'sym'    symmetry-adapted OBMP2 orbitals (:func:`symmetrize_active`)
+        'nosym'  natural orbitals of the active block of the correlated OBMP2
+                 one-particle density matrix, by decreasing occupation, made
+                 symmetry adapted; when they mix a degenerate pair, the density
+                 matrix is diagonalised within each irrep of the symmetry-adapted
+                 OBMP2 orbitals instead
+    '''
+    if orbitals == 'sym':
+        u, orbsym = symmetrize_active(obdf)
+        return u, orbsym, None
+    if orbitals != 'nosym':
+        raise ValueError(f'Unknown orbitals: {orbitals}')
+    act = _active_orbitals(obdf)[0]
+    dm = numpy.asarray(obdf.mp.make_rdm1(ao_repr=False, correlated=True))
+    if dm.ndim == 3:
+        dm = dm[0] + dm[1]
+    dm = dm[numpy.ix_(act, act)]
+    occ, rot = numpy.linalg.eigh(dm)
+    occ, rot = occ[::-1], rot[:, ::-1]
+    try:
+        u, orbsym = symmetrize_active(obdf, rot=rot)
+        return _proper(rot @ u), orbsym, occ
+    except ValueError:
+        pass
+    us, sym = symmetrize_active(obdf)
+    d = us.T @ dm @ us
+    v = numpy.zeros_like(d)
+    occ = numpy.zeros(len(d))
+    for ir in numpy.unique(sym):
+        ix = numpy.flatnonzero(sym == ir)
+        w, vv = numpy.linalg.eigh(d[numpy.ix_(ix, ix)])
+        v[numpy.ix_(ix, ix)] = vv
+        occ[ix] = w
+    order = numpy.argsort(-occ, kind='stable')
+    return _proper(us @ v[:, order]), sym[order], occ[order]
+
+
+def _sector_strings(norb, nelec, sec):
+    '''PySCF alpha/beta string addresses of the sector determinants and the sign
+    between the interleaved (OpenFermion) and the alpha-then-beta (PySCF) order.'''
+    from pyscf.fci import cistring
+    nq = 2 * norb
+    bits = (sec[:, None] >> (nq - 1 - numpy.arange(nq))[None, :]) & 1
+    ab, bb = bits[:, 0::2], bits[:, 1::2]
+    stra = (ab << numpy.arange(norb)).sum(1)
+    strb = (bb << numpy.arange(norb)).sum(1)
+    ia = cistring.strs2addr(norb, nelec[0], stra)
+    ib = cistring.strs2addr(norb, nelec[1], strb)
+    # an alpha electron in orbital p passes the beta electrons in orbitals r < p
+    nbelow = numpy.cumsum(bb, axis=1) - bb
+    sign = (-1.) ** (ab * nbelow).sum(1)
+    return ia, ib, sign
+
+
+def rotate_sector_state(vec, u, norb, nelec, sec):
+    '''Sector vector ``vec`` (orbitals phi) expressed in the orbitals phi u, by
+    the exact determinant transformation (no matrix logarithm: U may have pairs
+    of -1 eigenvalues).'''
+    from pyscf.fci import addons, cistring
+    nelec = _as_nelec(nelec)
+    ia, ib, sign = _sector_strings(norb, nelec, sec)
+    ci = numpy.zeros((cistring.num_strings(norb, nelec[0]),
+                      cistring.num_strings(norb, nelec[1])))
+    ci[ia, ib] = sign * vec
+    ci = addons.transform_ci(ci, nelec, u)
+    return sign * ci[ia, ib]
+
+
+def obdf_active_orbsym(obdf, tol=1e-6):
+    '''PySCF irrep ids of the active orbitals of a restricted OBDF object.  Raises
+    ValueError when the orbitals are not symmetry adapted (OBMP2 may mix
+    degenerate orbitals, e.g. pi pairs of linear molecules; use
+    :func:`symmetrize_active`).'''
+    from pyscf import symm
+    _, c, _ = _active_orbitals(obdf)
+    ms = _symmetry_mol(obdf.mp.mol)
     try:
         return numpy.asarray(symm.label_orb_symm(ms, ms.irrep_id, ms.symm_orb, c, tol=tol))
     except ValueError as err:
-        raise ValueError(f'active orbitals are not symmetry adapted: {err}') from err
+        raise ValueError(f'active orbitals are not symmetry adapted ({err}); '
+                         "use orbitals='sym' or 'nosym'") from err
 
 
 def obmp2_active_t2(obdf):
@@ -439,8 +577,11 @@ class ADAPTVQE(lib.StreamObject):
             ``screen_sweep`` steps (None: only on fallback)
         screen_grow : generators with |g| >= screen_grow * max|g| in a full
             measurement join the 'obdf' candidate set (with ``screen_sweep``)
-        screen_state : state t of the 'obdf' screening (sector vector) or the
-            active OBMP2 amplitudes t[i,a,j,b]; default from ``obdf.mp``
+        screen_state : state t of the 'obdf' screening (sector vector in the
+            orbitals solved) or active OBMP2 amplitudes t[i,a,j,b] in the OBDF
+            orbitals (rotated with them); default from ``obdf.mp``
+        orbitals : 'obdf' (default), 'sym' or 'nosym' (see the module notes);
+            the last two need ``obdf`` and a molecule in the PySCF symmetry frame
 
     Saved results:
         e_tot, e_cas : total and active-space energies
@@ -453,6 +594,9 @@ class ADAPTVQE(lib.StreamObject):
         history : one dict per added operator (nops, e_tot, grad_norm measured
             before the addition, index, nit, n_grad)
         n_grad : total number of generator gradients measured
+        mo_rotation : active-orbital rotation U (phi' = phi U) or None
+        orbsym_active : irrep ids of the rotated active orbitals or None
+        no_occ : natural occupations ('nosym') or None
     '''
 
     _keys = {'obdf', 'pool', 'select', 'hot_start', 'orbital_energies', 'conv_tol',
@@ -460,13 +604,13 @@ class ADAPTVQE(lib.StreamObject):
              'e_fci', 'converged', 'op_indices', 'theta', 'grad_norm', 's2',
              'history', 'diag', 'pool_ops', 'screen', 'screen_frac',
              'screen_fallback', 'screen_sweep', 'orbsym', 'screen_grow', 'screen_state',
-             'n_grad'}
+             'n_grad', 'orbitals', 'mo_rotation', 'orbsym_active', 'no_occ'}
 
     def __init__(self, obdf=None, pool='GSD', select='grad', hot_start=True,
                  orbital_energies='active_fock', conv_tol=1e-4, conv_criterion='norm',
                  gtol=1e-5, max_cycle=200, diagnose=False, screen=None,
                  screen_frac=0.3, screen_fallback=0.1, screen_sweep=None,
-                 screen_grow=0.5, screen_state=None, orbsym=None):
+                 screen_grow=0.5, screen_state=None, orbsym=None, orbitals='obdf'):
         self.obdf = obdf
         if obdf is not None:
             self.verbose = obdf.verbose
@@ -490,6 +634,10 @@ class ADAPTVQE(lib.StreamObject):
         self.screen_grow = screen_grow
         self.screen_state = screen_state
         self.orbsym = orbsym
+        self.orbitals = orbitals
+        self.mo_rotation = None
+        self.orbsym_active = None
+        self.no_occ = None
 
         self._ints = None
         self.pool_ops = None
@@ -564,6 +712,11 @@ class ADAPTVQE(lib.StreamObject):
             raise ValueError("gradient screening needs select='grad'")
         if not 0. < self.screen_frac <= 1.:
             raise ValueError('screen_frac must be in (0, 1]')
+        if self.orbitals not in ('obdf', 'sym', 'nosym'):
+            raise ValueError(f'Unknown orbitals: {self.orbitals}')
+        if self.orbitals != 'obdf' and isinstance(self.orbital_energies, str) \
+                and self.orbital_energies == 'obmp2':
+            raise ValueError("orbital_energies='obmp2' needs orbitals='obdf'")
         if self.screen_sweep is not None and int(self.screen_sweep) < 1:
             raise ValueError('screen_sweep must be a positive integer or None')
         return self
@@ -579,7 +732,8 @@ class ADAPTVQE(lib.StreamObject):
             if isinstance(orbsym, str):
                 if orbsym != 'auto' or self.obdf is None:
                     raise ValueError("orbsym='auto' needs an OBDF object")
-                orbsym = obdf_active_orbsym(self.obdf)
+                orbsym = (self.orbsym_active if self.orbsym_active is not None
+                          else obdf_active_orbsym(self.obdf))
             if len(orbsym) != norb:
                 raise ValueError(f'orbsym must have {norb} entries')
             allowed = numpy.flatnonzero(point_group_mask(self.pool_ops, orbsym))
@@ -595,6 +749,9 @@ class ADAPTVQE(lib.StreamObject):
         if st.ndim == 4:
             t2 = sector_operator(t2_operator(st, nocc), norb, sec)
             st = expm_multiply(t2, ref)
+            if self.mo_rotation is not None:
+                # the amplitudes live in the OBDF orbitals: re-express t exactly
+                st = rotate_sector_state(st, self.mo_rotation, norb, (nocc, nocc), sec)
         if st.shape != ref.shape:
             raise ValueError('screen_state does not match the sector dimension')
         st = st / numpy.linalg.norm(st)
@@ -618,6 +775,18 @@ class ADAPTVQE(lib.StreamObject):
 
         fops = singlet_gsd_pool(norb) if self.pool == 'GSD' else singlet_sd_pool(norb, nocc)
         self.pool_ops = fops
+        self.mo_rotation = self.orbsym_active = self.no_occ = None
+        if self.orbitals != 'obdf':
+            if self.obdf is None:
+                raise ValueError(f"orbitals='{self.orbitals}' needs an OBDF object")
+            u, self.orbsym_active, self.no_occ = active_orbital_rotation(self.obdf,
+                                                                         self.orbitals)
+            self.mo_rotation = u
+            h1 = u.T @ h1 @ u
+            h2 = numpy.einsum('pqrs,pi,qj,rk,sl->ijkl', h2, u, u, u, u, optimize=True)
+            log.info('active orbitals: %s, irreps %s', self.orbitals, self.orbsym_active)
+            if self.no_occ is not None:
+                log.info('natural occupations %s', self.no_occ)
         sec = sector_basis(norb, nelec)
         hmat = sector_hamiltonian(h1, h2, sec)
         gens = [sector_operator(op, norb, sec) for op in fops]
