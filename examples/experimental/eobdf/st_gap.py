@@ -1,0 +1,225 @@
+'''Singlet-triplet gaps of small diradicals (cc-pVDZ, frozen core): eOBDF2/eOBDF3 (one-shot gamma
+from CASCI on RHF/ROHF orbitals, s=1) and SC-NEVPT2 vs frozen-core FCI (or DMRG).
+    python st_gap.py NAME out.json [ref=fci|dmrg|none] [geom=opt]
+Triplets: ROHF orbitals, high-spin.  Closed-shell singlets: RHF.  Open-shell singlets (1Delta):
+ROHF orbitals of the triplet of the same configuration (same geometry).'''
+import json
+import sys
+import time
+import warnings
+
+import numpy
+from pyscf import ao2mo, gto, lib, mcscf, mrpt, scf, symm
+
+from obdf2 import Downfold
+from obdf3 import ActiveSpace, bare3, build_exact, sym_eigh
+from oodf import build3
+
+warnings.simplefilter('ignore')
+lib.num_threads(2)
+
+
+def ah2(X):
+    def geom(r, th):
+        t = numpy.radians(th / 2)
+        return '%s 0 0 0; H 0 %.6f %.6f; H 0 %.6f %.6f' % (
+            X, r * numpy.sin(t), r * numpy.cos(t), -r * numpy.sin(t), r * numpy.cos(t))
+    return geom
+
+
+def diat(A, B):
+    return lambda r: '%s 0 0 0; %s 0 0 %.6f' % (A, B, r)
+
+
+C2V_AH2 = dict(group='C2v', cas_irrep={'A1': 3, 'B1': 1, 'B2': 2})
+C2V_AH = dict(group='C2v', cas_irrep={'A1': 3, 'B1': 1, 'B2': 1}, core_irrep={'A1': 1}, nfz=1, nact=(6, 5))
+D2H = {'Ag': 2, 'B1u': 2, 'B2u': 1, 'B3u': 1, 'B2g': 1, 'B3g': 1}
+# states: label -> (spin, geometry args, SCF occupation (irrep_nelec), target irrep)
+MOL = {
+    'CH2': dict(C2V_AH2, geom=ah2('C'), charge=0, nfz=1, core_irrep={'A1': 1}, nact=(6, 6),
+                states={'3B1': (2, (1.0753, 133.93), None, None),
+                        '1A1': (0, (1.1089, 101.89), None, 'A1')}),
+    'NH2+': dict(C2V_AH2, geom=ah2('N'), charge=1, nfz=1, core_irrep={'A1': 1}, nact=(6, 6),
+                 states={'3B1': (2, (1.03, 150.), None, None), '1A1': (0, (1.05, 108.), None, 'A1')}),
+    'SiH2': dict(C2V_AH2, geom=ah2('Si'), charge=0, nfz=5, core_irrep={'A1': 3, 'B1': 1, 'B2': 1},
+                 nact=(6, 6), states={'3B1': (2, (1.48, 118.), None, None),
+                                      '1A1': (0, (1.52, 92.), None, 'A1')}),
+    'PH2+': dict(C2V_AH2, geom=ah2('P'), charge=1, nfz=5, core_irrep={'A1': 3, 'B1': 1, 'B2': 1},
+                 nact=(6, 6), states={'3B1': (2, (1.41, 122.), None, None),
+                                      '1A1': (0, (1.43, 93.), None, 'A1')}),
+    'NH': dict(C2V_AH, geom=diat('N', 'H'), charge=0,
+               states={'3Sigma-': (2, (1.0362,), {'A1': (3, 3), 'B1': (1, 0), 'B2': (1, 0)}, None),
+                       '1Delta': (0, (1.0362,), {'A1': (3, 3), 'B1': (1, 0), 'B2': (1, 0)}, 'A1')}),
+    'OH+': dict(C2V_AH, geom=diat('O', 'H'), charge=1,
+                states={'3Sigma-': (2, (1.0289,), {'A1': (3, 3), 'B1': (1, 0), 'B2': (1, 0)}, None),
+                        '1Delta': (0, (1.0289,), {'A1': (3, 3), 'B1': (1, 0), 'B2': (1, 0)}, 'A1')}),
+    'NF': dict(group='C2v', geom=diat('N', 'F'), charge=0, nfz=2, nact=(12, 8),
+               cas_irrep={'A1': 4, 'B1': 2, 'B2': 2}, core_irrep={'A1': 2},
+               states={'3Sigma-': (2, (1.3170,), {'A1': (5, 5), 'B1': (2, 1), 'B2': (2, 1)}, None),
+                       '1Delta': (0, (1.3170,), {'A1': (5, 5), 'B1': (2, 1), 'B2': (2, 1)}, 'A1')}),
+    'O2': dict(group='D2h', geom=diat('O', 'O'), charge=0, nfz=2, nact=(12, 8), cas_irrep=D2H,
+               core_irrep={'Ag': 1, 'B1u': 1},
+               states={'3Sigmag-': (2, (1.2075,), {'Ag': (3, 3), 'B1u': (2, 2), 'B2u': (1, 1), 'B3u': (1, 1),
+                                                   'B2g': (1, 0), 'B3g': (1, 0)}, None),
+                       '1Deltag': (0, (1.2075,), {'Ag': (3, 3), 'B1u': (2, 2), 'B2u': (1, 1), 'B3u': (1, 1),
+                                                  'B2g': (1, 0), 'B3g': (1, 0)}, 'Ag')}),
+    'C2': dict(group='D2h', geom=diat('C', 'C'), charge=0, nfz=2, nact=(8, 8), cas_irrep=D2H,
+               core_irrep={'Ag': 1, 'B1u': 1},
+               states={'3Piu': (2, (1.3119,), {'Ag': (3, 2), 'B1u': (2, 2), 'B2u': (1, 1), 'B3u': (1, 0)},
+                                None),
+                       '1Sigmag+': (0, (1.2425,), {'Ag': 4, 'B1u': 4, 'B2u': 2, 'B3u': 2}, 'Ag')}),
+}
+
+
+def scf_state(name, label, geo=None):
+    m = MOL[name]
+    spin, g, occ, _ = m['states'][label]
+    g = geo if geo is not None else g
+    open_shell = spin > 0 or (occ is not None and any(isinstance(x, tuple) and x[0] != x[1]
+                                                        for x in occ.values()))
+    mol = gto.M(atom=m['geom'](*g), basis='cc-pvdz', symmetry=m['group'], charge=m['charge'],
+                spin=2 if open_shell else 0, verbose=0)
+    mf = (scf.ROHF if open_shell else scf.RHF)(mol)
+    if occ is not None:
+        mf.irrep_nelec = occ
+    mf.max_cycle = 200
+    mf.run(conv_tol=1e-11)
+    if not mf.converged:
+        mf = mf.newton().run(conv_tol=1e-11)
+    orbsym = symm.label_orb_symm(mol, mol.irrep_id, mol.symm_orb, mf.mo_coeff)
+    return mol, mf, numpy.asarray(orbsym)
+
+
+def target(name, label, mol, mf, orbsym):
+    spin, _, _, irrep = MOL[name]['states'][label]
+    if irrep is not None:
+        wfnsym = symm.irrep_name2id(mol.groupname, irrep)
+    else:
+        wfnsym = 0
+        for k in numpy.where(mf.mo_occ == 1)[0]:
+            wfnsym ^= orbsym[k]
+    return spin, int(wfnsym)
+
+
+def nelec(n, spin):
+    return ((n + spin) // 2, (n - spin) // 2)
+
+
+def fci_ref(name, label, geo=None):
+    m = MOL[name]
+    mol, mf, orbsym = scf_state(name, label, geo)
+    spin, wfnsym = target(name, label, mol, mf, orbsym)
+    ne = mol.nelectron - 2 * m['nfz']
+    fc = mcscf.CASCI(mf, mol.nao - m['nfz'], nelec(ne, spin))
+    fc.fcisolver.wfnsym = wfnsym
+    fc.fcisolver.conv_tol = 1e-10
+    fc.fcisolver.spin = spin
+    fc.fcisolver.max_cycle = 200
+    e = fc.kernel()[0]
+    ss = fc.fcisolver.spin_square(fc.ci, mol.nao - m['nfz'], nelec(ne, spin))[1]
+    return e, ss
+
+
+def active_orbitals(m, mc, mf):
+    '''[frozen core | active | virtual]: lowest orbitals per irrep, or a molecule-specific selector'''
+    if 'select' in m:
+        return m['select'](mc, mf)
+    return mcscf.sort_mo_by_irrep(mc, mf.mo_coeff, m['cas_irrep'], m['core_irrep'])
+
+
+def run(name, label, ref=None, geo=None, M=1500):
+    m = MOL[name]
+    nfz, (ncas_el, ncas) = m['nfz'], m['nact']
+    mol, mf, orbsym = scf_state(name, label, geo)
+    spin, wfnsym = target(name, label, mol, mf, orbsym)
+    nel = nelec(ncas_el, spin)
+    res = {'mol': name, 'state': label, 'wfnsym': wfnsym, 'spin': spin,
+           'geom': list(geo if geo is not None else m['states'][label][1]), 'E_scf': mf.e_tot}
+    t0 = time.time()
+    if ref == 'fci':
+        res['ref'], res['ref_s2'] = fci_ref(name, label, geo)
+    elif ref == 'dmrg':
+        from dmrg_eff import solve
+        cas = mcscf.CASCI(mf, mol.nao - nfz, mol.nelectron - 2 * nfz)
+        C = mf.mo_coeff
+        h1, ecore = cas.get_h1eff(C)
+        n = mol.nao - nfz
+        g2 = ao2mo.restore(1, ao2mo.full(mol, C[:, nfz:]), n)
+        res['ref'] = solve(h1, g2, ecore, n, mol.nelectron - 2 * nfz, orbsym[nfz:], M=M,
+                           tag='%s_%s' % (name, label), spin=spin, wfnsym=wfnsym)[0]
+    res['t_ref'] = time.time() - t0
+    # CASCI on SCF orbitals -> gamma -> active natural orbitals
+    cas = mcscf.CASCI(mf, ncas, nel)
+    C = active_orbitals(m, cas, mf)
+    cas.fcisolver.wfnsym = wfnsym
+    cas.fcisolver.spin = spin
+    cas.fcisolver.conv_tol = 1e-12
+    cas.kernel(C)
+    res['CASCI'] = cas.e_tot
+    dm = cas.fcisolver.make_rdm1(cas.ci, ncas, nel)
+    osym = numpy.asarray(symm.label_orb_symm(mol, mol.irrep_id, mol.symm_orb, C))
+    osa = osym[nfz:nfz + ncas]
+    occ, U = sym_eigh(dm, osa)
+    C = C.copy()
+    C[:, nfz:nfz + ncas] = C[:, nfz:nfz + ncas].dot(U)
+    asp = ActiveSpace(ncas, nel, osa, wfnsym)
+    df = Downfold(mol, C, nfz, ncas, ncas_el)
+    df.frozen = nfz
+    ts = spin / 2.
+    res['eOBDF2'] = asp.solve(*build_exact(df, occ, s=1., keep3=False)[:3], None, target_s=ts)[0]
+    c, h, v, w3 = build3(df, occ, 1., singles1=True, singles2=True, keep3=True)
+    dc, dh, dv = bare3(w3, df.occupations(occ)[df.act])
+    e3, vec, _ = asp.solve(c - dc, h - dh, v - dv, None, target_s=ts)
+    res['eOBDF3'] = e3
+    w = w3 if 3 in asp.a else None
+    res['eOBDF3+<W3>'] = e3 + vec.dot(asp.operator(dc, dh, dv, w)).dot(vec)
+    res['n'] = occ.tolist()
+    # CASSCF + SC-NEVPT2 (frozen core), started from the same orbitals
+    mc = mcscf.CASSCF(mf, ncas, nel)
+    mc.fcisolver.wfnsym = wfnsym
+    mc.fcisolver.spin = spin
+    mc.conv_tol = 1e-9
+    mc.max_cycle_macro = 100
+    mc.kernel(active_orbitals(m, mc, mf))
+    res['CASSCF'] = mc.e_tot
+    res['CASSCF_conv'] = bool(mc.converged)
+    nv = mrpt.NEVPT(mc)
+    nv.frozen = nfz
+    res['NEVPT2'] = mc.e_tot + nv.kernel()
+    res['t'] = time.time() - t0
+    return res
+
+
+def optimise(name, label, tol=1e-4):
+    '''frozen-core FCI geometry (r, theta) of an AH2 state'''
+    from scipy.optimize import minimize
+    x0 = numpy.array(MOL[name]['states'][label][1])
+    f = lambda x: fci_ref(name, label, tuple(x))[0]
+    r = minimize(f, x0, method='Nelder-Mead',
+                 options=dict(xatol=tol, fatol=1e-9, initial_simplex=[x0, x0 + [.02, 0], x0 + [0, 2.]]))
+    return tuple(float(x) for x in r.x), float(r.fun)
+
+
+if __name__ == '__main__':
+    name, out = sys.argv[1], sys.argv[2]
+    ref = sys.argv[3] if len(sys.argv) > 3 else 'fci'
+    opt = len(sys.argv) > 4 and sys.argv[4] == 'opt'
+    res = []
+    for label in MOL[name]['states']:
+        geo = None
+        if opt:
+            geo, efci = optimise(name, label)
+            print('%s %s FCI geometry r=%.4f theta=%.2f E=%.10f' % (name, label, geo[0], geo[1], efci),
+                  flush=True)
+        r = run(name, label, ref=None if ref == 'none' else ref, geo=geo)
+        res.append(r)
+        print(json.dumps(r), flush=True)
+        json.dump(res, open(out, 'w'), indent=1)
+    t, s = (res[0], res[1]) if res[0]['spin'] == 2 else (res[1], res[0])
+    print('%s gap E(S)-E(T) kcal/mol' % name)
+    for k in ('ref', 'CASCI', 'CASSCF', 'NEVPT2', 'eOBDF2', 'eOBDF3', 'eOBDF3+<W3>'):
+        if k in t and k in s:
+            g = (s[k] - t[k]) * 627.5095
+            err = '' if 'ref' not in t else '  errT %7.2f errS %7.2f mEh  gap err %6.2f' % (
+                (t[k] - t['ref']) * 1e3, (s[k] - s['ref']) * 1e3, g - (s['ref'] - t['ref']) * 627.5095)
+            print('%-12s %8.3f%s' % (k, g, err), flush=True)
