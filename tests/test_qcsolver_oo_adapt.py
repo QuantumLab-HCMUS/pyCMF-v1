@@ -78,3 +78,27 @@ def test_triplet_uobdf_common_basis_spin_pure():
     e = av.kernel()
     assert abs(av.s2 - 2.0) < 1e-8
     assert av.e_fci - 1e-9 < e < av.e_fci + 2e-3
+
+
+def test_shot_noise_selection():
+    mf = _h4(r=1.2)
+    cas = mcscf.CASCI(mf, 4, 4)
+    h1, ecore = cas.get_h1eff()
+    h2 = cas.get_h2eff()
+    exact = ADAPTVQE.from_integrals(h1, h2, ecore, (2, 2), verbose=0)
+    exact.kernel()
+    # huge shot count = exact selection
+    big = ADAPTVQE.from_integrals(h1, h2, ecore, (2, 2), shots=10**14, shot_seed=0, verbose=0)
+    big.kernel()
+    assert big.op_indices == exact.op_indices
+    assert abs(big.e_tot - exact.e_tot) < 1e-9
+    assert big.n_shots == big.n_grad * 10**14
+    # reproducible with a seed; few shots stop earlier (gradient below the noise)
+    runs = []
+    for _ in range(2):
+        av = ADAPTVQE.from_integrals(h1, h2, ecore, (2, 2), shots=100, shot_seed=3, verbose=0)
+        av.kernel()
+        runs.append(av)
+    assert runs[0].op_indices == runs[1].op_indices
+    assert len(runs[0].op_indices) <= len(exact.op_indices)
+    assert runs[0].e_est_err > 0

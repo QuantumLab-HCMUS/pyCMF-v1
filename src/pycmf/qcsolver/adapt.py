@@ -657,6 +657,16 @@ class ADAPTVQE(lib.StreamObject):
             orbitals (rotated with them); default from ``obdf.mp``
         orbitals : 'obdf' (default), 'sym' or 'nosym' (see the module notes);
             the last two need ``obdf`` and a molecule in the PySCF symmetry frame
+        shots : None (exact gradients) or the number of shots per measured
+            gradient: each g_k gets Gaussian noise of variance Var(C_k)/shots,
+            C_k = [H, A_k], the variance of an ideal (single-observable)
+            measurement, i.e. a lower bound for a Pauli-grouped estimator.  The
+            amplitudes are still optimised exactly (statevector), so only the
+            operator selection and the stopping test see shot noise.
+        shot_seed : seed of the shot-noise generator
+        conv_noise : with ``shots``, stop when |g| < max(conv_tol, conv_noise *
+            sqrt(sum_k Var(C_k)/shots)) over the measured generators, i.e. when the
+            measured gradient cannot be told apart from shot noise
 
     Saved results:
         e_tot, e_cas : total and active-space energies
@@ -669,6 +679,9 @@ class ADAPTVQE(lib.StreamObject):
         history : one dict per added operator (nops, e_tot, grad_norm measured
             before the addition, index, nit, n_grad)
         n_grad : total number of generator gradients measured
+        n_shots : total shots spent on gradients (n_grad * shots) or None
+        e_est, e_est_err : with ``shots``, a shot-noise estimate of e_tot with the
+            same number of shots and its standard deviation sqrt(Var(H)/shots)
         psi : final state as a sector vector (see :func:`sector_to_civec`)
         mo_rotation : active-orbital rotation U (phi' = phi U) or None
         orbsym_active : irrep ids of the rotated active orbitals or None
@@ -710,6 +723,12 @@ class ADAPTVQE(lib.StreamObject):
         'orbsym_active',
         'no_occ',
         'psi',
+        'shots',
+        'shot_seed',
+        'conv_noise',
+        'n_shots',
+        'e_est',
+        'e_est_err',
     }
 
     def __init__(
@@ -732,6 +751,9 @@ class ADAPTVQE(lib.StreamObject):
         screen_state=None,
         orbsym=None,
         orbitals='obdf',
+        shots=None,
+        shot_seed=None,
+        conv_noise=3.0,
     ):
         self.obdf = obdf
         if obdf is not None:
@@ -757,6 +779,10 @@ class ADAPTVQE(lib.StreamObject):
         self.screen_state = screen_state
         self.orbsym = orbsym
         self.orbitals = orbitals
+        self.shots = shots
+        self.shot_seed = shot_seed
+        self.conv_noise = conv_noise
+        self.n_shots = self.e_est = self.e_est_err = None
         self.mo_rotation = None
         self.orbsym_active = None
         self.no_occ = None
@@ -963,6 +989,21 @@ class ADAPTVQE(lib.StreamObject):
         allowed, top = self._screening(gens, hmat, ref, norb, nocc, sec, log)
         n_grad = 0
         prev_best = None
+        if self.shots is not None and self.select != 'grad':
+            raise ValueError("shot noise is implemented for select='grad'")
+        rng = numpy.random.default_rng(self.shot_seed)
+
+        def measure(idx, psi, sig):
+            """(gradients of the generators idx, sum of their shot-noise variances)"""
+            if self.shots is None:
+                return numpy.array([2.0 * sig.dot(gens[k].dot(psi)) for k in idx]), 0.0
+            g = numpy.empty(len(idx))
+            var = numpy.empty(len(idx))
+            for n, k in enumerate(idx):
+                v = hmat.dot(gens[k].dot(psi)) - gens[k].dot(sig)  # [H, A_k] |psi>
+                g[n] = psi.dot(v)
+                var[n] = max(v.dot(v) - g[n] ** 2, 0.0) / self.shots
+            return g + rng.normal(size=len(idx)) * numpy.sqrt(var), float(var.sum())
 
         psi = ref
         theta = []  # newest operator first, as in the ansatz product
@@ -979,30 +1020,35 @@ class ADAPTVQE(lib.StreamObject):
                 # measure the screened candidates; the whole allowed set when they
                 # look exhausted or the run would stop
                 cand = numpy.array(sorted(top | set(chosen)))
-                gs[cand] = [2.0 * sig.dot(gens[k].dot(psi)) for k in cand]
+                gs[cand], nvar = measure(cand, psi, sig)
                 n_step = cand.size
                 best = abs(gs[cand]).max()
                 sweep = self.screen_sweep is not None and (it + 1) % int(self.screen_sweep) == 0
+                thr = max(self.conv_tol, self.conv_noise * numpy.sqrt(nvar))
                 if (
                     sweep
                     or (prev_best is not None and best < self.screen_fallback * prev_best)
-                    or numpy.sqrt(gs.dot(gs)) < self.conv_tol
+                    or numpy.sqrt(gs.dot(gs)) < thr
                 ):
                     rest = numpy.setdiff1d(allowed, cand)
-                    gs[rest] = [2.0 * sig.dot(gens[k].dot(psi)) for k in rest]
+                    gs[rest], nvar_rest = measure(rest, psi, sig)
+                    nvar += nvar_rest
                     n_step += rest.size
                     if self.screen_sweep is not None:
                         ga = abs(gs[allowed])
                         top.update(allowed[ga >= self.screen_grow * ga.max()].tolist())
             else:
-                gs[allowed] = [2.0 * sig.dot(gens[k].dot(psi)) for k in allowed]
+                gs[allowed], nvar = measure(allowed, psi, sig)
                 n_step = allowed.size
             n_grad += n_step
             prev_best = abs(gs).max()
             norm = float(numpy.sqrt(gs.dot(gs)))
             var = float(sig.dot(sig)) - e_cas**2
             crit = norm if self.conv_criterion == 'norm' else abs(var)
-            if crit < self.conv_tol:
+            tol = self.conv_tol
+            if self.shots is not None and self.conv_criterion == 'norm':
+                tol = max(tol, self.conv_noise * numpy.sqrt(nvar))
+            if crit < tol:
                 self.converged = True
                 break
             if it == self.max_cycle:
@@ -1058,6 +1104,12 @@ class ADAPTVQE(lib.StreamObject):
         self.diag = diag
         self.n_grad = n_grad
         self.psi = psi
+        if self.shots is not None:
+            self.n_shots = int(n_grad * self.shots)
+            sig = hmat.dot(psi)
+            var_h = max(float(sig.dot(sig)) - e_cas**2, 0.0)
+            self.e_est_err = float(numpy.sqrt(var_h / self.shots))
+            self.e_est = self.e_tot + float(rng.normal()) * self.e_est_err
         s2 = sector_operator(s_squared_operator(norb), norb, sec)
         self.s2 = float(psi.dot(s2.dot(psi)))
         log.note(
