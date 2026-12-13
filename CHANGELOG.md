@@ -39,6 +39,21 @@ Rewrite of the molecular methods on a common core, prepared for publication.
   against exact e^{T - T^dag} Phi in the FCI space.  59 tests on BH/cc-pVDZ and H2O/6-31G
   against an FCI oracle (`tests/noci_pt`), examples and analysis scripts in
   `examples/noci_pt`, theory note in `docs/noci_pt`.
+### Added (qcsolver OO-ADAPT + OBDF, branch qcsolver-oo-adapt-obdf)
+* `qcsolver/oo_adapt.py`: orbital-optimised ADAPT-VQE on the bare Hamiltonian, then one
+  OBDF downfolding at the OO orbitals and ADAPT-VQE on H_OBDF (`OOADAPTOBDF`).
+  `ADAPTCASSolver` is a PySCF CASSCF active-space solver that runs ADAPT-VQE (RDMs of the
+  ADAPT state; no classical CI response in the micro iterations).  `obdf_at_orbitals`
+  canonicalises given orbitals with the OBMP2 F-bar inside [core | act-occ | act-vir | ext]
+  per spin and builds OBDF once (ROBDF for closed shells, UOBDF for ROHF/UHF);
+  `active_integrals` expresses an unrestricted OBDF active Hamiltonian in common active
+  orbitals (spin-dependent h1, bare h2).  H4/6-31G CAS(4,4): OO-ADAPT = CASSCF to 2e-9 Ha.
+* `ADAPTVQE`: high-spin open shells (n_alpha > n_beta) with the GSD pool and gradient
+  selection, and spin-dependent h1 of shape (2, n, n) (state kept spin pure; `e_fci` is the
+  unconstrained exact energy).  `sector_to_civec`; the final state is saved as `psi`.
+* Examples `examples/qcsolver/oo_adapt_obdf_h4.py` (OBDF screening on H_OBDF) and
+  `examples/qcsolver/st_gap_oo_adapt_obdf.py` (AH2 singlet-triplet gaps, cc-pVDZ CAS(6,6);
+  CH2 gap 11.80 kcal/mol with OO-ADAPT + OBDF vs 11.68 frozen-core FCI, 13.15 NEVPT2).
 
 ### Added (qcsolver ADAPT-VQE, branch adapt-symorb)
 * `ADAPTVQE(orbitals='sym'|'nosym')`: solve the OBDF Hamiltonian in the symmetry-adapted

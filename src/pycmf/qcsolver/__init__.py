@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-'''
+"""
 Quantum-circuit solvers for active-space Hamiltonians produced by OBDF.
 
 The ``qcsolver`` subpackage maps the downfolded Hamiltonian onto qubits
@@ -49,13 +49,17 @@ spa
 adapt
     ADAPT-VQE with spin-adapted fermionic pools (SD, GSD) and operator
     selection by gradient or by the curvature H_kk (two-level model).
+oo_adapt
+    OO-ADAPT-VQE on the bare Hamiltonian (ADAPT as the CASSCF solver), one
+    OBDF downfolding at the optimised orbitals, ADAPT-VQE on H_OBDF with OBDF
+    gradient screening (closed shells and high-spin open shells).
 sqd
     OBDF-Guide SQD (two-phase configuration recovery guided by the OBMP2
     amplitudes) and the original SQD baseline; needs ``qiskit-addon-sqd``.
     Import it as ``from pycmf.qcsolver import sqd``.
 lucj
     LUCJ circuits, noise model and Aer sampling for SQD; needs ``ffsim``.
-'''
+"""
 
 from pycmf.qcsolver.vqe import VQE
 from pycmf.qcsolver.adapt import ADAPTVQE
@@ -63,5 +67,14 @@ from pycmf.qcsolver.mapping import casci_guided_mapping, compute_locality
 from pycmf.qcsolver.ansatz import hea_brick
 from pycmf.qcsolver.spa import SPAOO, obdf_active_space, pair_orbitals, bare_integrals
 
-__all__ = ['VQE', 'ADAPTVQE', 'casci_guided_mapping', 'compute_locality', 'hea_brick', 'SPAOO',
-           'obdf_active_space', 'pair_orbitals', 'bare_integrals']
+__all__ = [
+    'VQE',
+    'ADAPTVQE',
+    'casci_guided_mapping',
+    'compute_locality',
+    'hea_brick',
+    'SPAOO',
+    'obdf_active_space',
+    'pair_orbitals',
+    'bare_integrals',
+]
