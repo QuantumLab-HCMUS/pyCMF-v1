@@ -9,6 +9,15 @@ and this project adheres to Semantic Versioning.
 
 Rewrite of the molecular methods on a common core, prepared for publication.
 
+### Added (NOCI with first-order T2 states, `pycmf.mol.noci_pt`, transition-dipoles project)
+* NOCI over the basis Psi_I = Phi_I + T_I Phi_I, T_I the first-order OBMP2/O2BMP2 amplitude
+  of each state.  Exact S/H/mu over the 2N x 2N [P | Q] space through a generalized Wick
+  engine; zero-overlap pairs by analytic continuation on a circle.  Models bare, ovl_sym
+  (= current `noci`), pt2_half, pt2_ovl, psi_mu1, psi, ext, psi_norm; `exp_fci` checks
+  against exact e^{T - T^dag} Phi in the FCI space.  59 tests on BH/cc-pVDZ and H2O/6-31G
+  against an FCI oracle (`tests/noci_pt`), examples and analysis scripts in
+  `examples/noci_pt`, theory note in `docs/noci_pt`.
+
 ### Added (qcsolver ADAPT-VQE, branch adapt-symorb)
 * `ADAPTVQE(orbitals='sym'|'nosym')`: solve the OBDF Hamiltonian in the symmetry-adapted
   OBMP2 orbitals (Loewdin projection; OBMP2 mixes degenerate pairs such as the pi orbitals

@@ -1,0 +1,270 @@
+% !TEX program = xelatex
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage{babel}
+\babelprovide[main,import]{vietnamese}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black,citecolor=blue!50!black]{hyperref}
+\usepackage{url}\def\UrlBreaks{\do\/\do-\do_\do\.}
+\setlength{\emergencystretch}{3em}
+\captionsetup{font=small,labelfont=bf,width=0.95\linewidth}
+\setlist{itemsep=2pt,topsep=4pt}
+\newcommand{\mua}{\ensuremath{e\,a_0}}
+\newcommand{\bra}[1]{\ensuremath{\langle #1|}}
+\newcommand{\ket}[1]{\ensuremath{|#1\rangle}}
+\newcommand{\braket}[2]{\ensuremath{\langle #1|#2\rangle}}
+\newcommand{\fbar}{\ensuremath{\bar f}}
+\definecolor{boxbg}{gray}{0.95}
+\newcommand{\keybox}[1]{\par\noindent\colorbox{boxbg}{\parbox{\dimexpr\linewidth-2\fboxsep}{#1}}\par}
+
+\title{\textbf{NOCI giữa các hàm sóng tương quan bậc một của trạng thái riêng (OBMP2/MP1)}\\[4pt]
+\large Lý thuyết, cài đặt đã kiểm chứng bằng FCI, demo và hướng dẫn cho sinh viên}
+\author{Tài liệu giao việc nội bộ --- gói code \path{noci_pt/}}
+\date{12/12/2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Trong NOCI hiện tại, mỗi hàm cơ sở là một định thức $\Phi_I$ với orbital OBMP2/O2BMP2 tối ưu theo trạng thái. Tương quan chỉ đi vào qua orbital và qua các hiệu chỉnh vô hướng của năng lượng, còn moment chuyển tiếp vẫn được tính giữa các định thức ``trần''.
+
+Tài liệu này dùng các hàm tương quan bậc một $\Psi_I=(1+T_I)\Phi_I$ làm cơ sở NOCI, với $T_I$ là biên độ OBMP2 (hoặc MP1) của chính trạng thái $I$. Mọi phần tử ma trận $\bra{\Phi_I}[T_I^\dagger]\,\hat X\,[T_J]\ket{\Phi_J}$ ($\hat X=1,\hat H,\hat\mu$) giữa các định thức không trực giao được tính bằng một engine định lý Wick suy rộng. Engine sinh các phép co một cách tự động và xử lý cả cặp có overlap bằng 0 bằng thác triển giải tích trên một vòng tròn phức.
+
+Kết quả kiểm chứng: engine khớp với nhúng FCI chính xác tới $\lesssim10^{-11}$ trên \emph{mọi} cặp và mọi khối, với hai hệ (BH/cc-pVDZ, H$_2$O/6-31G) và ba loại orbital (O2BMP2, OBMP2, HF). Trên BH, mô hình biến phân \texttt{psi} giảm sai số $|\mu|$ của trạng thái $\Pi$ từ 0,20 xuống 0,14~\mua{} và sai số năng lượng từ $-0{,}28$ xuống $-0{,}12$~eV so với \texttt{overlap\_symmetric}. Ngược lại, các mô hình nhiễu loạn chỉ dùng khối bậc một (\texttt{pt2\_*}) gần như không sửa được $|\mu|$. Trên H$_2$O, NH$_3$ và CH$_2$O/cc-pVDZ so với CC3 (21 nhóm trạng thái), \texttt{psi} giảm MAE $|\mu|$ từ 0,051 xuống 0,014~\mua{} và MAE năng lượng từ 0,153 xuống 0,139~eV; riêng CH$_2$O năng lượng không cải thiện (0,208 lên 0,226~eV) do bị hạ thấp hệ thống (Mục~\ref{sec:demo}). Hàm $\Psi_I$ là dạng tuyến tính hoá của hàm sóng OBMP2 $e^{T_I-T_I^\dagger}\Phi_I$. NOCI trên $e^{T_I-T_I^\dagger}\Phi_I$ chính xác (dựng trong không gian FCI cho BH và H$_2$O/6-31G) chỉ đổi $|\mu|$ dưới 0,005~\mua{} và năng lượng 0,02--0,06~eV, không theo một chiều cố định, nên dạng tuyến tính hoá là đủ (Mục~\ref{sec:exp}). Đây mới là demo; benchmark đầy đủ là việc của sinh viên.
+\end{abstract}
+
+\tableofcontents
+
+%======================================================================
+\section{Bối cảnh và động cơ}
+%======================================================================
+Benchmark hiện có (17 phân tử ở cc-pVDZ, 16 ở cc-pVTZ, tham chiếu CC3) cho ba kết luận:
+\begin{enumerate}
+\item NOCI giảm sai số $|\mu|$ của các định thức đơn kênh (1c) khoảng một nửa, từ khoảng $0{,}19$ xuống khoảng $0{,}08$~\mua.
+\item Trên cùng tập kênh và cùng tập state (70 state, 16 phân tử, cc-pVDZ), NOCI dùng orbital HF có MAE $E$ là $0{,}62$~eV, còn NOCI dùng orbital O2BMP2 là $0{,}18$~eV. Với $|\mu|$, hai bên gần như bằng nhau ($0{,}089$ so với $0{,}073$~\mua). Khoảng tin cậy 95\% của hiệu là $[-0{,}003;\,0{,}046]$, tức là chứa 0.
+\item Hamiltonian hiệu dụng \texttt{overlap\_symmetric} hầu như không làm đổi $|\mu|$ so với \texttt{bare}. Nó chỉ sửa năng lượng.
+\end{enumerate}
+Nguyên nhân nằm ở cấu trúc của mô hình. Moment chuyển tiếp NOCI là
+\[\mu_{0k}=\sum_{IJ}c_{I0}c_{Jk}\bra{\Phi_I}\hat\mu\ket{\Phi_J}.\]
+Mô hình hiện tại chỉ thay đổi các hệ số $c$ (qua $H$), còn các phần tử $\bra{\Phi_I}\hat\mu\ket{\Phi_J}$ không chứa tương quan. Trong lý thuyết CC, phần lớn hiệu chỉnh tương quan cho moment chuyển tiếp đến từ các số hạng chứa $T_2$. Muốn tương quan ảnh hưởng tới $|\mu|$ một cách có hệ thống, hàm sóng tương quan phải vào thẳng cơ sở NOCI.
+
+%======================================================================
+\section{Ký hiệu và các thành phần đã có}
+%======================================================================
+\subsection{Định thức theo trạng thái và biên độ bậc một}
+Mỗi hàm cơ sở $I$ (trạng thái cơ bản \texttt{GS} hoặc kênh $h\!\to\!p$ với spin $\alpha$ hay $\beta$) là một định thức kiểu UHF $\Phi_I$. Orbital của nó tự nhất quán với toán tử Fock tương quan $\fbar^{(I)} = f^{(I)} + v^{(I)}_{\mathrm{OBMP2}}$. Ở trạng thái hội tụ, $\fbar^{(I)}$ chéo khối giữa không gian bị chiếm và không gian ảo. Chéo hóa từng khối cho orbital chính tắc $C_I=[B_I\,|\,V_I]$ và năng lượng $\epsilon^{(I)}$ (\path{amplitudes.canonical_orbitals}). Biên độ bậc một dùng đúng quy ước của pyCMF:
+\begin{align}
+t^{(I)}_{iajb} &= c\,\frac{(ia|jb)}{\epsilon_i-\epsilon_a+\epsilon_j-\epsilon_b}, &
+c&=\begin{cases}c_{ss}&\text{cùng spin}\\ c_{os}&\text{khác spin}\end{cases},\\
+\bar t_{iajb} &= t_{iajb}-t_{ibja}\ \ (\text{cùng spin}), & \bar t&=t\ \ (\text{khác spin}).
+\end{align}
+OBMP2 dùng $c_{os}=c_{ss}=1$. O2BMP2 dùng $c_{ss}=0$ và $c_{os}=1{,}2$. Với định thức HF (MOM-UHF), $\fbar=f$ và $t$ là biên độ MP1. Toán tử kích thích đôi là
+\begin{equation}
+T_I=\tfrac14\sum_{\sigma}\sum_{iajb}\bar t^{\sigma\sigma}_{iajb}\,\hat a^\dagger_{a\sigma}\hat a^\dagger_{b\sigma}\hat a_{j\sigma}\hat a_{i\sigma}
++\sum_{ia\in\alpha,\,jb\in\beta}t^{\alpha\beta}_{iajb}\,\hat a^\dagger_{a\alpha}\hat a^\dagger_{b\beta}\hat a_{j\beta}\hat a_{i\alpha},
+\end{equation}
+với các toán tử định nghĩa trong orbital của chính $\Phi_I$. Một số hạng $\hat a^\dagger_a\hat a^\dagger_b\hat a_j\hat a_i\ket{\Phi_I}$ là định thức nhận được khi thay cột $i$ bởi $a$ và cột $j$ bởi $b$ \emph{tại chỗ}.
+
+\subsection{Các Hamiltonian NOCI hiện có trong pyCMF}
+Với $S_{IJ}=\braket{\Phi_I}{\Phi_J}$ và $H^{\mathrm{bare}}_{IJ}=\bra{\Phi_I}\hat H\ket{\Phi_J}$:
+\begin{itemize}
+\item \texttt{bare}: $H=H^{\mathrm{bare}}$.
+\item \texttt{overlap\_symmetric} (viết tắt \texttt{ovl\_sym}): $H_{IJ}=H^{\mathrm{bare}}_{IJ}+\tfrac12(D_I+D_J)S_{IJ}$ với $D_I=E_I-H^{\mathrm{bare}}_{II}$. Đây là dạng hiệu chỉnh của MSDFT và của Lemke--Kussmann--Ochsenfeld (2025).
+\item \texttt{state\_specific\_fock}: ghép qua toán tử Fock tương quan trung bình $\tfrac12(\fbar_I+\fbar_J)$.
+\end{itemize}
+Trong cả ba mô hình, toán tử $\hat\mu$ chỉ tác dụng giữa các $\Phi$.
+
+%======================================================================
+\section{Phương pháp}
+%======================================================================
+\subsection{Không gian $2N$ và các khối ma trận}
+Gọi $P=\{\Phi_I\}$ và $Q=\{T_I\Phi_I\}$, $I=1..N$. Mọi mô hình được dựng từ các khối của ba ma trận $2N\times2N$ là $\mathbf S$, $\mathbf H$, $\bm\mu$:
+\begin{equation}
+X^{PP}_{IJ}=\bra{\Phi_I}\hat X\ket{\Phi_J},\quad
+X^{PQ}_{IJ}=\bra{\Phi_I}\hat X\,T_J\ket{\Phi_J},\quad
+X^{QP}_{IJ}=\bra{\Phi_I}T_I^\dagger\hat X\ket{\Phi_J},\quad
+X^{QQ}_{IJ}=\bra{\Phi_I}T_I^\dagger\hat X\,T_J\ket{\Phi_J}.
+\end{equation}
+Ở đây $\hat H$ gồm cả năng lượng đẩy hạt nhân, còn $\hat\mu=-\hat{\bm r}$ là phần electron (gốc tọa độ 0).
+
+\subsection{Quan hệ với hàm sóng OBMP2 $e^{\hat A_I}\Phi_I$}\label{sec:expA}
+Hàm sóng OBMP2 của trạng thái $I$ là $\ket{\Psi^{\mathrm{OBMP2}}_I}=e^{\hat A_I}\ket{\Phi_I}$ với $\hat A_I=T_I-T_I^\dagger$ phản Hermite (nên $e^{\hat A_I}$ unita). Vì $T_I^\dagger\ket{\Phi_I}=0$ và $T_I\ket{\Phi_I}$ chỉ chứa kích thích đôi so với $\Phi_I$, ta có $T_I^\dagger T_I\ket{\Phi_I}=n_I\ket{\Phi_I}$ với $n_I=\braket{T_I\Phi_I}{T_I\Phi_I}=S^{QQ}_{II}$. Khai triển đến bậc hai:
+\begin{equation}
+e^{\hat A_I}\ket{\Phi_I}=\Bigl(1-\tfrac{n_I}{2}\Bigr)\ket{\Phi_I}+T_I\ket{\Phi_I}+\tfrac12T_I^2\ket{\Phi_I}+O(T^3).
+\end{equation}
+Hàm $\Psi_I=\Phi_I+T_I\Phi_I$ dùng trong tài liệu này là khai triển trên \emph{cắt ở bậc một}, tức dạng tuyến tính hoá của hàm sóng OBMP2. Nó bỏ hai số hạng bậc hai:
+\begin{enumerate}[nosep]
+\item hệ số chuẩn hoá $-\tfrac{n_I}{2}\Phi_I$. Số hạng này thay đổi tỉ trọng của $\Phi_I$ so với $T_I\Phi_I$ trong mỗi hàm, nên ảnh hưởng tới các phần tử chéo giữa các trạng thái. Nó dùng lại đúng các khối đã có (mô hình \texttt{psi\_norm}, chi phí như \texttt{psi});
+\item kích thích bốn không liên kết $\tfrac12T_I^2\Phi_I$. Đưa số hạng này vào engine Wick cần các khối mới như $\bra{\Phi_I}T_I^{\dagger2}\hat X\,T_J^2\ket{\Phi_J}$, với tới 8 toán tử tạo/huỷ ở mỗi phía, đắt hơn khối $QQ$ hiện tại 1--2 bậc độ lớn.
+\end{enumerate}
+Trước khi đầu tư vào (ii), Mục~\ref{sec:exp} kiểm tra trực tiếp: NOCI trên $e^{\hat A_I}\Phi_I$ \emph{chính xác}, dựng trong không gian FCI cho các hệ nhỏ.
+
+\subsection{Các mô hình (\texttt{models.py})}
+\begin{description}
+\item[\texttt{psi}] NOCI biến phân trên $\Psi_I=\Phi_I+T_I\Phi_I$: $X=X^{PP}+X^{PQ}+X^{QP}+X^{QQ}$. Tương quan đi vào cả $H$, $S$ lẫn $\mu$.
+\item[\texttt{ext}] NOCI trên toàn bộ $2N$ hàm $P\cup Q$. Đây là giới hạn tốt nhất của không gian này, dùng để chẩn đoán.
+\item[\texttt{pt2\_half}] Cắt ở bậc một trong phần ghép: $X=X^{PP}+\tfrac12(X^{PQ}+X^{QP})$. Mô hình này không cần khối $QQ$.
+\item[\texttt{pt2\_ovl}] Như \texttt{pt2\_half}, nhưng dịch đường chéo về năng lượng trạng thái đã lưu theo cách của \texttt{ovl\_sym}.
+\item[\texttt{psi\_norm}] NOCI biến phân trên $\Psi_I=(1-\tfrac{n_I}{2})\Phi_I+T_I\Phi_I$, $n_I=S^{QQ}_{II}$ (Mục~\ref{sec:expA}). Dựng từ cùng các khối như \texttt{psi}.
+\item[\texttt{psi\_mu1}] Như \texttt{psi}, nhưng bỏ $\mu^{QQ}$. Mô hình này chỉ dùng để chẩn đoán.
+\end{description}
+Phương trình $\mathbf H\mathbf c=\mathbf S\mathbf c E$ được giải bằng trực giao hóa chính tắc, bỏ các trị riêng của $\mathbf S$ dưới $10^{-7}$. Ta có $\bm\mu_{0k}=\mathbf c_0^{T}\bm\mu\,\mathbf c_k$ và $f_{0k}=\tfrac23\Delta E_{0k}|\bm\mu_{0k}|^2$. Các nghiệm trực giao với nhau theo $\mathbf S$, nên $\bm\mu_{0k}$ không phụ thuộc gốc tọa độ.
+
+\subsection{Quan hệ với các phương pháp đã công bố}
+NOCI-MP2 (Yost \& Head-Gordon 2016) và NOCI-PT2 (Burton \& Thom 2020) bổ sung tương quan bậc hai cho NOCI dựng từ định thức HF. Mô hình \texttt{pt2\_half} với orbital HF gần với NOCI-MP2 kiểu ``nhiễu loạn rồi chéo hóa''. MSDFT và Lemke \textit{et al.} (2025) dùng hiệu chỉnh vô hướng có trọng số overlap, tương đương \texttt{ovl\_sym}. Điểm khác của đề xuất này:
+\begin{itemize}
+\item mỗi hàm cơ sở là một cặp \emph{tự nhất quán} (orbital và $T_2$ của OBMP2 theo trạng thái);
+\item mô hình biến phân đầy đủ (\texttt{psi}) được tính chính xác;
+\item tính chất chuyển tiếp được benchmark một cách có hệ thống với CC3.
+\end{itemize}
+
+%======================================================================
+\section{Phần tử ma trận giữa các hàm không trực giao}
+%======================================================================
+\subsection{Ví dụ dẫn nhập: khung Thouless và $S^{PQ}$}
+Xét một spin. Gọi $A$ là orbital bị chiếm của $\Phi_I$, và $C_J=[B|V]$ là bộ orbital trực chuẩn đầy đủ của $\Phi_J$. Đặt $X=B^{T}SA$, $Y=V^{T}SA$ và $z=YX^{-1}$. Nếu $X$ khả nghịch thì
+\begin{equation}
+\bra{\Phi_I}=\det X\;\bra{\Phi_J}e^{\hat Z^\dagger},\qquad \hat Z=\sum_{ai}z_{ai}\hat a^\dagger_a\hat a_i .
+\end{equation}
+Vì $T_J\ket{\Phi_J}$ chỉ chứa kích thích đôi, chỉ số hạng bậc hai của $e^{\hat Z^\dagger}$ góp phần:
+\begin{equation}
+\boxed{\;S^{PQ}_{IJ}=S_{IJ}\Big[\sum_{iajb}t^{\alpha\beta}_{iajb}\,z^{\alpha}_{ai}z^{\beta}_{bj}
++\tfrac12\sum_\sigma\sum_{iajb}\bar t^{\sigma\sigma}_{iajb}\,z^{\sigma}_{ai}z^{\sigma}_{bj}\Big]\;}
+\end{equation}
+Công thức này được cài trong \path{wick_pair.overlap_first_order} và minh họa từng bước trong \path{examples/01_thouless_overlap.py}. Nó khớp FCI tới $10^{-12}$. Với các khối khác, số số hạng tăng nhanh, nên ta dùng một engine tổng quát.
+
+\subsection{Định lý Wick suy rộng ở dạng AO}
+Viết mọi toán tử thành tích của các toán tử cơ bản $\hat a^\dagger(\phi)$, $\hat a(\chi)$ của các orbital bất kỳ (vector hệ số AO). Với một cặp có ma trận overlap bị chiếm $M=A^{T}SB$ khả nghịch (từng spin), định lý Wick suy rộng (Balian--Brézin 1969; Burton, \textit{JCP} \textbf{154}, 144109 (2021)) cho
+\begin{equation}
+\bra{\Phi_I}\hat O_1\cdots\hat O_{2m}\ket{\Phi_J}=\det M_\alpha\det M_\beta\;\mathrm{Pf}\big[\langle\hat O_k\hat O_l\rangle\big]_{k<l}.
+\end{equation}
+Đặt $P=BM^{-1}A^{T}$ (ma trận mật độ chuyển tiếp AO). Các phép co là
+\begin{equation}
+\langle\hat a^\dagger(\phi)\hat a(\chi)\rangle=\chi^{T}SPS\phi,\qquad
+\langle\hat a(\chi)\hat a^\dagger(\phi)\rangle=\chi^{T}S\phi-\chi^{T}SPS\phi,
+\end{equation}
+và bằng 0 với $\langle\hat a^\dagger\hat a^\dagger\rangle$, $\langle\hat a\hat a\rangle$ hoặc khi hai toán tử khác spin. Toán tử tích phân được viết trong cơ sở AO đối ngẫu $\chi^\mu=\sum_\nu(S^{-1})_{\nu\mu}\chi_\nu$:
+\[
+\hat h=\sum_{\mu\nu}h_{\mu\nu}\,\hat a^\dagger(\chi^\mu)\hat a(\chi^\nu),\qquad
+\hat v=\tfrac12\sum(\mu\nu|\lambda\kappa)\,\hat a^\dagger(\chi^\mu)\hat a^\dagger(\chi^\lambda)\hat a(\chi^\kappa)\hat a(\chi^\nu).
+\]
+Nhờ vậy không cần biến đổi tích phân theo từng cặp. Mỗi ``khe'' toán tử thuộc một trong năm không gian orbital: \texttt{Io}/\texttt{Iv} (bị chiếm/ảo của $I$, cho $T_I^\dagger$), \texttt{Jo}/\texttt{Jv} (của $J$, cho $T_J$) và \texttt{ao} (AO đối ngẫu). Mỗi ma trận co chỉ phụ thuộc vào cặp không gian và thứ tự của hai khe.
+
+\subsection{Sinh số hạng tự động và gộp theo đối xứng (\texttt{wick.py})}
+Với mỗi tích $[T_I^\dagger]\,\hat X\,[T_J]$, engine làm ba bước:
+\begin{enumerate}
+\item Liệt kê mọi biến thể spin, rồi khai triển Pfaffian thành tổng trên các ghép cặp hoàn hảo (toán tử sinh--toán tử hủy, cùng spin), kèm dấu hoán vị.
+\item Mỗi ghép cặp là một \texttt{einsum} của các tensor biên độ/tích phân với các ma trận co. Các số hạng tương đương theo đối xứng ($\bar t$ phản xứng theo $i\!\leftrightarrow\!j$ và $a\!\leftrightarrow\!b$; $(\mu\nu|\lambda\kappa)$ đối xứng 8 bậc; $h$ đối xứng) được đưa về dạng chính tắc và gộp hệ số.
+\item Thứ tự co tối ưu của mỗi số hạng được tính một lần rồi lưu lại.
+\end{enumerate}
+\begin{table}[H]\centering\small
+\caption{Số số hạng sau khi gộp (gộp giảm khoảng 9 lần ở khối $QQ$ hai hạt: từ 3528 xuống 386). Với O2BMP2 ($c_{ss}=0$), các số hạng chứa khối cùng spin tự bị bỏ qua.}
+\begin{tabular}{lrrr}
+\toprule
+Khối & $\hat 1$ & $\hat h$ (một hạt, cả $\hat\mu$) & $\hat v$ (hai hạt)\\
+\midrule
+$PP$ & 1 & 2 & 5\\
+$PQ$, $QP$ & 3 & 10 & 30\\
+$QQ$ & 20 & 104 & 386\\
+\bottomrule
+\end{tabular}
+\end{table}
+Có thể xem các số hạng bằng \path{examples/02_wick_terms.py}. Ví dụ, ba số hạng của $S^{PQ}$ chính là công thức đóng ở trên, với $\langle\hat a^\dagger_a\hat a_i\rangle=z_{ai}$.
+
+\subsection{Cặp có overlap bằng 0: thác triển giải tích}
+\keybox{Hai định thức thuộc hai kênh khác nhau gần như luôn có một orbital bị chiếm gần trực giao với không gian bị chiếm của định thức kia. Trên các hệ demo, 92--100\% số cặp có giá trị kỳ dị nhỏ nhất của $M$ dưới $10^{-2}$ ở ít nhất một spin (Bảng~\ref{tab:val}). Trên BH, khoảng một nửa số cặp có $\det M=0$ chính xác do đối xứng không gian (ví dụ $\pi_x$ và $\pi_y$). Ở các cặp này $S^{PP}_{IJ}=0$, nhưng $S^{PQ}$, $H^{PQ}$ và các khối $QQ$ nói chung \emph{khác 0}. Bỏ qua chúng làm sai kết quả, còn tính chúng bằng công thức trực tiếp thì mất độ chính xác.}
+Thay vì dùng dạng zero-overlap của Burton (2021), ta dùng một cách đơn giản và chính xác:
+\begin{enumerate}
+\item SVD $M=U\,\mathrm{diag}(s)\,W^{T}$. Xoay orbital bị chiếm của bra $A\to AU$; định thức chỉ nhân thêm $\det U=\pm1$.
+\item Chỉ nhiễu loạn $m$ cột có $s_k<10^{-2}$: $A U\to AU+\lambda E$, với $E_{:,k}=Bw_k$. Khi đó giá trị kỳ dị tương ứng trở thành $s_k+\lambda$.
+\item Phần tử ma trận là hàm đa tuyến tính theo các cột của bra, nên là \emph{đa thức bậc $\le m$} theo $\lambda$. Giá trị tại $\lambda=0$ bằng trung bình (không có sai số chặt cụt) của các giá trị tại $K=m+1$ điểm $\lambda_k=e^{2\pi i(k+1/2)/K}$ trên vòng tròn đơn vị. Tại các điểm này $M(\lambda)$ khả nghịch và điều kiện tốt.
+\item Mọi chuyển vị là chuyển vị thường (không liên hợp phức), để biểu thức giải tích theo $\lambda$.
+\end{enumerate}
+Chi phí của một cặp overlap bằng 0 thường chỉ gấp đôi một cặp thường ($m=1$). Ngưỡng $10^{-2}$ được chọn vì công thức trực tiếp với $s_{\min}\sim10^{-3}$ mất khoảng $10^{-10}$ độ chính xác do điều kiện kém, trong khi đường vòng tròn vẫn chính xác tới $10^{-15}$.
+
+%======================================================================
+\section{Kiểm chứng}\label{sec:val}
+%======================================================================
+\begin{itemize}
+\item \textbf{Oracle FCI} (\path{oracle_fci.py}): với hệ nhỏ, mọi $\Phi_I$ và $T_I\Phi_I$ được khai triển chính xác trong một cơ sở FCI chung bằng các định thức con của ma trận overlap. Sau đó $\mathbf S$, $\mathbf H$, $\bm\mu$ được tính bằng toán tử FCI của PySCF. Khối $PP$ của oracle khớp pyCMF tới $10^{-12}$.
+\item \textbf{Test ngẫu nhiên} (\path{tests/test_engine.py}, 29 test, khoảng 2 phút): dùng định thức không trực giao ngẫu nhiên và biên độ ngẫu nhiên trên LiH và H$_2$O/6-31G, với $c_{ss}\neq0$ và $c_{ss}=0$. Bộ test chứa cố ý các cặp overlap bằng 0 với $m=1$, $m=2$ và suy biến ở cả hai spin. Mọi khối của mọi cặp đều được kiểm, cùng với việc gộp số hạng.
+\item \textbf{Trạng thái thật}: định thức O2BMP2/OBMP2/MOM-HF đã hội tụ (\path{tests/test_bh.py} và \path{tests/test_h2o_631g.py}).
+\end{itemize}
+\input{tab_validation.tex}
+
+%======================================================================
+\section{Kết quả}\label{sec:demo}
+%======================================================================
+\subsection{BH/cc-pVDZ so với FCI}
+\input{tab_bh.tex}
+\paragraph{Nhận xét.}
+\begin{enumerate}
+\item Mô hình biến phân \texttt{psi} giảm sai số $|\mu|$ khoảng 30--50\% và sai số $E$ 2--3 lần so với \texttt{ovl\_sym}. Đây là hiệu ứng mà các hiệu chỉnh vô hướng không tạo ra được.
+\item Các mô hình cắt bậc một (\texttt{pt2\_half}, \texttt{pt2\_ovl}) sửa được một phần năng lượng nhưng gần như \emph{không} sửa $|\mu|$ (0,20 xuống 0,197 ở $\Pi$). Phần sửa $|\mu|$ đến từ khối $QQ$, tức là phải trả chi phí $N^6$.
+\item Bỏ $\mu^{QQ}$ (\texttt{psi\_mu1}) làm sai số đổi dấu không nhất quán giữa các trạng thái. Khối này cần thiết.
+\item Khi đã có $T_2$, orbital O2BMP2 vẫn cho $|\mu|$ tốt hơn orbital HF (0,136 so với 0,166 ở $\Pi$; 0,047 so với 0,053 ở $^1\Sigma^+$), còn năng lượng gần như bằng nhau. OBMP2 nằm giữa.
+\item Không gian mở rộng (\texttt{ext}) chỉ tốt hơn \texttt{psi} một ít. Phần sai số còn lại nằm ngoài không gian bậc một. Trạng thái kích thích đôi ở 6,0~eV nằm ngoài không gian này và bị loại khỏi bảng.
+\end{enumerate}
+
+\subsection{Dạng tuyến tính hoá so với $e^{\hat A}\Phi$ chính xác}\label{sec:exp}
+\paragraph{Cách tính} (\path{noci_pt/exp_fci.py}, \path{scripts/exact_exp.py}). Với mỗi trạng thái, làm việc trong cơ sở orbital trực chuẩn của chính nó ($\alpha$ và $\beta$ riêng). Ở đó $\Phi_I$ là cặp chuỗi đầu tiên và $T_I$ là tổng các tích toán tử kích thích $E_{ai}$, được dựng thành ma trận thưa trên không gian chuỗi. Vectơ CI được truyền bằng chuỗi Taylor của $e^{\hat A_I}$ (11--13 số hạng tới $10^{-13}$; $\|e^{\hat A}\Phi\|=1$ tới $10^{-14}$). Sau đó nó được chuyển về cơ sở chung bằng ma trận overlap chuỗi $W_{KL}=\det X[\mathrm{occ}_K,\mathrm{occ}_L]$, với $X=C_0^TSC_I$. Các vectơ $\Phi_I$ và $T_I\Phi_I$ dựng theo cách này khớp với oracle độc lập tới $10^{-15}$. Test: \path{tests/test_exp_fci.py}, gồm so sánh với \texttt{scipy.linalg.expm} và kiểm tra phần dư của khai triển bậc hai giảm theo $\lambda^3$.
+\input{tab_exp.tex}
+\paragraph{Nhận xét.}
+\begin{enumerate}
+\item \textbf{$|\mu|$ hầu như không đổi.} Từ \texttt{psi} đến $e^{\hat A}\Phi$ chính xác, $|\mu|$ thay đổi không quá 0,005~\mua{} ở mọi nhóm. Toàn bộ phần cải thiện $|\mu|$ so với \texttt{ovl\_sym} đã nằm trong số hạng bậc một $T_I\Phi_I$.
+\item \textbf{Năng lượng thay đổi 0,02--0,06~eV, chiều thay đổi tuỳ hệ.} Trên BH, dạng mũ kéo năng lượng kích thích lên khoảng $+0{,}03$~eV, gần FCI hơn. Trên H$_2$O/6-31G, nó đẩy mọi trạng thái lên khoảng $+0{,}06$~eV, vượt quá FCI (MAE từ 0,031 lên 0,054~eV). Vậy dạng mũ không phải là một hiệu chỉnh có hệ thống.
+\item \textbf{Bậc hai đã đủ.} \texttt{psi2} trùng $e^{\hat A}\Phi$ tới 0,004~eV. Riêng hệ số chuẩn hoá (\texttt{psi\_norm}) chỉ đổi năng lượng tới 0,006~eV.
+\item \textbf{Kết luận.} Trên các hệ thử, sai số còn lại của \texttt{psi} so với FCI không đến từ việc tuyến tính hoá $e^{\hat A}$, mà từ chính biên độ bậc một và không gian NOCI hữu hạn. Vì vậy không cần phát triển các khối Wick chứa $T^2$. Hàm sóng của phương pháp được mô tả là dạng tuyến tính hoá của hàm sóng OBMP2, và phép thử này là bằng chứng rằng sự tuyến tính hoá đủ chính xác. Câu hỏi còn mở là liệu kết luận này có còn đúng cho hệ lớn hơn và với độ hạ năng lượng hệ thống so với CC3 ở CH$_2$O hay không.
+\end{enumerate}
+
+\subsection{Demo trên phân tử benchmark so với CC3}
+Ba phân tử H$_2$O, NH$_3$, CH$_2$O dùng các định thức O2BMP2 cc-pVDZ của benchmark (69, 61 và 81 định thức). Mỗi trạng thái CC3 đã được bộ ghép root thống nhất gán cho một nghiệm \texttt{ovl\_sym}. Nghiệm của các mô hình khác được ghép bằng phép chiếu lên không gian con các nghiệm \texttt{ovl\_sym} đó. Năng lượng \texttt{ovl\_sym} tính lại khớp benchmark lưu trữ tới $10^{-7}$~eV.
+\input{tab_cc3.tex}
+\input{cc3_notes.tex}
+
+%======================================================================
+\section{Hướng dẫn cho sinh viên}
+%======================================================================
+\subsection{Gói code}
+\begin{tabular}{>{\ttfamily}l p{0.6\linewidth}}
+noci\_pt/wick.py & Engine Wick suy rộng (khai triển Pfaffian, gộp số hạng, thác triển giải tích).\\
+noci\_pt/wick\_pair.py & \texttt{System}, \texttt{pair\_elements}, \texttt{build\_matrices}; công thức đóng $S^{PQ}$.\\
+noci\_pt/amplitudes.py & Orbital chính tắc của $\fbar_I$ (giữ pha), biên độ $T_2$ của pyCMF.\\
+noci\_pt/models.py, driver.py & Các mô hình; ghép nghiệm với FCI/CC3, in bảng.\\
+noci\_pt/oracle\_fci.py & Oracle FCI cho hệ nhỏ (chiều FCI $\lesssim10^7$).\\
+noci\_pt/exp\_fci.py & $e^{T-T^\dagger}\Phi$ chính xác trong không gian FCI (\texttt{scripts/exact\_exp.py}, Mục~\ref{sec:exp}).\\
+scripts/run\_noci\_pt.py & Chương trình chính (\texttt{--no-qq}, \texttt{--matching}, \texttt{--oracle}).\\
+scripts/make\_basis.py & Tạo bộ định thức O2B/OB/HF cho phân tử mới bằng pyCMF.\\
+examples/01--05 & Tính tay $S^{PQ}$; xem số hạng Wick; phân tử mới từ đầu (có FCI); so với CC3; bài tập.\\
+tests/ & 59 test: 29 ngẫu nhiên, 19 BH, 3 H$_2$O/6-31G, 8 cho $e^{\hat A}$ (\texttt{NOCI\_PT\_FULL=1} kiểm mọi cặp BH).\\
+\end{tabular}
+
+\subsection{Các bẫy đã gặp}
+\begin{itemize}
+\item \textbf{Pha định thức:} khi chính tắc hóa orbital bị chiếm, phải giữ $\det(C_{occ}^{T}SA_{\mathrm{saved}})>0$, nếu không dấu của các phần tử ngoài đường chéo sẽ sai.
+\item pyCMF lưu khối khác spin hai lần, dưới dạng $(0,1)$ và $(1,0)$; chỉ dùng $(0,1)$. Khối cùng spin phải dùng $\bar t$ với hệ số $\tfrac14$.
+\item \textbf{Cache FCI:} cache của oracle chỉ đúng trong cơ sở orbital nó được tính. Các orbital $\pi$ suy biến có thể xoay giữa các lần chạy RHF, nên cơ sở được lưu cùng cache và có bước kiểm tra $\langle v|H|v\rangle$.
+\item \textbf{Trạng thái suy biến} ($\Pi$): phải so khớp theo không gian con, không theo từng nghiệm.
+\item \textbf{Overlap gần bằng 0:} với $s_{\min}\in[10^{-4},10^{-2}]$, công thức trực tiếp mất độ chính xác, nên engine luôn dùng vòng tròn cho các cặp này.
+\end{itemize}
+
+\section*{Tài liệu tham khảo chính}
+\begin{itemize}\small
+\item A. J. W. Thom, M. Head-Gordon, \textit{JCP} \textbf{131}, 124113 (2009). E. J. Sundstrom, M. Head-Gordon, \textit{JCP} \textbf{140}, 114103 (2014).
+\item E. R. Yost, M. Head-Gordon, \textit{JCP} \textbf{145}, 054105 (2016) [NOCI-MP2]. H. G. A. Burton, A. J. W. Thom, \textit{JCTC} \textbf{16}, 5586 (2020) [NOCI-PT2].
+\item H. G. A. Burton, \textit{JCP} \textbf{154}, 144109 (2021) [Wick suy rộng, overlap bằng 0].
+\item R. Balian, E. Brézin, \textit{Nuovo Cimento B} \textbf{64}, 37 (1969).
+\item Y. Lemke, J. Kussmann, C. Ochsenfeld, \textit{JCTC} \textbf{21}, 10193 (2025).
+\item S. Bourne Worster, O. Feighan, F. R. Manby, \textit{JCP} \textbf{154}, 124106 (2021).
+\item OBMP2: Tran \& Yanai, \textit{J. Chem. Phys.} (2013); O2BMP2: \textit{J. Phys. Chem. A} (2024).
+\end{itemize}
+\end{document}

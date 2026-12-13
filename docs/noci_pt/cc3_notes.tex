@@ -1,0 +1,8 @@
+\paragraph{Nhận xét (chỉ là demo: 3 phân tử, 21 nhóm trạng thái, chưa có ý nghĩa thống kê).}
+\begin{enumerate}
+\item Trên cả ba phân tử, mô hình biến phân \texttt{psi} giảm MAE $|\mu|$ khoảng 3--4 lần so với \texttt{ovl\_sym} (gộp 21 nhóm: 0,051 xuống 0,014~\mua; H$_2$O 0,027$\to$0,008, NH$_3$ 0,050$\to$0,017, CH$_2$O 0,074$\to$0,017). Kết quả này nhất quán với BH và với H$_2$O/6-31G so với FCI (0,069 xuống 0,020~\mua).
+\item Năng lượng thì không đồng đều: \texttt{psi} tốt hơn trên H$_2$O (0,157$\to$0,093~eV), ngang trên NH$_3$ và xấu hơn trên CH$_2$O (0,208$\to$0,226~eV). Nguyên nhân là \texttt{psi} hạ thấp hệ thống năng lượng kích thích của nhiều trạng thái (CH$_2$O: R01 $-0{,}26$, R03 $-0{,}32$, R09 $-0{,}42$, R10 $-0{,}44$~eV). \texttt{pt2\_half} cho năng lượng tốt nhất (gộp 0,100~eV) nhưng không cải thiện $|\mu|$.
+\item Trên CH$_2$O, các mô hình bậc một làm $|\mu|$ \emph{xấu đi} (0,074 lên 0,119~\mua), chủ yếu ở R04 và R06, hai trạng thái gần suy biến mà ngay \texttt{ovl\_sym} đã trộn sai (sai số $|\mu|$ của R04 là 0,38). \texttt{psi} sửa được cả hai (R04: 0,376$\to$0,015; R06: $-0{,}065\to+0{,}026$~\mua), tức là phần tương quan trong hàm sóng quyết định sự trộn đúng giữa các trạng thái gần suy biến. Vì vậy \texttt{pt2\_*} không đáng tin cho tính chất chuyển tiếp.
+\item Khối $M^{QQ}$ là cần thiết: bỏ nó (\texttt{psi\_mu1}) làm MAE $|\mu|$ của CH$_2$O tăng từ 0,017 lên 0,041~\mua{} (R06: $-0{,}16$).
+\item Kết luận thực tế: mô hình cần benchmark là \texttt{psi}. Nút thắt của nó là chi phí khối $QQ$ (H$_2$O 40 phút, NH$_3$ 53 phút, CH$_2$O 3,7 giờ trên 1 luồng của máy dùng chung), vì vậy tăng tốc khối $QQ$ là ưu tiên.
+\end{enumerate}
