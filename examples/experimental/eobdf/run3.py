@@ -10,7 +10,7 @@ import time
 import warnings
 
 import numpy
-from pyscf import fci, gto, lib, mcscf, mrpt, scf
+from pyscf import fci, gto, lib, mcscf, scf
 
 from obdf2 import Downfold
 from obdf3 import ActiveSpace, build_exact, build_order3, sym_eigh
@@ -50,6 +50,8 @@ def setup(name, r, cache):
     hf.irrep_nelec = sd.get('irrep_nelec', {})
     hf.run(conv_tol=1e-11)
     mc = mcscf.CASSCF(hf, sd['ncas'], sd['nel'])
+    # singlet: near dissociation an M_S = 0 high-spin state can be found (N2 5Sigma_g+ at 3.2 A)
+    mc.fcisolver = fci.addons.fix_spin_(mc.fcisolver, ss=0)
     mc.fcisolver.wfnsym = 0
     mc.conv_tol = 1e-9
     mc.max_cycle_macro = 200
@@ -63,10 +65,8 @@ def setup(name, r, cache):
     if os.environ.get('NO_NEVPT2'):
         res['NEVPT2'] = float('nan')
     else:
-        nv = mrpt.NEVPT(mc)
-        if sd.get('nfrozen'):
-            nv.frozen = sd['nfrozen']
-        res['NEVPT2'] = mc.e_tot + nv.kernel()
+        from st_gap import nevpt2_fc      # frozen core (pyscf NEVPT ignores nv.frozen)
+        res['NEVPT2'] = mc.e_tot + nevpt2_fc(mc, sd.get('nfrozen', 0))
     if name == 'HFdz':
         # frozen-core (F 1s) FCI = CASCI over all other orbitals
         fc = mcscf.CASCI(hf, mol.nao - 1, mol.nelectron - 2)
@@ -99,6 +99,7 @@ def orbitals(hf, mc, kind, sd):
     mol = hf.mol
     if kind == 'rhf':
         cas = mcscf.CASCI(hf, na, ne)
+        cas.fcisolver = fci.addons.fix_spin_(cas.fcisolver, ss=0)      # singlet gamma (see setup)
         cas.fcisolver.wfnsym = 0
         C = hf.mo_coeff.copy()
         if 'cas_irrep' in sd:

@@ -1,8 +1,9 @@
 '''Singlet-triplet gaps of small diradicals (cc-pVDZ, frozen core): eOBDF2/eOBDF3 (one-shot gamma
 from CASCI on RHF/ROHF orbitals, s=1) and SC-NEVPT2 vs frozen-core FCI (or DMRG).
-    python st_gap.py NAME out.json [ref=fci|dmrg|none] [geom=opt]
+    python st_gap.py NAME out.json [ref=fci|dmrg|none] [geom=opt|-] [M=1500 (DMRG bond dimension)]
 Triplets: ROHF orbitals, high-spin.  Closed-shell singlets: RHF.  Open-shell singlets (1Delta):
 ROHF orbitals of the triplet of the same configuration (same geometry).'''
+import copy
 import json
 import sys
 import time
@@ -127,6 +128,49 @@ def active_orbitals(m, mc, mf):
     return mcscf.sort_mo_by_irrep(mc, mf.mo_coeff, m['cas_irrep'], m['core_irrep'])
 
 
+def nevpt2_fc(mc, nfz):
+    '''SC-NEVPT2 correlation energy of a converged CASCI/CASSCF with the nfz lowest canonical core
+    orbitals frozen.  pyscf's NEVPT has no frozen core (an attribute nv.frozen is silently ignored):
+    the frozen orbitals are folded into the one-body Hamiltonian and the constant, and plain NEVPT2
+    runs on the remaining orbitals.  Orbitals and CI are first brought to the form NEVPT itself uses
+    (tight CI, symmetry-adapted canonical core/virtual and natural active orbitals): SC-NEVPT2 is not
+    invariant to mixing degenerate virtuals (one contracted perturber per pair r,s), so a
+    canonicalisation without symmetry would change S_rs at the 1e-6 Eh level.'''
+    from pyscf import fci
+    mol, ncore = mc.mol, mc.ncore
+    s = copy.copy(mc.fcisolver)
+    s.conv_tol = 1e-12
+    h1c, e0 = mc.get_h1eff()
+    ci = s.kernel(h1c, mc.get_h2eff(), mc.ncas, mc.nelecas, ci0=mc.ci, ecore=e0)[1]
+    C, ci, eps = mc.canonicalize(mc.mo_coeff, ci=ci, cas_natorb=True, verbose=0)[:3]
+    fz = numpy.argsort(eps[:ncore])[:nfz]                   # frozen: lowest core orbital energies
+    keep = numpy.setdiff1d(numpy.arange(C.shape[1]), fz)    # [other core | active | virtual]
+    Cc, Cn = C[:, fz], C[:, keep]
+    n = Cn.shape[1]
+    hao = mc.get_hcore()                                    # includes an external field, if any
+    dmc = 2 * Cc.dot(Cc.T)
+    veff = scf.hf.get_veff(mol, dmc)
+    h1 = Cn.T.dot(hao + veff).dot(Cn)
+    ecore = mol.energy_nuc() + numpy.einsum('ij,ji->', dmc, hao + .5 * veff)
+    fm = gto.M(verbose=0)
+    fm.nelectron = mol.nelectron - 2 * nfz
+    fm.incore_anyway = True
+    ff = scf.RHF(fm)
+    ff.get_hcore = lambda *a: h1
+    ff.get_ovlp = lambda *a: numpy.eye(n)
+    ff.energy_nuc = lambda *a: ecore
+    ff._eri = ao2mo.restore(8, ao2mo.full(mol, Cn), n)
+    fc = mcscf.CASCI(ff, mc.ncas, mc.nelecas)
+    assert fc.ncore == ncore - nfz
+    fc.mo_coeff, fc.ci = numpy.eye(n), ci
+    fc.fcisolver = fci.direct_spin1.FCI()
+    fc.fcisolver.spin = mc.nelecas[0] - mc.nelecas[1]
+    nv = mrpt.NEVPT(fc)
+    nv.canonicalized = True             # the Fock of the folded system equals that of the full one
+    nv.mo_coeff, nv.ci, nv.mo_energy = numpy.eye(n), ci, eps[keep]
+    return nv.kernel()
+
+
 def run(name, label, ref=None, geo=None, M=1500):
     m = MOL[name]
     nfz, (ncas_el, ncas) = m['nfz'], m['nact']
@@ -145,8 +189,11 @@ def run(name, label, ref=None, geo=None, M=1500):
         h1, ecore = cas.get_h1eff(C)
         n = mol.nao - nfz
         g2 = ao2mo.restore(1, ao2mo.full(mol, C[:, nfz:]), n)
-        res['ref'] = solve(h1, g2, ecore, n, mol.nelectron - 2 * nfz, orbsym[nfz:], M=M,
-                           tag='%s_%s' % (name, label), spin=spin, wfnsym=wfnsym)[0]
+        # converged at M, then a zero-noise reverse schedule: E extrapolated linearly in the discarded weight
+        e, _, info = solve(h1, g2, ecore, n, mol.nelectron - 2 * nfz, orbsym[nfz:], M=M,
+                           tag='%s_%s' % (name, label), spin=spin, wfnsym=wfnsym,
+                           reverse=[int(M * f) for f in (.9, .8, .7, .6)], lowmem=True)
+        res['ref'], res['ref_M'], res['dmrg'] = info['E_extrap'], e, info
     res['t_ref'] = time.time() - t0
     # CASCI on SCF orbitals -> gamma -> active natural orbitals
     cas = mcscf.CASCI(mf, ncas, nel)
@@ -183,9 +230,7 @@ def run(name, label, ref=None, geo=None, M=1500):
     mc.kernel(active_orbitals(m, mc, mf))
     res['CASSCF'] = mc.e_tot
     res['CASSCF_conv'] = bool(mc.converged)
-    nv = mrpt.NEVPT(mc)
-    nv.frozen = nfz
-    res['NEVPT2'] = mc.e_tot + nv.kernel()
+    res['NEVPT2'] = mc.e_tot + nevpt2_fc(mc, nfz)
     res['t'] = time.time() - t0
     return res
 
@@ -204,6 +249,7 @@ if __name__ == '__main__':
     name, out = sys.argv[1], sys.argv[2]
     ref = sys.argv[3] if len(sys.argv) > 3 else 'fci'
     opt = len(sys.argv) > 4 and sys.argv[4] == 'opt'
+    M = int(sys.argv[5]) if len(sys.argv) > 5 else 1500      # DMRG bond dimension
     res = []
     for label in MOL[name]['states']:
         geo = None
@@ -211,7 +257,7 @@ if __name__ == '__main__':
             geo, efci = optimise(name, label)
             print('%s %s FCI geometry r=%.4f theta=%.2f E=%.10f' % (name, label, geo[0], geo[1], efci),
                   flush=True)
-        r = run(name, label, ref=None if ref == 'none' else ref, geo=geo)
+        r = run(name, label, ref=None if ref == 'none' else ref, geo=geo, M=M)
         res.append(r)
         print(json.dumps(r), flush=True)
         json.dump(res, open(out, 'w'), indent=1)

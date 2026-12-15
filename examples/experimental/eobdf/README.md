@@ -17,13 +17,18 @@ part of the `pycmf` package API. A spin-adapted, density-fitted implementation i
   cumulants are needed.
 * The first-order amplitudes `A1` (singles and doubles) exclude excitations with all
   indices active. The denominators are regularised as
-  `t = R (1 - exp(-s Δ²)) / Δ`, with `s = 1` in production.
+  `t = R (1 - exp(-s Δ²)) / Δ`, with `s = 1` in production (chosen on N2, which is
+  therefore a training curve; `s_scan.py` gives the s-dependence).
 * **eOBDF2:** `H_eff = P [H + [H, A1] + 1/2 [[F0, A1], A1]] P`
 * **eOBDF3:** `A = A1 + A2`, and
   `H_eff = P [H + [H, A] + 1/2 [[H, A], A] + 1/6 [[[F0, A], A], A]] P`.
   * Intermediates are truncated to two-body operators.
-  * The active three-body part is added as the first-order correction `<W3>`, giving
-    eOBDF3+⟨W3⟩.
+  * eOBDF3 needs only γ and is the method. The active three-body part `W3` serves as an
+    estimate of the truncation error:
+    * `⟨W3⟩₀` is evaluated with the CASCI state whose γ defines the ensemble
+      (`w3_zero.py`; the paper's eOBDF3+⟨W3⟩₀);
+    * `⟨Ψ3|W3|Ψ3⟩` is evaluated with the eOBDF3 state (`st_gap.py`, `w3_order.py`);
+    * `run_k3.py` and `run_wact.py` include `W3` in the diagonalisation.
 * `P` is the exact projection onto the active space. The resulting `H_eff` is
   solved in one of two ways:
   * with a determinant solver that includes S² targeting (`obdf3.ActiveSpace`);
@@ -49,8 +54,51 @@ part of the `pycmf` package API. A spin-adapted, density-fitted implementation i
 | `st_gap.py` | singlet–triplet gaps: CH2, NH2+, SiH2, PH2+, NH, OH+, NF, O2, C2 |
 | `st_tm.py` | ScH (X¹Σ⁺ / a³Δ): per-irrep AVAS active space, frozen core folded into `h` |
 | `dipole.py` | dipole moments: finite field (relaxed) and transformed operator contracted with the solver RDMs (unrelaxed) |
-| `dmrg_n2fc.py`, `dmrg_f2.py` | frozen-core DMRG reference energies for N2 and F2 |
+| `dmrg_n2fc.py`, `dmrg_f2.py` | frozen-core DMRG reference energies for N2 and F2 (M = 1500) |
+| `dmrg_check.py` | convergence of those references: M = 2000, then a zero-noise reverse schedule and a linear fit of E in the discarded weight |
+| `w3_order.py` | first-order ⟨Ψ3\|W3\|Ψ3⟩ on the curves, next to `W3` in the diagonalisation |
+| `w3_zero.py` | ⟨W3⟩₀ (CASCI state) on the curves (`pes`) and the singlet–triplet set (`st`) |
+| `dip_w3z.py` | finite-field dipoles of eOBDF3+⟨W3⟩₀ |
+| `w3z_summary.py` | summary of the ⟨W3⟩₀ results: curve MAX/NPE, gap errors, dipole errors |
+| `s_scan.py` | eOBDF3 and eOBDF3+⟨W3⟩₀ on the full N2 and F2 curves at another s |
+| `nevpt_fc.py` | frozen-core SC-NEVPT2 for result files written before the fix of 2026-12-12 (pyscf `NEVPT` ignores `nv.frozen`); `mc_st` redoes the CASSCF of `st_gap`/`st_tm` |
+| `dsrg_dump.py` | FCIDUMP files of the frozen-core CASSCF Hamiltonians behind the SC-NEVPT2 numbers |
+| `dsrg_run.py` | DSRG-MRPT3 in Forte on those dumps (s = 0.5, one-step reference relaxation as in Li & Evangelista, JCP 146, 124132 (2017)) |
+| `dsrg_s.py` | the same at another flow parameter s |
+| `screen.py` | variants on small sets (unrelaxed active state, all-active third-order term, IPEA, spin-resolved ensemble, self-consistent γ, `wact`) |
+| `ekt.py`, `screen_ekt.py`, `ekt_report.py` | extended-Koopmans zeroth order: module, runs on the screening sets, summary |
+| `oo_full.py`, `st_oo.py` | orbital-optimised eOBDF with the full orbital gradient; OB variants on the singlet–triplet set |
+| `ect.py`, `run_ect.py` | non-perturbative ensemble canonical transformation (diagnostic) |
+| `run_lam.py` | λ2 (generalised-normal-order) recovery in the three-body intermediates (diagnostic) |
+| `run_dec.py` | decomposition of the eOBDF3 correction (with and without A2) |
+| `run_h6.py`, `exact_h6.py`, `n2small.py` | H6 and the N2/6-31G model space: exact Fock-space projections with the eOBDF3 amplitudes |
+| `run_ch2_w.py` | CH2 gap of eOBDF3 with and without the active three-body part, s scan |
 | `check_*.py` | consistency checks (see below) |
+
+## Which script gives which table
+
+The paper is the JCP Communication and its SM; Tables I–II are in the paper, Tables S* in the SM.
+Every script writes a JSON file. The tables were assembled from those files; the assembly
+scripts stay with the manuscript and are not included here. Scripts that read earlier results
+(`w3_zero`, `s_scan`, `screen`, `st_oo`, `dsrg_dump`, …) look for them in this directory.
+
+| table | content | scripts |
+|---|---|---|
+| I; S3 (HF), S4 (N2), S5 (F2) | dissociation curves, MAX/NPE | `run3.py` (CASSCF, SC-NEVPT2, eOBDF2), `run_k3.py` (N2) and `run_wact.py` (HF, F2) (eOBDF3), `w3_zero.py pes` (⟨W3⟩₀), `w3_order.py`, `dsrg_dump.py pes` + `dsrg_run.py` (DSRG-MRPT3); references: N2 built-in FCI and `dmrg_n2fc.py`, F2 `dmrg_f2.py`, HF FCI on the fly |
+| S2 | DMRG references and their convergence | `dmrg_f2.py`, `dmrg_n2fc.py`, `dmrg_check.py` |
+| S6 | CH2 states and gap | eOBDF and SC-NEVPT2: `st_gap.py CH2`, `w3_zero.py st`, `run_ch2.py` and `run_ch2_w.py` (s = 0.5); DSRG as in S8 |
+| S7 | s-dependence | upper part `s_scan.py`; lower part `run_k3.py`/`run_wact.py` with their s argument, `run_ch2_w.py` |
+| II; S8 | singlet–triplet set: gaps and state errors | `st_gap.py` (main group), `st_tm.py` (ScH), `w3_zero.py st`, `dsrg_dump.py st` + `dsrg_run.py` (s = 0.5), `dsrg_s.py 1.0` (s = 1) |
+| S9 | dipole moments | `dipole.py`, `dip_w3z.py` |
+| S10 | hypotheses for the N2 slope | `run_k3.py` (OB orbitals), `run3.py` (`cas:` orbital variants), `run_lam.py`, `run_ect.py`, `screen_ekt.py`, `exact_h6.py`, `n2small.py` |
+| S11 | decomposition of the N2 error | `run_dec.py`, `w3_zero.py pes`, `screen.py n2 wact` |
+| S12 | exact Fock-space checks | `exact_h6.py`, `n2small.py` |
+| S13 | size consistency | `sizecons.py` |
+| S14, Fig. S1 | CAS(10,20) with DMRG | `large_cas.py` (`dmrg_eff.py`) |
+| S16 | extended-Koopmans zeroth order | `screen_ekt.py`, `ekt_report.py` |
+| SM Sec. S11 | orbital optimisation | `oodf.py`, `oo_full.py`, `st_oo.py` |
+
+`w3z_summary.py` prints the ⟨W3⟩₀ numbers quoted in the text.
 
 ## Usage
 
@@ -78,6 +126,19 @@ python st_tm.py ScH st_ScH.json opt
 # dipole moments (field along z, F = 5e-4 au)
 python dipole.py HF 1Sigma+ 0.917,1.5,2.5 dip_HF.json
 python dipole.py CH2 3B1 1.0753:133.93 dip_CH2_T.json
+
+# <W3>_0 with the CASCI state; s-dependence; DMRG reference convergence
+python w3_zero.py pes N2fc w3z_n2.json
+python w3_zero.py st NH w3z_st_NH.json
+python dip_w3z.py dip_w3z.json
+python s_scan.py N2fc 0.5 s_n2fc_0.5.json
+python dmrg_check.py F2 1.8 dmrg_check.json
+
+# DSRG-MRPT3: dumps with pyscf, then Forte (psi4 + forte environment)
+python dsrg_dump.py st st_CH2.json st_NH.json
+python dsrg_dump.py pes F2fc f2_s1.0.json
+python dsrg_run.py --methods sa dsrg/CH2_1A1 dsrg/CH2_3B1
+python dsrg_s.py 1.0 dsrg/CH2_1A1 dsrg/CH2_3B1
 ```
 
 Reference data:
@@ -99,11 +160,22 @@ Reference data:
 
 `python obdf2.py` runs a separate check: the OBMP2 limit for integer occupations.
 
+The checks stay here and are not collected by pytest (`testpaths = tests`). Two of them need
+block2, and the dense Fock-space checks take minutes.
+
 ## Requirements and limits
 
 * **Software:** tested with PySCF 2.15, NumPy 1.26 and SciPy 1.13. block2
   (`pip install block2`) is needed only for the DMRG solver and the DMRG references.
-  DMRG scratch goes under `$TMPDIR`.
+  DMRG scratch goes under `$TMPDIR`. DMRG with M = 1500–2000 on 26 orbitals peaks at
+  8–9 GB RSS, because block2 keeps operators outside `stack_mem`. `dmrg_eff.solve(lowmem=True)`
+  lowers this.
+* **DSRG-MRPT3:** Forte (github.com/evangelistalab/forte, main of 2026-12, commit a6fa5f02)
+  with psi4 ≥ 1.10 and the ambit Python bindings. The FCIDUMP route needed two local patches:
+  * `objects_factory_fcidump.py`: pass psi4 `Dimension` objects to `SCFInfo`;
+  * `sadsrg.cc`: skip the JK object for custom integrals.
+
+  Two missing includes also had to be added for the build.
 * **Memory:** two-body operators are dense spin-orbital tensors of size (2n)⁴ over the
   non-frozen orbitals. A run with about 28 orbitals peaks at about 1.7 GB, so in
   practice n ≲ 40.

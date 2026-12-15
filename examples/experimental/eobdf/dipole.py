@@ -10,7 +10,7 @@ import sys
 import warnings
 
 import numpy
-from pyscf import gto, lib, mcscf, mrpt, scf, symm
+from pyscf import gto, lib, mcscf, scf, symm
 
 import st_gap
 from ncomm import bare, comm, comm_proj, normal_order
@@ -152,9 +152,7 @@ def energies(name, label, geo, F, mc0=None, unrelaxed=False, ref='fci'):
     mc.kernel(mc0 if mc0 is not None else mcscf.sort_mo_by_irrep(mc, mf.mo_coeff, m['cas_irrep'],
                                                                      m['core_irrep']))
     res['CASSCF'] = mc.e_tot
-    nv = mrpt.NEVPT(mc)
-    nv.frozen = nfz
-    res['NEVPT2'] = mc.e_tot + nv.kernel()
+    res['NEVPT2'] = mc.e_tot + st_gap.nevpt2_fc(mc, nfz)
     if unrelaxed:
         res['z_CASSCF'] = numpy.einsum('pq,pq->', mc.make_rdm1(), z)
     nuc = numpy.dot(mol.atom_charges(), mol.atom_coords()[:, 2])
