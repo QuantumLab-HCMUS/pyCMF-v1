@@ -14,7 +14,7 @@ import scipy.sparse as sp
 
 import pycmf
 from pycmf.mol import bch_w
-from pycmf.mol.obmp2 import OBMP2W
+from pycmf.mol.obmp2 import OBLCCD, OBMP2W
 from pycmf.mol.roobmp2 import ROOBMP2
 
 
@@ -235,5 +235,94 @@ def test_unsupported_combinations(mf_cache):
     m = OBMP2W(mf_cache('h2o', 'rhf')).run()
     with pytest.raises(NotImplementedError):
         pycmf.OBDF(m, 4, 4).build()
+    with pytest.raises(NotImplementedError):
+        OBLCCD(mf, c_os=1.2, c_ss=0.).run()
     with pytest.raises(RuntimeError):
         OBMP2W(mf).set(max_memory=.1).run()
+
+
+# ---- stationary amplitudes (OBLCCD), O(N^5) algorithm and ionization potentials
+
+def test_lccd_amplitudes_are_stationary(mf_cache):
+    '''The energy of a fixed determinant is stationary in the amplitudes and
+    equals the linear coupled-cluster form 1/4 <ij||ab> t.'''
+    from pycmf.mol import bch
+    for kind, name in (('rhf', 'h2o'), ('uhf', 'oh')):
+        m = OBLCCD(mf_cache(name, kind), conv_tol=1e-10).run()
+        im = m.get_intermediates(with_amplitudes=True)
+        _, c, nocc = m._channels()
+        ints = m.ao2mo().update(c, nocc)
+
+        def energy(blocks):
+            v, c0, _ = bch.correlation_potential(ints, blocks, im.fock_hf, nocc, 2, m._occ)
+            w = bch_w.second_order_w(ints, blocks, nocc, m._occ)[2]
+            return c0 + m._occ * sum(numpy.trace(a[:n, :n]) for a, n in zip(v, nocc)) + w
+        e0 = energy(im.blocks)
+        assert abs(e0 - im.e_corr) < 1e-9
+        for h in (1e-2, -1e-2):     # quadratic functional: e(1+h) - e(1) = O(h^2)
+            e = energy([(x, y, (1 + h) * t, s) for x, y, t, s in im.blocks])
+            assert abs((e - e0) + h**2 * e0) < 1e-8
+
+
+def test_lccd_is_close_to_ccsd_t(mf_cache):
+    from pyscf import cc
+    for kind, name in (('rhf', 'h2o'), ('rhf', 'lih'), ('uhf', 'oh'), ('uhf', 'ch2')):
+        mf = mf_cache(name, kind)
+        mycc = cc.CCSD(mf).run()
+        ref = mycc.e_corr + mycc.ccsd_t()
+        assert abs(OBLCCD(mf).run().e_corr - ref) < 1.5e-3
+        assert abs(pycmf.OBMP2(mf).run().e_corr - ref) > 5e-3
+
+
+@pytest.mark.parametrize('factory', [OBMP2W, OBLCCD])
+@pytest.mark.parametrize('name,kind', [('h2o', 'rhf'), ('oh', 'uhf')])
+def test_thc_algorithm(mf_cache, name, kind, factory):
+    mf = mf_cache(name, kind)
+    a = factory(mf).density_fit().run()
+    b = factory(mf, w_alg='exact').density_fit().run()
+    assert a._thc is not None and b._thc is None
+    assert abs(a.e_tot - b.e_tot) < 1e-6
+
+
+def test_lccd_restricted_equals_unrestricted(mf_cache):
+    r = OBLCCD(mf_cache('h2o', 'rhf'), conv_tol=1e-10).run()
+    u = OBLCCD(mf_cache('h2o', 'uhf'), conv_tol=1e-10).run()
+    assert abs(r.e_tot - u.e_tot) < 1e-8
+    assert abs(r.ip_2h1p()[0][0] - u.ip_2h1p()[0][0][0]) < 1e-6
+
+
+def test_lccd_frozen_core(mf_cache):
+    mf = mf_cache('h2o', 'rhf')
+    m = OBLCCD(mf, frozen=1).run()
+    assert 0 < m.e_tot - OBLCCD(mf).run().e_tot < 2e-2
+    for _, _, t, _ in m.get_intermediates(with_amplitudes=True).blocks:
+        assert abs(t[0]).max() == 0 and abs(t[:, :, 0]).max() == 0
+
+
+@pytest.mark.parametrize('name,kind', [('h2o', 'rhf'), ('nh2', 'uhf')])
+def test_ip_2h1p(mf_cache, name, kind):
+    from pyscf import cc
+    mf = mf_cache(name, kind)
+    m = OBLCCD(mf).run()
+    e, w = m.ip_2h1p(nroots=2)
+    if kind == 'rhf':
+        e, w = [e], [w]
+    assert w[numpy.argmin([x[0] for x in e])][0] > .9
+    c = cc.CCSD(mf).run()
+    ref = c.ipccsd(nroots=1)[0]
+    ref = min(numpy.ravel(ref))
+    assert abs(min(x[0] for x in e) - ref) < .02
+    assert abs(numpy.min(m.ip_koopmans()) - ref) > .05
+
+
+def test_ip_matrix_is_symmetric(mf_cache):
+    from pycmf.mol import ip
+    m = OBLCCD(mf_cache('oh')).run()
+    im = m.get_intermediates(with_amplitudes=True)
+    _, c, nocc = m._channels()
+    rng = numpy.random.default_rng(0)
+    for x in (0, 1):
+        a = ip._Matrix(ip._Eris(m, c, nocc), bch_w.spin_tensors(im.blocks, 2), im.fock_mo,
+                       im.fock_hf, nocc, [q.shape[1] for q in c], x, 1.)
+        u, v = rng.normal(size=(2, a.size))
+        assert abs(u.dot(a.matvec(v)) - v.dot(a.matvec(u))) < 1e-9

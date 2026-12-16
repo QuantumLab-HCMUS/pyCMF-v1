@@ -143,19 +143,25 @@ from pycmf.mol import excited, noci            # MOM starting points, NOCI
 
 See [status.md](status.md) before using them.
 
-### OBMP2+W
+### OBLCCD and OBMP2+W
 
 ```python
-from pycmf.mol.obmp2 import OBMP2W
-mp = OBMP2W(mf).run()            # = pycmf.OBMP2(mf, c_w=1.)
-mp = OBMP2W(mf, c_w=0.5).run()   # first cycle from HF orbitals: MP2.5
+from pycmf.mol.obmp2 import OBLCCD, OBMP2W
+mp = OBLCCD(mf).density_fit().run()   # O(N^5): DF + THC
+e, w = mp.ip_2h1p(nroots=2)           # ionization potentials (Hartree), 1h weights
+mp.dip_moment(correlated=True)        # density with the amplitudes
+mp = OBMP2W(mf).run()                 # first-order amplitudes; first cycle = MP3
 ```
 
-Adds the fluctuation potential to the second commutator (`docs/theory.md`).
-Restricted and unrestricted references, exact or density-fitted integrals;
-$O(N^6)$ time and $O(N^4)$ memory, so small systems only. Not available for
-OBDH, OO-DH, RO-OBMP2 and OBDF. It inherits the behaviour of MP3: it is not a
-uniform improvement over OBMP2 (stretched and multiple bonds).
+Both add the fluctuation potential to the second commutator
+(`docs/theory.md`); OBLCCD also makes the energy stationary in the amplitudes
+and is the recommended variant. For weakly correlated molecules only: the
+amplitude equations become singular when bonds are broken. Use the correlated
+density for properties and `ip_2h1p` rather than `ip_koopmans` for ionization
+potentials. `w_alg='exact'`, or a calculation without density fitting, runs the
+$O(N^6)$ reference code. `c_thc` (points per basis function, default 10) controls
+the THC error, about 0.02 mEh per heavy atom. Restricted and unrestricted references; not available for
+OBDH, OO-DH, RO-OBMP2 and OBDF.
 
 ### Transition dipole moments and NOCI
 

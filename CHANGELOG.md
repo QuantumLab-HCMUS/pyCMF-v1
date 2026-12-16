@@ -25,6 +25,12 @@ Rewrite of the molecular methods on a common core, prepared for publication.
   `tests/test_roexcited.py`, example `examples/experimental/ro_excited.py`, manual section
   "Experimental: spin-pure excited states with restricted open-shell orbitals".
 
+### Added (OBLCCD, experimental, branch obmp2w-dev)
+* `pycmf.mol.obmp2.OBLCCD(mf)` (`amplitudes='lccd'`, `c_w=1`): OBMP2+W with amplitudes that
+  make the energy functional stationary.
+* O(N^5) evaluation of the W terms with DF and one-sided THC (`w_alg='thc'`, `c_thc`).
+* `ip_2h1p()`: ionization potentials in the 1h + 2h1p space, O(N^5) per iteration.
+
 ### Added (OBMP2+W, experimental)
 * `pycmf.mol.obmp2.OBMP2W(mf, c_w=1.)`, attribute `c_w` (default 0: OBMP2 unchanged):
   1/2 [[W,A],A]_1 in the correlation potential (`pycmf.mol.bch_w`), restricted and

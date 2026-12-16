@@ -48,7 +48,7 @@ from pyscf.data import elements
 from pyscf.lib import logger
 
 from pycmf.core import amplitudes, occupation, scf_loop
-from pycmf.mol import bch, bch_w, integrals, laplace
+from pycmf.mol import bch, bch_w, bch_wthc, integrals, laplace, lccd, thc
 from pycmf import properties
 
 
@@ -88,7 +88,18 @@ class OBMP2Base(lib.StreamObject):
             transformed Hamiltonian.  0 (default): OBMP2.  1: the complete
             second-order transformation, whose first cycle from HF orbitals
             is MP3 (see :func:`OBMP2W` and :mod:`pycmf.mol.bch_w`).
-            ROBMP2 and UOBMP2 only; O(N^6) time, O(N^4) memory.  Experimental.
+            ROBMP2 and UOBMP2 only.  Experimental.
+        amplitudes : str
+            'mp1' (default): first-order amplitudes with the correlated
+            orbital energies.  'lccd': amplitudes that make the energy
+            functional stationary (:mod:`pycmf.mol.lccd`), see :func:`OBLCCD`.
+        w_alg : str
+            Evaluation of W.  'thc' (default): O(N^5), density fitting and
+            one-sided tensor hypercontraction (:mod:`pycmf.mol.bch_wthc`);
+            needs ``density_fit()``, otherwise 'exact' is used.  'exact':
+            O(N^6) time, O(N^4) memory.
+        c_thc : float
+            Number of THC points per basis function.
         c_os, c_ss : float
             Scaling of the opposite-spin and same-spin amplitudes.
             (1, 1) is OBMP2; (c_os, 0) is O2BMP2.
@@ -147,6 +158,9 @@ class OBMP2Base(lib.StreamObject):
     max_cycle = 100
     bch_order = 2
     c_w = 0.
+    amplitudes = 'mp1'
+    w_alg = 'thc'
+    c_thc = 10.
     c_os = 1.
     c_ss = 1.
     level_shift = 0.
@@ -165,7 +179,8 @@ class OBMP2Base(lib.StreamObject):
     laplace_nquad = 8
     laplace_naf = None
 
-    _keys = {'conv_tol', 'conv_tol_grad', 'max_cycle', 'bch_order', 'c_w', 'c_os', 'c_ss',
+    _keys = {'conv_tol', 'conv_tol_grad', 'max_cycle', 'bch_order', 'c_w', 'amplitudes', 'w_alg', 'c_thc',
+             'c_os', 'c_ss',
              'level_shift', 'occupation', 'diis', 'diis_space', 'diis_start_cycle',
              'fock_shift', 'diis_start_grad', 'solver', 'gdm_trust', 'gdm_history',
              'laplace', 'laplace_nquad', 'laplace_naf', 'mol', 'max_memory', 'frozen', 'with_df',
@@ -203,6 +218,8 @@ class OBMP2Base(lib.StreamObject):
         self._hf = None
         self._last = None
         self._laplace_quad = {}
+        self._thc = None
+        self._t_last = None
 
     # ---- spin handling: implemented by the restricted/unrestricted classes
     def _pack(self, chan):
@@ -240,9 +257,10 @@ class OBMP2Base(lib.StreamObject):
         log.info('')
         log.info('******** %s ********', self.__class__)
         log.info('bch_order = %d', self.bch_order)
-        if self.c_w:
+        if self._uses_w():
             self._check_w()  # every kernel of the derived classes comes here
-            log.info('c_w = %g', self.c_w)
+            log.info('c_w = %g, amplitudes = %s, algorithm = %s', self.c_w, self.amplitudes,
+                     'thc' if self._use_thc() else 'exact')
         log.info('c_os = %g  c_ss = %g', self.c_os, self.c_ss)
         log.info('level_shift = %g', self.level_shift)
         log.info('occupation = %s', self.occupation)
@@ -325,18 +343,60 @@ class OBMP2Base(lib.StreamObject):
             raise NotImplementedError('laplace=True needs c_ss = 0 (O2BMP2, O2BDH, OO-DH '
                                       'with c_ss=0).')
 
+    def _uses_w(self):
+        return bool(self.c_w) or self.amplitudes != 'mp1'
+
+    def _use_thc(self):
+        if self.w_alg not in ('thc', 'exact'):
+            raise ValueError("w_alg must be 'thc' or 'exact'")
+        return self.w_alg == 'thc' and self.with_df is not None
+
     def _check_w(self, nmo=None):
         if self.__class__ not in (ROBMP2, UOBMP2):
-            raise NotImplementedError('c_w is available for OBMP2 only, not for %s.'
-                                      % self.__class__.__name__)
-        if nmo is None:
-            return
+            raise NotImplementedError('c_w and amplitudes are available for OBMP2 only, '
+                                      'not for %s.' % self.__class__.__name__)
+        if self.amplitudes not in ('mp1', 'lccd'):
+            raise ValueError("amplitudes must be 'mp1' or 'lccd'")
         if self.bch_order != 2 or self.laplace:
             raise NotImplementedError('c_w needs bch_order = 2 and laplace = False.')
+        if self.amplitudes == 'lccd' and (self.c_os != 1 or self.c_ss != 1 or self.level_shift):
+            raise NotImplementedError("amplitudes = 'lccd' needs c_os = c_ss = 1 and no "
+                                      'level_shift.')
+        if nmo is None or self._use_thc():
+            return
         mem = len(nmo) * (len(nmo) + 1) / 2 * nmo[0]**4 * 8 / 1e6
         if mem > self.max_memory:
             raise RuntimeError('The W term needs %.0f MB for the MO integrals, more than '
-                               'max_memory (%d MB).' % (mem, self.max_memory))
+                               "max_memory (%d MB).  Use density_fit() and w_alg = 'thc'."
+                               % (mem, self.max_memory))
+
+    def _w_engine(self, ints, mo_coeff, nocc):
+        '''(residual, potential) functions of an amplitude accessor.'''
+        if self._use_thc():
+            if self._thc is None or self._thc.with_df is not self.with_df:
+                self._thc = thc.THC(self.mol, self.with_df, self.c_thc)
+            w = bch_wthc.WTerm(self._thc, mo_coeff, nocc, self.max_memory / 4)
+            return w.residuals, lambda t: w.potential(t, self._occ)
+        g = bch_w.full_integrals(ints, len(nocc))
+        o = [slice(0, nocc[x % len(nocc)]) for x in (0, 1)]
+        u = [slice(nocc[x % len(nocc)], None) for x in (0, 1)]
+        return (lambda t: bch_w.residual_function(t, g, o, u),
+                lambda t: bch_w.potential(t, g, ints.nmo, nocc, self._occ))
+
+    def _solve_lccd(self, ints, residuals, fock_hf, mo_coeff, nocc):
+        s1e = self._scf.get_ovlp()
+        t0 = None
+        if self._t_last is not None:
+            t_old, c_old, n_old = self._t_last
+            if n_old == list(nocc) and all(a.shape == b.shape for a, b in zip(c_old, mo_coeff)):
+                u = [a.T.dot(s1e).dot(b) for a, b in zip(c_old, mo_coeff)]
+                t0 = t_old.rotate([a[:n, :n] for a, n in zip(u, nocc)],
+                                  [a[n:, n:] for a, n in zip(u, nocc)])
+        nchan = len(nocc)
+        t = lccd.solve(self, lambda x, y: ints.ovov(x % nchan, y % nchan), residuals, fock_hf,
+                       nocc, self._ncore(nocc), self.c_w, t0, tol=min(1e-6, 10 * self.conv_tol))
+        self._t_last = (t, [c.copy() for c in mo_coeff], list(nocc))
+        return t
 
     def build(self, mo_energy, mo_coeff, nocc):
         '''Correlated Fock matrix and energy for a given set of orbitals.
@@ -354,7 +414,7 @@ class OBMP2Base(lib.StreamObject):
         fock_hf_ao = self._unpack(h1e + vhf)
         fock_hf = [c.conj().T.dot(f).dot(c) for c, f in zip(mo_coeff, fock_hf_ao)]
 
-        if self.c_w:
+        if self._uses_w():
             self._check_w([c.shape[1] for c in mo_coeff])
         ints = self.ao2mo().update(mo_coeff, nocc)
         if self.laplace:
@@ -365,11 +425,19 @@ class OBMP2Base(lib.StreamObject):
                 self.bch_order, self._occ, self._ncore(nocc), self.laplace_nquad,
                 self.verbose, self._laplace_quad, self.laplace_naf)
         else:
-            blocks = self.make_amplitudes(mo_energy, mo_coeff, nocc, ints)
+            if self._uses_w():
+                residuals, w_potential = self._w_engine(ints, mo_coeff, nocc)
+            if self.amplitudes == 'lccd':
+                t = self._solve_lccd(ints, residuals, fock_hf, mo_coeff, nocc)
+                blocks = t.blocks()
+            else:
+                blocks = self.make_amplitudes(mo_energy, mo_coeff, nocc, ints)
+                if self.c_w:
+                    t = bch_w.spin_tensors(blocks, len(nocc))
             v, c0, rdm = bch.correlation_potential(
                 ints, blocks, fock_hf, nocc, self.bch_order, weight=self._occ)
             if self.c_w:
-                v_w, c0_w, _ = bch_w.second_order_w(ints, blocks, nocc, weight=self._occ)
+                v_w, c0_w, _ = w_potential(t)
                 v = [a + self.c_w * b for a, b in zip(v, v_w)]
                 c0 += self.c_w * c0_w
         e_c = c0 + self._occ * sum(numpy.trace(x[:n, :n]) for x, n in zip(v, nocc))
@@ -500,6 +568,13 @@ class OBMP2Base(lib.StreamObject):
         '''Ionization potential(s) from the highest occupied orbital energy.'''
         return self._pack([-e[n - 1] for e, _, n in zip(*self._channels())])
 
+    def ip_2h1p(self, nroots=1, **kwargs):
+        '''Ionization potentials with the relaxation of the ion, see
+        :mod:`pycmf.mol.ip`.  Returns (energies, one-hole weights).'''
+        from pycmf.mol import ip
+        e, w = ip.ionization_potentials(self, nroots, **kwargs)
+        return (e[0], w[0]) if len(e) == 1 else (e, w)
+
     def ea_koopmans(self):
         '''Electron affinity(ies) from the lowest virtual orbital energy.'''
         return self._pack([-e[n] for e, _, n in zip(*self._channels())])
@@ -608,3 +683,14 @@ def OBMP2W(mf, frozen=None, mo_coeff=None, mo_occ=None, c_w=1., **kwargs):
     c_w = 0 is OBMP2.  Experimental.
     '''
     return OBMP2(mf, frozen, mo_coeff, mo_occ, c_w=c_w, **kwargs)
+
+
+def OBLCCD(mf, frozen=None, mo_coeff=None, mo_occ=None, c_w=1., **kwargs):
+    '''OBMP2+W with stationary amplitudes (one-body linearised CCD).
+
+    The energy functional of OBMP2+W is made stationary with respect to the
+    doubles amplitudes instead of using first-order amplitudes.  For weakly
+    correlated molecules.  Use ``.density_fit()`` for the O(N^5) algorithm.
+    Experimental.
+    '''
+    return OBMP2(mf, frozen, mo_coeff, mo_occ, c_w=c_w, amplitudes='lccd', **kwargs)

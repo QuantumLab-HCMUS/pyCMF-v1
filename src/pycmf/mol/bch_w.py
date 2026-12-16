@@ -44,7 +44,8 @@ the result is (R_ijab: terms of the linear CCD residual that contain W)
     S_ia   = 1/2 <ak||cd> t_ikcd - 1/2 <kl||ic> t_klac
 
 It was checked against the explicit operators in Fock space
-(tests/test_obmp2w.py).  Below, every spin-orbital sum is written for the spin
+(tests/test_obmp2w.py); :mod:`pycmf.mol.bch_wthc` has the same term in O(N^5).
+Below, every spin-orbital sum is written for the spin
 blocks of :mod:`pycmf.core.amplitudes` in chemists' order.
 
 The cost is O(N^6) (v^4 o^2 for the particle ladder) and the full (pq|rs)
@@ -59,20 +60,25 @@ from pycmf.core.amplitudes import get_tbar
 einsum = lib.einsum
 
 
-def _spin_tensors(ints, blocks, nchan):
-    '''Accessors tb(x, y) = tbar[i_x,a_x,j_y,b_y] and g(x, y) = (pq|rs) for
-    x, y = 0, 1; a restricted reference has only one set of each.'''
+def spin_tensors(blocks, nchan):
+    '''Accessor tb(x, y) = tbar[i_x,a_x,j_y,b_y] (None: no such block) for
+    x, y = 0, 1; a restricted reference has only one set.'''
     amps = {}
     for b in blocks:
         key = (b[0], b[1]) if nchan == 2 else (0, 0 if b[3] else 1)
         t = get_tbar(b)
         amps[key] = amps[key] + t if key in amps else t
-    eri = {}
 
     def tb(x, y):
         if nchan == 1:
             return amps.get((0, int(x != y)))
         return amps.get((x, y))
+    return tb
+
+
+def full_integrals(ints, nchan):
+    '''Accessor g(x, y) = (pq|rs).'''
+    eri = {}
 
     def g(x, y):
         if nchan == 1:
@@ -82,7 +88,37 @@ def _spin_tensors(ints, blocks, nchan):
                 return eri[y, x].transpose(2, 3, 0, 1)
             eri[x, y] = ints.full(x, y)
         return eri[x, y]
-    return tb, g
+    return g
+
+
+def residual_function(tb, g, o, u):
+    '''Function (x, y) -> R[i,a,j,b] of the spins x and y.'''
+    spins = (0, 1)
+
+    def ring(x, y):
+        '''sum_k,c of <kb||cj> t_ikac for the spins (i_x a_x, j_y b_y)'''
+        out = 0.
+        for z in spins:
+            if tb(x, z) is not None:
+                out = out + einsum('iakc,kcjb->iajb', tb(x, z), g(z, y)[o[z], u[z], o[y], u[y]])
+        if tb(x, y) is not None:
+            out = out - einsum('iakc,kjbc->iajb', tb(x, y), g(y, y)[o[y], o[y], u[y], u[y]])
+        return out
+
+    def residual(x, y):
+        t, gxy = tb(x, y), g(x, y)
+        r = einsum('acbd,icjd->iajb', gxy[u[x], u[x], u[y], u[y]], t)
+        r += einsum('kilj,kalb->iajb', gxy[o[x], o[x], o[y], o[y]], t)
+        if x == y:
+            m = ring(x, x)
+            m = m + m.transpose(2, 3, 0, 1)
+            r += m - m.transpose(2, 1, 0, 3)
+        else:
+            r += ring(x, y) + ring(y, x).transpose(2, 3, 0, 1)
+            r -= einsum('kibc,kajc->iajb', gxy[o[x], o[x], u[y], u[y]], t)
+            r -= einsum('kjac,ickb->iajb', g(y, x)[o[y], o[y], u[x], u[x]], t)
+        return r
+    return residual
 
 
 def second_order_w(ints, blocks, nocc, weight=1.):
@@ -100,10 +136,15 @@ def second_order_w(ints, blocks, nocc, weight=1.):
         e_w : expectation value E^W of the term for the current determinant
     '''
     nchan = len(nocc)
-    nmo = ints.nmo
     if not blocks:
-        return [numpy.zeros((n, n)) for n in nmo], 0., 0.
-    tb, g = _spin_tensors(ints, blocks, nchan)
+        return [numpy.zeros((n, n)) for n in ints.nmo], 0., 0.
+    return potential(spin_tensors(blocks, nchan), full_integrals(ints, nchan), ints.nmo, nocc,
+                     weight)
+
+
+def potential(tb, g, nmo, nocc, weight=1.):
+    '''As :func:`second_order_w`, from the accessors tb and g.'''
+    nchan = len(nocc)
     spins = (0, 1)
     o = [slice(0, nocc[x % nchan]) for x in spins]
     u = [slice(nocc[x % nchan], None) for x in spins]
@@ -140,29 +181,7 @@ def second_order_w(ints, blocks, nocc, weight=1.):
             s = s - einsum('kilc,kalc->ia', gxy[o[x], o[x], o[y], u[y]], t)
         s1.append(s)
 
-    def ring(x, y):
-        '''sum_k,c of <kb||cj> t_ikac for the spins (i_x a_x, j_y b_y)'''
-        out = 0.
-        for z in spins:
-            if tb(x, z) is not None:
-                out = out + einsum('iakc,kcjb->iajb', tb(x, z), g(z, y)[o[z], u[z], o[y], u[y]])
-        if tb(x, y) is not None:
-            out = out - einsum('iakc,kjbc->iajb', tb(x, y), g(y, y)[o[y], o[y], u[y], u[y]])
-        return out
-
-    def residual(x, y):
-        t, gxy = tb(x, y), g(x, y)
-        r = einsum('acbd,icjd->iajb', gxy[u[x], u[x], u[y], u[y]], t)
-        r += einsum('kilj,kalb->iajb', gxy[o[x], o[x], o[y], o[y]], t)
-        if x == y:
-            m = ring(x, x)
-            m = m + m.transpose(2, 3, 0, 1)
-            r += m - m.transpose(2, 1, 0, 3)
-        else:
-            r += ring(x, y) + ring(y, x).transpose(2, 3, 0, 1)
-            r -= einsum('kibc,kajc->iajb', gxy[o[x], o[x], u[y], u[y]], t)
-            r -= einsum('kjac,ickb->iajb', g(y, x)[o[y], o[y], u[x], u[x]], t)
-        return r
+    residual = residual_function(tb, g, o, u)
 
     v = []
     e_w = 0.
