@@ -1,4 +1,4 @@
-model    state       omega    RO-OBDF
+model    state       omega       OBDF
 OBMP2    S1          8.505      8.419
 OBMP2    T1          7.838      7.806   <S^2> = 2.000
 OBMP2    D          22.232
@@ -7,3 +7,6 @@ O2BMP2   T1          7.607      7.566   <S^2> = 2.000
 O2BMP2   D          21.717
 OBDH     S1          8.116
 OBDH     T1          7.572
+triplet matches the BS pair: ov = 0.999 1.000
+dUOBMP2  S1          8.436      8.496
+dUOBMP2  T1          7.747      7.737

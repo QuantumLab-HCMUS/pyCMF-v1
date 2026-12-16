@@ -169,6 +169,13 @@ $\to$ (energies, CI vectors, occupations, nelec); \code{pick_root(occs, target)}
 distance). \code{es_correction(es, ncore_cas=None, ncas=None)} and
 \code{ross_correction(r, ncore_cas=None, ncas=None)}: second-order spin polarization. Experimental.}
 
+\apientry{roexcited.uobdf_state(mp, ncas, ncore=None, nroots=6), roexcited.triplet_starts(mf_gs, mf_bs, hole, particle), roexcited.bs_pair_overlap(mp_t, mf_bs, mf_gs, hole, particle), roexcited.yamaguchi(e_bs, s2_bs, e_t, s2_t)}{%
+Unrestricted counterparts (Section~\ref{sec:roexcited}): U-OBDF root of a state-specific UOBMP2/UOBDH
+solution (dict \code{e_tot, dist, s2, root}; \code{mp} reordered occupied-first in place,
+\code{sort_occupied_first(mp)}); the \code{'rhf'} and \code{'bs'} starts (\code{mo_coeff}, \code{mo_occ}) of the
+$M_S=1$ triplet; the overlaps (\code{ov_q}, \code{ov_p}) of a triplet with the broken-symmetry pair; Yamaguchi
+projection. Experimental.}
+
 \apientry{laplace.sos_mp2_energy(mp, c_os=None, nquad=10)}{%
 $c_{\rm OS}E_{\rm OS}$ from Laplace-transformed density fitting on the orbitals
 of \code{mp}; \code{laplace.os_energy(with_df, mo_energy, mo_coeff, nocc, nquad=10)}

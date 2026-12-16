@@ -18,6 +18,9 @@ Rewrite of the molecular methods on a common core, prepared for publication.
 * RO-OBDF for these states: `build_roobdf`, `build_ross_obdf` (spin-free dressing),
   `solve_cas`, `pick_root`; second-order spin-polarization corrections `es_correction`,
   `ross_correction`.
+* Unrestricted counterparts: `uobdf_state` (U-OBDF on a state-specific UOBMP2/UOBDH
+  solution), `triplet_starts` (RHF and broken-symmetry starts of the M_S = 1 triplet),
+  `bs_pair_overlap`, `yamaguchi`.
 * Taken from the QUEST benchmark scripts (reproduced to 1e-12 Ha); tests
   `tests/test_roexcited.py`, example `examples/experimental/ro_excited.py`, manual section
   "Experimental: spin-pure excited states with restricted open-shell orbitals".

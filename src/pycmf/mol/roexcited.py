@@ -43,11 +43,16 @@ es_correction / ross_correction
     Second-order spin-polarization (core -> virtual triplet singles) missing
     in common-orbital solutions.
 
+Unrestricted counterparts (uobdf_state, triplet_starts, bs_pair_overlap,
+yamaguchi)
+    U-OBDF on a converged state-specific UOBMP2 (UOBDH) solution, the two
+    starts of the M_S = 1 triplet (RHF and broken-symmetry orbitals) with the
+    overlap test that identifies the triplet of the same hole/particle pair,
+    and the Yamaguchi spin projection of a broken-symmetry singlet.
+
 Excitation energies are differences of total energies with the ground state
 of the same model (OBMP2/OBDH and OBDF on the closed-shell RHF).
 '''
-
-import copy
 
 import numpy
 import scipy.linalg
@@ -713,3 +718,110 @@ def ross_correction(r, ncore_cas=None, ncas=None):
     if ncas is not None:
         groups = _cas_groups(c, v.shape[1], ncore_cas, ncas - (c - ncore_cas) - 2)
     return _pt2(fbar[:c, :c], fbar[q + 1:, q + 1:], v, groups)
+
+
+# --------------------------------------------------------------------------
+# unrestricted counterparts: U-OBDF, triplet starts, Yamaguchi projection
+# --------------------------------------------------------------------------
+def sort_occupied_first(mp):
+    '''Reorder each spin channel of a converged UOBMP2 object to
+    [occupied | virtual], each by orbital energy (in place; OBDF takes the
+    first nocc orbitals of a channel as occupied).'''
+    cs, es, os_ = [numpy.array(x) for x in (mp.mo_coeff, mp.mo_energy, mp.mo_occ)]
+    for s in (0, 1):
+        o = os_[s] > 0
+        p = numpy.r_[numpy.where(o)[0][numpy.argsort(es[s][o])],
+                     numpy.where(~o)[0][numpy.argsort(es[s][~o])]]
+        cs[s], es[s], os_[s] = cs[s][:, p], es[s][p], os_[s][p]
+    mp.mo_coeff, mp.mo_energy, mp.mo_occ = cs, es, os_
+    return mp
+
+
+def uobdf_state(mp, ncas, ncore=None, nroots=6):
+    '''U-OBDF energy of a state-specific (non-Aufbau) UOBMP2/UOBDH solution.
+
+    CAS(ncas) of the highest occupied and lowest virtual orbitals of each spin
+    channel (``ncore`` core orbitals per channel; default: the average number
+    of occupied orbitals minus ncas/2), solved with the unrestricted FCI
+    solver for ``nroots`` roots; the root closest to the reference
+    occupations is returned as a dict with ``e_tot``, ``dist`` (distance of
+    its diagonal spin occupations from the reference), ``s2`` and ``root``.
+    ``mp`` is reordered in place (:func:`sort_occupied_first`).'''
+    from pycmf.downfold.obdf import OBDF
+    sort_occupied_first(mp)
+    nocc = [int((o > 0).sum()) for o in mp.mo_occ]
+    if ncore is None:
+        ncore = (nocc[0] + nocc[1]) // 2 - ncas // 2
+    nel = tuple(k - ncore for k in nocc)
+    d = OBDF(mp, ncas, nel)
+    d.build()
+    e, c = fci.direct_uhf.FCI().kernel(d.h1eff, d.h2eff, ncas, nel, nroots=nroots,
+                                       max_cycle=300, tol=1e-10)
+    e = numpy.atleast_1d(e)
+    c = c if nroots > 1 else [c]
+    ref = [numpy.r_[numpy.ones(k), numpy.zeros(ncas - k)] for k in nel]
+    s1e = mp.mol.intor('int1e_ovlp')
+    best = None
+    for k, (ek, ck) in enumerate(zip(e, c)):
+        da, db = fci.direct_uhf.make_rdm1s(ck, ncas, nel)
+        dist = float(numpy.linalg.norm(numpy.diag(da) - ref[0])
+                     + numpy.linalg.norm(numpy.diag(db) - ref[1]))
+        if best is None or dist < best['dist']:
+            s2 = fci.spin_op.spin_square(ck, ncas, nel, mo_coeff=d.mo_coeff, ovlp=s1e)[0]
+            best = dict(e_tot=float(ek + d.e_core), dist=dist, s2=float(s2), root=k)
+    return best
+
+
+def yamaguchi(e_bs, s2_bs, e_t, s2_t):
+    '''Yamaguchi spin projection of a broken-symmetry singlet:
+    E_S = (E_BS <S^2>_T - E_T <S^2>_BS) / (<S^2>_T - <S^2>_BS).'''
+    return (e_bs * s2_t - e_t * s2_bs) / (s2_t - s2_bs)
+
+
+def _particle_channel(mf_bs, s1e, c_particle):
+    cb, ob = numpy.asarray(mf_bs.mo_coeff), numpy.asarray(mf_bs.mo_occ)
+    return int(numpy.argmax([((cb[s][:, ob[s] > 0].T @ s1e @ c_particle) ** 2).sum()
+                             for s in (0, 1)]))
+
+
+def triplet_starts(mf_gs, mf_bs, hole, particle):
+    '''Two starting determinants (mo_coeff, mo_occ) of the M_S = 1 triplet
+    hole -> particle (alpha): 'rhf' from the closed-shell orbitals of
+    ``mf_gs``, 'bs' from the broken-symmetry (M_S = 0) UHF ``mf_bs`` (its
+    particle channel gets the hole back, the other channel loses its orbital
+    closest to the hole).  With a diffuse RHF particle (large basis) the
+    'rhf' start can end on a diffuse Rydberg-like triplet; the 'bs' start
+    follows the relaxed particle of the singlet.'''
+    c = mf_gs.mo_coeff
+    n = mf_gs.mol.nelectron // 2
+    occ = numpy.zeros((2, c.shape[1]))
+    occ[:, :n] = 1.
+    occ[0, particle] = 1.
+    occ[1, hole] = 0.
+    s1e = mf_gs.mol.intor('int1e_ovlp')
+    cb, ob = numpy.asarray(mf_bs.mo_coeff), numpy.asarray(mf_bs.mo_occ)
+    k = _particle_channel(mf_bs, s1e, c[:, particle])
+    l = 1 - k
+    oa, obb = ob[k].copy(), ob[l].copy()
+    v = numpy.where(oa == 0)[0]
+    oa[v[numpy.argmax((cb[k][:, v].T @ s1e @ c[:, hole]) ** 2)]] = 1
+    o = numpy.where(obb > 0)[0]
+    obb[o[numpy.argmax((cb[l][:, o].T @ s1e @ c[:, hole]) ** 2)]] = 0
+    return {'rhf': ((c, c), occ), 'bs': ((cb[k], cb[l]), numpy.array([oa, obb]))}
+
+
+def bs_pair_overlap(mp_t, mf_bs, mf_gs, hole, particle):
+    '''(ov_q, ov_p) of a converged M_S = 1 triplet ``mp_t``: projection of the
+    broken-symmetry particle orbital on the triplet's alpha occupied space and
+    of the broken-symmetry hole orbital on its beta virtual space.  Both close
+    to 1: the triplet of the same pair as the singlet.'''
+    s1e = mf_gs.mol.intor('int1e_ovlp')
+    c = mf_gs.mo_coeff
+    cb, ob = numpy.asarray(mf_bs.mo_coeff), numpy.asarray(mf_bs.mo_occ)
+    k = _particle_channel(mf_bs, s1e, c[:, particle])
+    o, v = numpy.where(ob[k] > 0)[0], numpy.where(ob[k] == 0)[0]
+    qb = cb[k][:, o[numpy.argmax((cb[k][:, o].T @ s1e @ c[:, particle]) ** 2)]]
+    pb = cb[k][:, v[numpy.argmax((cb[k][:, v].T @ s1e @ c[:, hole]) ** 2)]]
+    ct, ot = numpy.asarray(mp_t.mo_coeff), numpy.asarray(mp_t.mo_occ)
+    ao, bv = ct[0][:, ot[0] > 0], ct[1][:, ot[1] == 0]
+    return float(((ao.T @ s1e @ qb) ** 2).sum()), float(((bv.T @ s1e @ pb) ** 2).sum())

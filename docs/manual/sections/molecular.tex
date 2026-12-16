@@ -518,6 +518,24 @@ spatial orbitals:
 \item \code{es_correction(es)}, \code{ross_correction(r)}: second-order
   spin polarization (core$\to$virtual triplet singles) that common orbitals
   cannot describe; with \code{ncore_cas, ncas} only the pairs outside the CAS.
+\item Unrestricted counterparts. For the broken-symmetry ($M_S=0$)
+  singlet and the $M_S=1$ triplet of Section~\ref{sec:mom}:
+  \code{triplet_starts(mf_gs, mf_bs, hole, particle)} gives two starting
+  determinants of the triplet, from the RHF orbitals (\code{'rhf'}) and from
+  the broken-symmetry UHF (\code{'bs'}). With a diffuse RHF particle (large
+  augmented basis) the \code{'rhf'} start can end on a diffuse Rydberg-like
+  triplet. \code{bs_pair_overlap(t, mf_bs, mf_gs, hole, particle)} returns
+  the projections of the broken-symmetry particle and hole orbitals on the
+  triplet's $\alpha$ occupied and $\beta$ virtual spaces; both close to 1
+  identify the triplet of the same pair.
+  \code{yamaguchi(e_bs, s2_bs, e_t, s2_t)} is the spin projection
+  $E_S = (E_{BS}\langle S^2\rangle_T - E_T\langle S^2\rangle_{BS})/
+  (\langle S^2\rangle_T - \langle S^2\rangle_{BS})$.
+  \code{uobdf_state(mp, ncas)} is U-OBDF on a converged state-specific
+  UOBMP2/UOBDH solution: CAS(\code{ncas}) of the highest occupied and lowest
+  virtual orbitals of each spin channel, unrestricted FCI, and the root
+  closest to the reference occupations (\code{e_tot}, \code{dist}, \code{s2},
+  \code{root}).
 \end{itemize}
 
 Excitation energies are differences of total energies with the ground state
@@ -549,7 +567,7 @@ excited states uses the same functions. From
 \code{examples/experimental/ro_excited.py} (water, cc-pVDZ, eV):
 
 \begin{lstlisting}[style=output]
-model    state       omega    RO-OBDF
+model    state       omega       OBDF
 OBMP2    S1          8.505      8.419
 OBMP2    T1          7.838      7.806   <S^2> = 2.000
 OBMP2    D          22.232
@@ -558,7 +576,14 @@ O2BMP2   T1          7.607      7.566   <S^2> = 2.000
 O2BMP2   D          21.717
 OBDH     S1          8.116
 OBDH     T1          7.572
+triplet matches the BS pair: ov = 0.999 1.000
+dUOBMP2  S1          8.436      8.496
+dUOBMP2  T1          7.747      7.737
 \end{lstlisting}
+
+The last column is RO-OBDF (CAS(6,6)) for the RO states and U-OBDF
+(CAS(8,8)) for the unrestricted ones; the dUOBMP2 singlet is the Yamaguchi
+projection of the broken-symmetry and triplet energies.
 
 \section{Experimental: embedding in DFT}
 \label{sec:embedding}

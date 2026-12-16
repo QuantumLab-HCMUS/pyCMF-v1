@@ -5,7 +5,6 @@ spin-polarization corrections.
 Reference values: the benchmark scripts these functions were taken from
 (water/cc-pVDZ, HOMO -> LUMO), reproduced to 1e-12 Ha.'''
 
-import numpy
 import pytest
 from pyscf import gto, scf
 
@@ -124,3 +123,32 @@ def test_double_hybrids(water):
     mt = scf.ROHF(mk(2)).run(conv_tol=1e-9)
     es = ESROOBDH(mt, mf.mo_coeff, configuration(mf, [i], [a]), ax=.65, ac=.36).run()
     assert abs(es.e_tot - REF['b2gp_T']) < 1e-8
+
+
+def test_unrestricted(water):
+    '''U-OBDF, triplet starts and the BS-pair overlap (values of the benchmark
+    script run_u.py on the same system).'''
+    from pycmf.mol import excited
+    from pycmf.mol.roexcited import bs_pair_overlap, triplet_starts, uobdf_state, yamaguchi
+    mk, mf, i, a = water
+    mbs = excited.mom_excitation(mf, hole=i, particle=a, spin=1, conv_tol=1e-9)
+
+    def uob(m):
+        return pycmf.UOBMP2(m).set(occupation='imom', c_os=1., c_ss=1.).run()
+
+    bs = uob(mbs)
+    (cs, occ) = triplet_starts(mf, mbs, i, a)['bs']
+    mt = scf.addons.mom_occ(scf.UHF(mk(2)), cs, occ)
+    mt.conv_tol = 1e-9
+    mt.kernel(mt.make_rdm1(cs, occ))
+    t = uob(mt)
+    assert abs(t.e_tot - -75.94658348510134) < 1e-8
+    ov_q, ov_p = bs_pair_overlap(t, mbs, mf, i, a)
+    assert ov_q > .99 and ov_p > .99
+    s2b, s2t = bs.spin_square()[0], t.spin_square()[0]
+    ey = yamaguchi(bs.e_tot, s2b, t.e_tot, s2t)
+    assert ey > bs.e_tot > t.e_tot          # singlet above the BS mixture above the triplet
+    rt = uobdf_state(t, 8)
+    assert abs(rt['e_tot'] - -75.95294449473147) < 1e-8 and abs(rt['s2'] - 2.00195) < 1e-4
+    rb = uobdf_state(bs, 8)
+    assert abs(rb['e_tot'] - -75.94137066268074) < 1e-8 and abs(rb['s2'] - 1.17153) < 1e-4
