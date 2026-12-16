@@ -9,6 +9,19 @@ and this project adheres to Semantic Versioning.
 
 Rewrite of the molecular methods on a common core, prepared for publication.
 
+### Added (spin-pure RO excited states, `pycmf.mol.roexcited`, experimental)
+* `ROSSOBMP2` / `ROSSOBDH`: restricted open-shell singlet (ROKS sum rule E_S = 2E_M - E_T on
+  common orbitals, internal amplitude excluded, IMOM block assignment, DIIS; restart from
+  given orbitals with `kernel(C0)`).
+* `ESROOBMP2` / `ESROOBDH`: high-spin RO-OBMP2/OBDH for non-Aufbau configurations with IMOM
+  occupations (triplets; closed-shell doubles with `freeze_pairs`); `configuration()`.
+* RO-OBDF for these states: `build_roobdf`, `build_ross_obdf` (spin-free dressing),
+  `solve_cas`, `pick_root`; second-order spin-polarization corrections `es_correction`,
+  `ross_correction`.
+* Taken from the QUEST benchmark scripts (reproduced to 1e-12 Ha); tests
+  `tests/test_roexcited.py`, example `examples/experimental/ro_excited.py`, manual section
+  "Experimental: spin-pure excited states with restricted open-shell orbitals".
+
 ### Added (NOCI with first-order T2 states, `pycmf.mol.noci_pt`, transition-dipoles project)
 * NOCI over the basis Psi_I = Phi_I + T_I Phi_I, T_I the first-order OBMP2/O2BMP2 amplitude
   of each state.  Exact S/H/mu over the 2N x 2N [P | Q] space through a generalized Wick

@@ -1,0 +1,9 @@
+model    state       omega    RO-OBDF
+OBMP2    S1          8.505      8.419
+OBMP2    T1          7.838      7.806   <S^2> = 2.000
+OBMP2    D          22.232
+O2BMP2   S1          8.208      8.113
+O2BMP2   T1          7.607      7.566   <S^2> = 2.000
+O2BMP2   D          21.717
+OBDH     S1          8.116
+OBDH     T1          7.572

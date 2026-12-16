@@ -147,6 +147,28 @@ experimental.}
 \apientry{roobmp2.ROO2BMP2(mf, c_os=None, frozen=None, **kwargs)}{%
 Also takes \code{mo_coeff}, \code{mo_occ} as \code{ROOBMP2}. Returns \code{ROOBMP2} with \code{c_ss=0} and the given \code{c_os} (mandatory); experimental.}
 
+\apientry{class roexcited.ROSSOBMP2(mf_gs, hole, particle, conv_tol=1e-9, conv_tol_grad=1e-6, conv_tol_denom=1e-6, max_cycle=300, verbose=0, exclude_internal=True, freeze_pq=True, freeze_virt=(), **kwargs)}{%
+Restricted open-shell singlet, $E_S = 2E_M - E_T$ (Section~\ref{sec:roexcited}); \code{kwargs} set the
+correlation model (\code{c_os}, \code{c_ss}, \ldots). \code{kernel(C0=None)}, \code{run()}. Results
+\code{e_tot}, \code{e_M}, \code{e_T}, \code{C} (order [closed $|$ p $|$ q $|$ virtual]), \code{p},
+\code{q}, \code{ncore}, \code{converged}. \code{ROSSOBDH(mf_gs, hole, particle, xc=None, ax=None, ac=None, **kwargs)}
+is the double-hybrid version. Experimental.}
+
+\apientry{class roexcited.ESROOBMP2(mf, mo_coeff, mo_occ, frozen=None)}{%
+High-spin RO-OBMP2 of a given configuration with IMOM occupations; \code{mf} is ROHF with
+\code{mol.spin} = number of open orbitals. Attributes \code{freeze_pairs} (frozen
+(occupied, virtual) rotations) and \code{min_proj} (diagnostic).
+\code{ESROOBDH(mf, mo_coeff, mo_occ, frozen=None, xc=None, ax=None, ac=None)} is the
+double-hybrid version; \code{roexcited.configuration(mf_gs, holes, particles)} builds
+\code{mo_occ}. Experimental.}
+
+\apientry{roexcited.build_roobdf(mp, ncas, ncore_cas, shift=True), roexcited.build_ross_obdf(r, ncas, ncore_cas)}{%
+Spin-free RO-OBDF active-space Hamiltonian (\code{e_core}, \code{h1}, \code{h2}, \code{ncas},
+\code{nelec_act}, \code{ref_occ}, \code{mo_act}); \code{solve_cas(H, ss, nroots=6, ms=0)}
+$\to$ (energies, CI vectors, occupations, nelec); \code{pick_root(occs, target)} $\to$ (index,
+distance). \code{es_correction(es, ncore_cas=None, ncas=None)} and
+\code{ross_correction(r, ncore_cas=None, ncas=None)}: second-order spin polarization. Experimental.}
+
 \apientry{laplace.sos_mp2_energy(mp, c_os=None, nquad=10)}{%
 $c_{\rm OS}E_{\rm OS}$ from Laplace-transformed density fitting on the orbitals
 of \code{mp}; \code{laplace.os_energy(with_df, mo_energy, mo_coeff, nocc, nquad=10)}

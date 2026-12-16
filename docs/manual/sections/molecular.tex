@@ -372,7 +372,8 @@ O2BMP2 (1.2)            7.193    1.006   converged: True
 \end{lstlisting}
 
 The excited determinant is a 50:50 mixture of singlet and triplet. Spin
-purification is left to the user.
+purification is left to the user; spin-pure singlets and triplets with
+restricted open-shell orbitals are in Section~\ref{sec:roexcited}.
 
 \section{One-body downfolding}
 \label{sec:obdf}
@@ -470,6 +471,94 @@ energies as the tags \code{mo_ea} and \code{mo_eb}.
 \code{ROO2BMP2(mf, c_os=...)} is the spin-opposite-scaled variant (only
 opposite-spin amplitudes, scaled by \code{c_os}, which has to be given). For a
 closed shell both classes reproduce OBMP2 and O2BMP2.
+
+\section{Experimental: spin-pure excited states with restricted open-shell orbitals}
+\label{sec:roexcited}
+
+The state-specific excited states of Section~\ref{sec:mom} are unrestricted
+determinants; an open-shell singlet then is a 50:50 mixture of singlet and
+triplet. \code{pycmf.mol.roexcited} gives spin-pure states with one set of
+spatial orbitals:
+
+\begin{itemize}
+\item \code{ROSSOBMP2(mf_gs, hole, particle, **kwargs)}: restricted
+  open-shell singlet [closed]$^2 p^1 q^1$ from the ROKS sum rule
+  (Ziegler--Rauk--Baerends; Frank \emph{et al.}; Filatov and Shaik;
+  Kowalczyk \emph{et al.}),
+  $E_S = 2E_M - E_T$, where $M = |\ldots p_\alpha q_\beta|$ and
+  $T = |\ldots p_\alpha q_\alpha|$ are evaluated with UOBMP2 on the common
+  orbitals, each with its own diagonal denominators. The $\alpha\beta$
+  amplitude $(p_\alpha q_\beta)\to(q_\alpha p_\beta)$, which leads to the spin
+  partner of $M$, is internal to the two-determinant reference and is
+  excluded. The orbital equations
+  $G_{xy} = 2\sum_d w_d \sum_\sigma (n^\sigma_{dx}-n^\sigma_{dy})
+  F^\sigma_{d,xy} = 0$ ($w_M = 2$, $w_T = -1$) are solved Roothaan-style with
+  DIIS; orbitals are assigned to the closed, $p$, $q$ and virtual blocks by
+  maximum overlap with the starting ones (IMOM). The $p$--$q$ rotation is
+  frozen (it would turn the singlet into a closed-shell function and collapse
+  to the ground state).
+\item \code{ESROOBMP2(mf, mo_coeff, mo_occ)}: high-spin RO-OBMP2
+  (Section~\ref{sec:roobmp2}) for any, possibly non-Aufbau, configuration,
+  with IMOM occupations; \code{mf} is a ROHF object of a molecule whose
+  \code{spin} equals the number of open orbitals. With one open pair it gives
+  the triplet ($M_S = 1$); with \code{configuration(mf, [i, i], [a, a])} and
+  \code{freeze_pairs = [(a, i)]} the closed-shell double excitation
+  $i^2\to a^2$, kept orthogonal to the ground state.
+\item \code{ROSSOBDH}, \code{ESROOBDH}: the one-body double-hybrid versions
+  (\code{xc}, \code{ax}, \code{ac} as in Section~\ref{sec:obdh}).
+\item RO-OBDF: \code{build_roobdf(mp, ncas, ncore_cas)} (ground state, ROOBMP2,
+  ESROOBMP2) and \code{build_ross_obdf(r, ncas, ncore_cas)} (ROSS) return a
+  spin-free active-space Hamiltonian: the external correlation potential is
+  spin averaged, so the Hamiltonian commutes with $\hat S^2$; a constant
+  restores the energy of the unaveraged dressing on the reference
+  determinant. For ROSS the singlet dressing is $2\bar v_M - \bar v_T$.
+  \code{solve_cas(H, ss, nroots, ms)} gives spin-adapted CAS-CI roots and
+  \code{pick_root(occ, H.ref_occ)} the root closest to the reference
+  occupations. For a closed-shell reference RO-OBDF equals OBDF.
+\item \code{es_correction(es)}, \code{ross_correction(r)}: second-order
+  spin polarization (core$\to$virtual triplet singles) that common orbitals
+  cannot describe; with \code{ncore_cas, ncas} only the pairs outside the CAS.
+\end{itemize}
+
+Excitation energies are differences of total energies with the ground state
+of the same model (OBMP2, O2BMP2 or OBDH on the closed-shell RHF, and its
+OBDF with an active space of the same size):
+
+\begin{lstlisting}[style=python]
+from pycmf.mol.roexcited import (ROSSOBMP2, ESROOBMP2, build_ross_obdf,
+                                 configuration, solve_cas, pick_root)
+mf = scf.RHF(mol).run()
+n = mol.nelectron // 2
+i, a = n - 1, n                                  # HOMO -> LUMO
+gs = pycmf.OBMP2(mf, c_os=1.2, c_ss=0.).run()
+s = ROSSOBMP2(mf, i, a, c_os=1.2, c_ss=0.)       # singlet
+s.kernel()
+mol_t = mol.copy(); mol_t.spin = 2; mol_t.build()
+t = ESROOBMP2(scf.ROHF(mol_t), mf.mo_coeff,      # triplet
+              configuration(mf, [i], [a])).set(c_os=1.2, c_ss=0.).run()
+H = build_ross_obdf(s, 6, n - 3)                 # ROSS-O2BDF, CAS(6,6)
+e, ci, occ, _ = solve_cas(H, 0, nroots=4)
+k, dist = pick_root(occ, H.ref_occ)
+\end{lstlisting}
+
+\code{ROSSOBMP2.kernel(C0)} restarts from given orbitals in the order
+[closed $|$ $p$ $|$ $q$ $|$ virtual], e.g.\ the converged \code{C} of
+another model; this is how a state that a start from the RHF orbitals misses
+is followed from a nearby model. The benchmark of these methods on the QUEST
+excited states uses the same functions. From
+\code{examples/experimental/ro_excited.py} (water, cc-pVDZ, eV):
+
+\begin{lstlisting}[style=output]
+model    state       omega    RO-OBDF
+OBMP2    S1          8.505      8.419
+OBMP2    T1          7.838      7.806   <S^2> = 2.000
+OBMP2    D          22.232
+O2BMP2   S1          8.208      8.113
+O2BMP2   T1          7.607      7.566   <S^2> = 2.000
+O2BMP2   D          21.717
+OBDH     S1          8.116
+OBDH     T1          7.572
+\end{lstlisting}
 
 \section{Experimental: embedding in DFT}
 \label{sec:embedding}
