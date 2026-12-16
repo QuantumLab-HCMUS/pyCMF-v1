@@ -224,6 +224,13 @@ Rewrite of the molecular methods on a common core, prepared for publication.
   cycle made the energy a non-smooth function of the orbitals (OO-DH gradient off by 1e-5).
 
 ### Changed
+* `noci.NOCI`: the default Hamiltonian is now `'overlap_symmetric'` (was
+  `'state_specific_fock'`). The alpha and beta determinants of a channel differ by two spin
+  orbitals; their singlet-triplet splitting is a two-electron exchange term that the
+  one-body `'state_specific_fock'` model cannot give (known issue 8), so its roots are spin
+  mixtures. That model now prints a warning when the basis holds alpha/beta pairs
+  (`noci.spin_partners`). Scripts that relied on the old default must pass
+  `hamiltonian='state_specific_fock'`.
 * Amplitude blocks are `(x, y, t, same_spin)`; the antisymmetrised same-spin amplitude is built
   on demand by `amplitudes.get_tbar` (from the optimize/memory-speed branch). Peak memory of
   OBMP2 for benzene/cc-pVDZ: RHF 316 -> 285 MB, UHF 449 -> 357 MB; same energies and time.
