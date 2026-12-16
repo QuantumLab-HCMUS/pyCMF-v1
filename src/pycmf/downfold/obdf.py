@@ -140,6 +140,8 @@ class OBDF(lib.StreamObject):
         log = logger.new_logger(self)
         cput0 = (logger.process_clock(), logger.perf_counter())
         mp = self.mp
+        if getattr(mp, 'c_w', 0.):
+            raise NotImplementedError('OBDF has no W term: use an OBMP2 object with c_w = 0.')
         hf = mp.get_hf()
         mo_energy, mo_coeff, nocc = mp._channels()
         nchan = len(nocc)

@@ -25,6 +25,12 @@ Rewrite of the molecular methods on a common core, prepared for publication.
   `tests/test_roexcited.py`, example `examples/experimental/ro_excited.py`, manual section
   "Experimental: spin-pure excited states with restricted open-shell orbitals".
 
+### Added (OBMP2+W, experimental)
+* `pycmf.mol.obmp2.OBMP2W(mf, c_w=1.)`, attribute `c_w` (default 0: OBMP2 unchanged):
+  1/2 [[W,A],A]_1 in the correlation potential (`pycmf.mol.bch_w`), restricted and
+  unrestricted, exact or DF integrals.  First cycle from HF = MP3.  Checked against the
+  operators in Fock space (`tests/test_obmp2w.py`).  O(N^6), small systems only.
+
 ### Added (NOCI with first-order T2 states, `pycmf.mol.noci_pt`, transition-dipoles project)
 * NOCI over the basis Psi_I = Phi_I + T_I Phi_I, T_I the first-order OBMP2/O2BMP2 amplitude
   of each state.  Exact S/H/mu over the 2N x 2N [P | Q] space through a generalized Wick

@@ -26,6 +26,7 @@ afterwards. A ROHF reference is converted to UHF form.
 | `conv_tol_grad` | `sqrt(conv_tol)` | threshold on the norm of $\bar f_{ia}$ |
 | `max_cycle` | `100` | `max_cycle=1` from HF orbitals gives conventional MP2 |
 | `bch_order` | `2` | `1` for the half-weighted first commutator |
+| `c_w` | `0` | weight of $\tfrac12[[\hat W,\hat A],\hat A]_1$; `1` is OBMP2+W (experimental, see below) |
 | `c_os`, `c_ss` | `1, 1` | scaling of opposite-spin / same-spin amplitudes |
 | `level_shift` | `0` | added to the energy gap in the denominators |
 | `occupation` | `'aufbau'` | `'mom'` or `'imom'` for state-specific calculations |
@@ -141,6 +142,20 @@ from pycmf.mol import excited, noci            # MOM starting points, NOCI
 ```
 
 See [status.md](status.md) before using them.
+
+### OBMP2+W
+
+```python
+from pycmf.mol.obmp2 import OBMP2W
+mp = OBMP2W(mf).run()            # = pycmf.OBMP2(mf, c_w=1.)
+mp = OBMP2W(mf, c_w=0.5).run()   # first cycle from HF orbitals: MP2.5
+```
+
+Adds the fluctuation potential to the second commutator (`docs/theory.md`).
+Restricted and unrestricted references, exact or density-fitted integrals;
+$O(N^6)$ time and $O(N^4)$ memory, so small systems only. Not available for
+OBDH, OO-DH, RO-OBMP2 and OBDF. It inherits the behaviour of MP3: it is not a
+uniform improvement over OBMP2 (stretched and multiple bonds).
 
 ### Transition dipole moments and NOCI
 

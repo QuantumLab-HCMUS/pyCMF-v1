@@ -48,7 +48,7 @@ from pyscf.data import elements
 from pyscf.lib import logger
 
 from pycmf.core import amplitudes, occupation, scf_loop
-from pycmf.mol import bch, integrals, laplace
+from pycmf.mol import bch, bch_w, integrals, laplace
 from pycmf import properties
 
 
@@ -83,6 +83,12 @@ class OBMP2Base(lib.StreamObject):
         bch_order : int
             2 (default): H + [H,A]_1 + 1/2 [[F,A],A]_1.
             1: H + 1/2 [H,A]_1, a cheaper variant.
+        c_w : float
+            Weight of 1/2 [[W,A],A]_1, W the fluctuation potential, in the
+            transformed Hamiltonian.  0 (default): OBMP2.  1: the complete
+            second-order transformation, whose first cycle from HF orbitals
+            is MP3 (see :func:`OBMP2W` and :mod:`pycmf.mol.bch_w`).
+            ROBMP2 and UOBMP2 only; O(N^6) time, O(N^4) memory.  Experimental.
         c_os, c_ss : float
             Scaling of the opposite-spin and same-spin amplitudes.
             (1, 1) is OBMP2; (c_os, 0) is O2BMP2.
@@ -140,6 +146,7 @@ class OBMP2Base(lib.StreamObject):
     conv_tol_grad = None
     max_cycle = 100
     bch_order = 2
+    c_w = 0.
     c_os = 1.
     c_ss = 1.
     level_shift = 0.
@@ -158,7 +165,7 @@ class OBMP2Base(lib.StreamObject):
     laplace_nquad = 8
     laplace_naf = None
 
-    _keys = {'conv_tol', 'conv_tol_grad', 'max_cycle', 'bch_order', 'c_os', 'c_ss',
+    _keys = {'conv_tol', 'conv_tol_grad', 'max_cycle', 'bch_order', 'c_w', 'c_os', 'c_ss',
              'level_shift', 'occupation', 'diis', 'diis_space', 'diis_start_cycle',
              'fock_shift', 'diis_start_grad', 'solver', 'gdm_trust', 'gdm_history',
              'laplace', 'laplace_nquad', 'laplace_naf', 'mol', 'max_memory', 'frozen', 'with_df',
@@ -233,6 +240,9 @@ class OBMP2Base(lib.StreamObject):
         log.info('')
         log.info('******** %s ********', self.__class__)
         log.info('bch_order = %d', self.bch_order)
+        if self.c_w:
+            self._check_w()  # every kernel of the derived classes comes here
+            log.info('c_w = %g', self.c_w)
         log.info('c_os = %g  c_ss = %g', self.c_os, self.c_ss)
         log.info('level_shift = %g', self.level_shift)
         log.info('occupation = %s', self.occupation)
@@ -315,6 +325,19 @@ class OBMP2Base(lib.StreamObject):
             raise NotImplementedError('laplace=True needs c_ss = 0 (O2BMP2, O2BDH, OO-DH '
                                       'with c_ss=0).')
 
+    def _check_w(self, nmo=None):
+        if self.__class__ not in (ROBMP2, UOBMP2):
+            raise NotImplementedError('c_w is available for OBMP2 only, not for %s.'
+                                      % self.__class__.__name__)
+        if nmo is None:
+            return
+        if self.bch_order != 2 or self.laplace:
+            raise NotImplementedError('c_w needs bch_order = 2 and laplace = False.')
+        mem = len(nmo) * (len(nmo) + 1) / 2 * nmo[0]**4 * 8 / 1e6
+        if mem > self.max_memory:
+            raise RuntimeError('The W term needs %.0f MB for the MO integrals, more than '
+                               'max_memory (%d MB).' % (mem, self.max_memory))
+
     def build(self, mo_energy, mo_coeff, nocc):
         '''Correlated Fock matrix and energy for a given set of orbitals.
 
@@ -331,6 +354,8 @@ class OBMP2Base(lib.StreamObject):
         fock_hf_ao = self._unpack(h1e + vhf)
         fock_hf = [c.conj().T.dot(f).dot(c) for c, f in zip(mo_coeff, fock_hf_ao)]
 
+        if self.c_w:
+            self._check_w([c.shape[1] for c in mo_coeff])
         ints = self.ao2mo().update(mo_coeff, nocc)
         if self.laplace:
             self._check_laplace()
@@ -343,6 +368,10 @@ class OBMP2Base(lib.StreamObject):
             blocks = self.make_amplitudes(mo_energy, mo_coeff, nocc, ints)
             v, c0, rdm = bch.correlation_potential(
                 ints, blocks, fock_hf, nocc, self.bch_order, weight=self._occ)
+            if self.c_w:
+                v_w, c0_w, _ = bch_w.second_order_w(ints, blocks, nocc, weight=self._occ)
+                v = [a + self.c_w * b for a, b in zip(v, v_w)]
+                c0 += self.c_w * c0_w
         e_c = c0 + self._occ * sum(numpy.trace(x[:n, :n]) for x, n in zip(v, nocc))
 
         fock_ref_ao, e_ref, scale = self.get_reference(dm, h1e, vhf, fock_hf_ao, e_hf)
@@ -567,3 +596,15 @@ def O2BMP2(mf, c_os=None, frozen=None, mo_coeff=None, mo_occ=None, **kwargs):
     if c_os is None:
         raise ValueError('O2BMP2 needs an explicit c_os (e.g. c_os=1.2).')
     return OBMP2(mf, frozen, mo_coeff, mo_occ, c_os=c_os, c_ss=0., **kwargs)
+
+
+def OBMP2W(mf, frozen=None, mo_coeff=None, mo_occ=None, c_w=1., **kwargs):
+    '''OBMP2+W: OBMP2 with the fluctuation potential W in the second
+    commutator,
+
+        H + [H, A]_1 + 1/2 [[F, A], A]_1 + c_w/2 [[W, A], A]_1.
+
+    The first cycle from HF orbitals is MP3 for c_w = 1 (MP2.5 for c_w = 0.5);
+    c_w = 0 is OBMP2.  Experimental.
+    '''
+    return OBMP2(mf, frozen, mo_coeff, mo_occ, c_w=c_w, **kwargs)

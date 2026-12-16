@@ -102,6 +102,17 @@ two-electron integrals.
 $\hat H + \tfrac12[\hat H,\hat A]_1$. It was the default of some modules of
 version 0.2; the second-order form is the default now.
 
+### The W term (OBMP2+W, experimental)
+
+With $\hat H = E_0 + \hat F + \hat W$, OBMP2 drops $\hat W$ from the double
+commutator. `c_w` adds it back with a weight,
+$\tfrac{c_w}{2}[[\hat W,\hat A],\hat A]_1$ (`pycmf.mol.bch_w`, working equations
+in its docstring). For canonical HF orbitals and first-order amplitudes its
+expectation value is the third-order energy, so the first cycle is MP3 for
+$c_w=1$ and MP2.5 for $c_w=\tfrac12$. The equations are tested against the
+explicit operators in Fock space; tests with fewer than two occupied and two
+virtual orbitals (H2) cannot detect some index errors.
+
 ### Cost
 
 One cycle needs the integrals $(ia|jb)$, $(ia|pb)$ and $(ia|jp)$ and

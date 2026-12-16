@@ -95,6 +95,13 @@ class IncoreInts(_IntsBase):
     def ovov(self, x, y):
         return self._e2(x, y, 0, self.nocc[y], self.nocc[y], self.nmo[y])
 
+    def full(self, x, y):
+        '''All MO integrals (pq|rs), p, q of channel x and r, s of channel y
+        (only for the W term, :mod:`pycmf.mol.bch_w`).'''
+        cx, cy = self.mo_coeff[x], self.mo_coeff[y]
+        eri = ao2mo.incore.general(self._eri, (cx, cx, cy, cy), compact=False)
+        return eri.reshape(self.nmo[x], self.nmo[x], self.nmo[y], self.nmo[y])
+
     def first_order(self, tbar, weight=1.):
         '''Amplitude-linear two-electron terms.
 
@@ -162,6 +169,17 @@ class DFInts(_IntsBase):
 
     def ovov(self, x, y):
         return lib.dot(self._bov(x).T, self._bov(y)).reshape(self._shape_ovov(x, y))
+
+    def full(self, x, y):
+        '''All MO integrals (pq|rs), see :meth:`IncoreInts.full`.'''
+        nx, ny = self.nmo[x], self.nmo[y]
+        out = numpy.zeros((nx * nx, ny * ny))
+        for eri1 in self.with_df.loop():
+            bx = _ao2mo.nr_e2(eri1, self.mo_coeff[x], (0, nx, 0, nx), aosym='s2')
+            by = bx if x == y else _ao2mo.nr_e2(eri1, self.mo_coeff[y], (0, ny, 0, ny),
+                                                aosym='s2')
+            lib.dot(bx.T, by, 1, out, 1)
+        return out.reshape(nx, nx, ny, ny)
 
     def first_order(self, tbar, weight=1.):
         ms = []

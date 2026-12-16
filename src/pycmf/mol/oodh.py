@@ -237,6 +237,8 @@ class UOODH(_OBDHMixin, UOBMP2):
         not used: the amplitudes take the semicanonical Kohn-Sham energies).'''
         if self.level_shift:
             raise NotImplementedError('level_shift is not defined for OO-DH.')
+        if self.c_w:
+            raise NotImplementedError('c_w is not available for OO-DH.')
         ks = self.get_ks()
         ac = self._functional()[1]
         s1e = ks.get_ovlp()
