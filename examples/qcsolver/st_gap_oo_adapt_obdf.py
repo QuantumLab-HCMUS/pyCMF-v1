@@ -16,7 +16,7 @@ each state: <name>_<state>_cas.molden).
 import sys
 
 import numpy
-from pyscf import gto, mcscf, mrpt, scf, symm
+from pyscf import gto, mcscf, mrpt, scf
 from pyscf.tools import molden
 
 from pycmf.qcsolver.oo_adapt import OOADAPTOBDF
