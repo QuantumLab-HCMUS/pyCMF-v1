@@ -4,6 +4,8 @@ Gói thư viện nằm ở `pycmf.mol.noci_pt`; chạy các ví dụ từ thư m
 Dữ liệu kiểm tra nhỏ (BH/cc-pVDZ, H₂O/6-31G) nằm ở `tests/noci_pt/data`. Ví dụ 04 cần tập H₂O/cc-pVDZ
 (không có trong repo; tạo lại bằng `make_basis.py`). Các script `make_basis.py`, `run_noci_pt.py`
 là chương trình chính; `diag_*`, `exact_exp.py`, `evaluate_models.py`, `make_report_tables.py` là phân tích.
+`size_consistency.py`, `bootstrap_cc3.py`, `h2o_absolute.py` là các kiểm tra theo peer review (T4, T6) lấy từ báo
+cáo đã đóng băng 16/12; chỉ chỉnh import, chưa chạy lại trong repo.
 Lý thuyết: `docs/noci_pt/noci_pt_theory.pdf`.
 
 | File | Nội dung | Thời gian |
