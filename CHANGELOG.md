@@ -9,6 +9,13 @@ and this project adheres to Semantic Versioning.
 
 Rewrite of the molecular methods on a common core, prepared for publication.
 
+### Fixed (k-point quasiparticle step)
+* `pbc.kqp.self_energy` refuses a reference without a gap between the occupied and the
+  virtual orbital energies (ValueError before any integrals), instead of failing inside the
+  spline of a reversed frequency grid; the pole-free window of the dynamic equation also
+  assumed a positive gap.  Seen on an unconverged LiF reference.  Test
+  `test_self_energy_needs_a_gap`.
+
 ### Added (spin-pure RO excited states, `pycmf.mol.roexcited`, experimental)
 * `ROSSOBMP2` / `ROSSOBDH`: restricted open-shell singlet (ROKS sum rule E_S = 2E_M - E_T on
   common orbitals, internal amplitude excluded, IMOM block assignment, DIIS; restart from

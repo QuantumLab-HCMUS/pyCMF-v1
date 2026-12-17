@@ -237,6 +237,21 @@ def self_energy(mp, nvir=2, kpts_index=None, grid=None, mo_energy=None, nocc=Non
     nelec = [int(numpy.count_nonzero(o > 0)) for o in mp.mo_occ]
     nmo = [c.shape[1] for c in mo_coeff]
     occ, vir = mp._active(nelec, nmo)
+    e_o = [mo_energy[k][occ[k]] for k in range(nk)]
+    e_v = [mo_energy[k][vir[k]] for k in range(nk)]
+    # Poles of the self-energy of a band-edge state: one gap of the orbital
+    # energies away on the side the quasiparticle energy moves away from, two
+    # gaps on the side it moves to (up for occupied, down for virtual bands).
+    top = max(e.max() for e in e_o if e.size)
+    bottom = min(e.min() for e in e_v if e.size)
+    gap0 = bottom - top
+    if not gap0 > 0:
+        # The default grid, the pole-free window of the dynamic equation and
+        # the band-edge assignment all assume a gapped reference; a reference
+        # without a gap is an unconverged or metallic solution, not a result.
+        raise ValueError('the reference has no gap between the occupied and the '
+                         'virtual orbital energies (gap %.3g Hartree): check that '
+                         'the mean-field or OBMP2 solution is converged' % gap0)
     if mp.with_df is None:
         mp.with_df = kintegrals.as_gdf(mp._scf)
     ints = kintegrals.KDFInts(mp.with_df, mp.kpts, mp.max_memory, mp.verbose, mp.stdout)
@@ -249,14 +264,6 @@ def self_energy(mp, nvir=2, kpts_index=None, grid=None, mo_energy=None, nocc=Non
     else:
         raise ValueError(scaling)
     alpha, beta = .5 * (c_ss + c_os), .5 * c_ss
-    e_o = [mo_energy[k][occ[k]] for k in range(nk)]
-    e_v = [mo_energy[k][vir[k]] for k in range(nk)]
-    # Poles of the self-energy of a band-edge state: one gap of the orbital
-    # energies away on the side the quasiparticle energy moves away from, two
-    # gaps on the side it moves to (up for occupied, down for virtual bands).
-    top = max(e.max() for e in e_o if e.size)
-    bottom = min(e.min() for e in e_v if e.size)
-    gap0 = bottom - top
     if grid is None:
         half = min(.4, 1.4 * gap0)
         grid = numpy.linspace(-half, half, 41)
