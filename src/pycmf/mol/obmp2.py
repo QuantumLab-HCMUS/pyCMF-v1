@@ -48,6 +48,7 @@ from pyscf.data import elements
 from pyscf.lib import logger
 
 from pycmf.core import amplitudes, occupation, scf_loop
+from pycmf.core.status import experimental
 from pycmf.mol import bch, bch_w, bch_wthc, integrals, laplace, lccd, thc
 from pycmf import properties
 
@@ -682,6 +683,7 @@ def OBMP2W(mf, frozen=None, mo_coeff=None, mo_occ=None, c_w=1., **kwargs):
     The first cycle from HF orbitals is MP3 for c_w = 1 (MP2.5 for c_w = 0.5);
     c_w = 0 is OBMP2.  Experimental.
     '''
+    experimental('OBMP2W')
     return OBMP2(mf, frozen, mo_coeff, mo_occ, c_w=c_w, **kwargs)
 
 
@@ -693,4 +695,5 @@ def OBLCCD(mf, frozen=None, mo_coeff=None, mo_occ=None, c_w=1., **kwargs):
     correlated molecules.  Use ``.density_fit()`` for the O(N^5) algorithm.
     Experimental.
     '''
+    experimental('OBLCCD')
     return OBMP2(mf, frozen, mo_coeff, mo_occ, c_w=c_w, amplitudes='lccd', **kwargs)

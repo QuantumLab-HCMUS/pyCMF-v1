@@ -156,7 +156,9 @@ mp = OBMP2W(mf).run()                 # first-order amplitudes; first cycle = MP
 Both add the fluctuation potential to the second commutator
 (`docs/theory.md`); OBLCCD also makes the energy stationary in the amplitudes
 and is the recommended variant. For weakly correlated molecules only: the
-amplitude equations become singular when bonds are broken. Use the correlated
+amplitude equations become singular when bonds are broken. The energies are those of OLCCD to
+about 0.01 mEh. Hydrogen-bond energies are not better than with OBMP2 (errors of
+0.18 and 0.15 kcal/mol for the water and HF dimers, aug-cc-pVDZ). Use the correlated
 density for properties and `ip_2h1p` rather than `ip_koopmans` for ionization
 potentials. `w_alg='exact'`, or a calculation without density fitting, runs the
 $O(N^6)$ reference code. `c_thc` (points per basis function, default 10) controls

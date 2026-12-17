@@ -124,6 +124,8 @@ Bozkaya and Sherrill) makes the energy stationary in the orbitals; here the
 orbitals satisfy the projected condition $\bar f_{ia}=0$, which is closer to
 Brueckner orbitals, and the method yields a correlated one-body operator. The
 accuracy of the energies is mainly that of LCCD and is not a new result.
+For 30 neutral atoms and molecules near equilibrium (6-31G; 28 of them in cc-pVDZ)
+the energy differs from that of OLCCD by 0.01 mEh on average and 0.04 mEh at most.
 
 Algorithm (`pycmf.mol.thc`, `pycmf.mol.bch_wthc`): the Coulomb ring uses the
 density-fitting factors; the ladders and exchange rings use
