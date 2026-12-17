@@ -31,6 +31,24 @@ downfolding and an ADAPT-VQE on the downfolded Hamiltonian (OO-ADAPT + OBDF).
        orbitals (spin-dependent h1, bare h2; :func:`active_integrals`) and solved
        spin pure.
 
+Measurement-saving options (defaults keep the original algorithm):
+
+    * ``oo_warm``: keep the ADAPT ansatz between the CASSCF calls and only
+      re-optimise it on the new integrals, growing it further only if the pool
+      gradient is still above ``conv_tol`` (instead of rebuilding ADAPT from
+      |HF> at every macro iteration);  ``oo_lazy_tol`` also skips the pool
+      measurement until the energy change between calls is below it;
+      ``oo_screen='symmetry'`` measures only the symmetry-allowed generators.
+    * ``final_solver='relax'``: re-optimise the amplitudes of the OO ansatz on
+      H_OBDF (no pool measurement) instead of a second ADAPT run.
+    * ``start='obmp2_no'``: start the orbital optimisation from the natural
+      orbitals of the correlated OBMP2 density.  ADAPT keeps the point-group
+      symmetry of |HF> exactly, so the orbital step cannot change the irreps of
+      the active orbitals: from RHF orbitals with the wrong irreps (H2O: active
+      virtuals A1, B2, B2 instead of A1, B1, B2) it stalls on a symmetric
+      saddle point of CASSCF.  The natural orbitals pick the active orbitals by
+      occupation.  (An explicit ``mo_coeff`` sorted by irrep also avoids it.)
+
 The OBDF correction is applied once, after the orbital optimisation, not
 inside it: the OBDF energy is not bounded from below with respect to the
 orbitals, and optimising the orbitals on the OBDF Hamiltonian collapses in
@@ -66,16 +84,22 @@ class ADAPTCASSolver(fci.direct_spin1.FCISolver):
 
     Args:
         adapt_kwargs : keyword arguments of :class:`ADAPTVQE` (pool, conv_tol, ...)
+        warm : keep the ansatz of the previous call (re-optimise, then grow)
+        lazy_tol : with ``warm``, only re-optimise the amplitudes, and measure the
+            pool only when the energy changed by less than ``lazy_tol`` since the
+            previous call (None: measure at every call)
 
     Attributes:
-        history : one dict per call (nops, n_grad, e_tot, err_exact)
+        history : one dict per call (nops, n_grad, n_fev, e_tot, err_exact)
     """
 
-    def __init__(self, mol=None, adapt_kwargs=None):
+    def __init__(self, mol=None, adapt_kwargs=None, warm=False, lazy_tol=None):
         fci.direct_spin1.FCISolver.__init__(self, mol)
         kw = dict(pool='GSD', select='grad', conv_tol=1e-4)
         kw.update(adapt_kwargs or {})
         self.adapt_kwargs = kw
+        self.warm = warm
+        self.lazy_tol = lazy_tol
         self.history = []
         self.adapt = None
 
@@ -84,12 +108,31 @@ class ADAPTCASSolver(fci.direct_spin1.FCISolver):
         h2 = ao2mo.restore(1, h2, norb)
         kw = dict(self.adapt_kwargs)
         verbose = kw.pop('verbose', 0)
-        av = ADAPTVQE.from_integrals(h1, h2, ecore, nelec, verbose=verbose, **kw)
-        e = av.kernel()
+        prev = self.adapt if self.warm else None
+        if prev is not None and prev.op_indices:
+            kw.update(init_ops=list(prev.op_indices), init_theta=list(prev.theta))
+        n_grad = n_fev = 0
+        av = None
+        if 'init_ops' in kw and self.lazy_tol is not None and self.history:
+            av = ADAPTVQE.from_integrals(h1, h2, ecore, nelec, verbose=verbose, grow=False, **kw)
+            e = av.kernel()
+            n_fev += av.n_fev
+            if abs(e - self.history[-1]['e_tot']) < self.lazy_tol:
+                kw.update(init_ops=list(av.op_indices), init_theta=list(av.theta))
+                av = None
+        if av is None:
+            av = ADAPTVQE.from_integrals(h1, h2, ecore, nelec, verbose=verbose, **kw)
+            e = av.kernel()
+            n_grad += int(av.n_grad)
+            n_fev += av.n_fev
         ci = sector_to_civec(av.psi, norb, nelec)
         self.history.append(
             dict(
-                nops=len(av.op_indices), n_grad=int(av.n_grad), e_tot=float(e), err_exact=float(e - av.e_fci)
+                nops=len(av.op_indices),
+                n_grad=n_grad,
+                n_fev=n_fev,
+                e_tot=float(e),
+                err_exact=float(e - av.e_fci),
             )
         )
         self.adapt = av
@@ -127,6 +170,21 @@ def canonicalize_blocks(mp, mo_coeff, mo_energy, blocks, nocc, tol=1e-10, max_cy
         if diff < tol:
             break
     return C, eps
+
+
+def obmp2_natural_orbitals(mf, obmp2_kwargs=None):
+    """(natural orbitals, occupations) of the correlated OBMP2 1-RDM (spin
+    summed), by decreasing occupation: a starting point of the orbital
+    optimisation that selects the active orbitals by occupation, not by irrep."""
+    from scipy.linalg import eigh
+
+    mp = pycmf.OBMP2(mf, verbose=0, **(obmp2_kwargs or {})).run()
+    dm = numpy.asarray(mp.make_rdm1(ao_repr=True, correlated=True))
+    if dm.ndim == 3:
+        dm = dm[0] + dm[1]
+    s = mf.mol.intor('int1e_ovlp')
+    occ, no = eigh(s @ dm @ s, s)
+    return no[:, ::-1], occ[::-1]
 
 
 def obdf_at_orbitals(mf, mo_coeff, ncas, nelecas, ncore, obmp2_kwargs=None):
@@ -219,15 +277,22 @@ class OOADAPTOBDF(lib.StreamObject):
     Args:
         mf : RHF (closed shell) or ROHF (high-spin open shell)
         ncas, nelecas : active space
-        mo_coeff : starting orbitals of the orbital optimisation (default mf)
+        mo_coeff : starting orbitals of the orbital optimisation (default mf;
+            ignored with ``start='obmp2_no'``)
 
     Attributes:
         oo_solver : 'adapt' (ADAPT-VQE in the orbital step) or 'fci' (CASSCF)
+        start : None (``mo_coeff``) or 'obmp2_no' (OBMP2 natural orbitals)
+        oo_warm : warm-start ADAPT between the orbital steps
+        oo_lazy_tol : with ``oo_warm``, measure the pool only once the energy
+            change between orbital steps is below this (None: every step)
+        oo_screen : None or 'symmetry' (gradient screening in the orbital step)
         adapt_kwargs : keyword arguments of the ADAPT runs (both steps)
         screen : screening of the final ADAPT ('obdf', 'symmetry' or None;
             'obdf' falls back to 'symmetry' for open shells)
         screen_frac : fraction measured with screen='obdf'
-        final_solver : 'adapt' or 'fci' (exact solution of H_OBDF)
+        final_solver : 'adapt', 'relax' (re-optimise the OO ansatz on H_OBDF,
+            no pool measurement; needs oo_solver='adapt') or 'fci' (exact)
         wfnsym : target irrep of the CASSCF step with oo_solver='fci'
         casscf_kwargs : attributes set on the CASSCF object
 
@@ -236,7 +301,9 @@ class OOADAPTOBDF(lib.StreamObject):
         e_obdf : energy of the final solver on H_OBDF
         e_obdf_exact : exact (FCI) energy of H_OBDF
         mc : the CASSCF object; obdf : the OBDF object; adapt : final ADAPTVQE
-        oo_n_grad : gradients measured in the orbital step (oo_solver='adapt')
+        oo_n_grad, oo_n_fev : gradients measured and energy evaluations in the
+            orbital step (oo_solver='adapt')
+        n_grad, n_fev : the same for the final step
     """
 
     def __init__(self, mf, ncas, nelecas, mo_coeff=None):
@@ -251,6 +318,10 @@ class OOADAPTOBDF(lib.StreamObject):
         self.nelecas = tuple(int(x) for x in nelecas)
         self.mo_coeff = mf.mo_coeff if mo_coeff is None else mo_coeff
         self.oo_solver = 'adapt'
+        self.start = None
+        self.oo_warm = False
+        self.oo_lazy_tol = None
+        self.oo_screen = None
         self.adapt_kwargs = {}
         self.screen = 'obdf'
         self.screen_frac = 0.3
@@ -259,18 +330,31 @@ class OOADAPTOBDF(lib.StreamObject):
         self.casscf_kwargs = dict(conv_tol=1e-8, max_cycle_macro=100)
         self.e_oo = self.e_obdf = self.e_obdf_exact = None
         self.mc = self.obdf = self.adapt = None
-        self.oo_n_grad = None
+        self.oo_n_grad = self.oo_n_fev = self.n_grad = self.n_fev = None
 
     def kernel(self):
         log = logger.new_logger(self)
         mf, ncas, nelecas = self.mf, self.ncas, self.nelecas
+        relax = self.final_solver == 'relax'
+        if relax and self.oo_solver != 'adapt':
+            raise ValueError("final_solver='relax' needs oo_solver='adapt'")
+        mo0 = self.mo_coeff
+        if self.start == 'obmp2_no':
+            mo0, occ = obmp2_natural_orbitals(mf)
+            log.info('start: OBMP2 natural orbitals, occupations %s', occ[: mf.mol.nelectron // 2 + ncas])
+        elif self.start is not None:
+            raise ValueError(f'Unknown start: {self.start}')
         mc = mcscf.CASSCF(mf, ncas, nelecas)
-        mc.natorb = True
+        # 'relax' keeps the OO ansatz, so its active basis must not be rotated
+        mc.natorb = not relax
         mc.verbose = max(0, self.verbose - 2)
         for k, v in self.casscf_kwargs.items():
             setattr(mc, k, v)
         if self.oo_solver == 'adapt':
-            mc.fcisolver = ADAPTCASSolver(self.mol, self.adapt_kwargs)
+            kw = dict(self.adapt_kwargs)
+            if self.oo_screen is not None:
+                kw['screen'] = self.oo_screen
+            mc.fcisolver = ADAPTCASSolver(self.mol, kw, warm=self.oo_warm, lazy_tol=self.oo_lazy_tol)
         elif self.oo_solver == 'fci':
             if self.wfnsym is not None:
                 mc.fcisolver.wfnsym = self.wfnsym
@@ -279,15 +363,25 @@ class OOADAPTOBDF(lib.StreamObject):
         mc.fcisolver.spin = nelecas[0] - nelecas[1]
         if nelecas[0] == nelecas[1] and self.oo_solver == 'fci':
             mc.fix_spin_(ss=0.0)
-        mc.kernel(self.mo_coeff)
+        mc.kernel(mo0)
         self.mc, self.e_oo = mc, mc.e_tot
         if self.oo_solver == 'adapt':
             self.oo_n_grad = sum(h['n_grad'] for h in mc.fcisolver.history)
+            self.oo_n_fev = sum(h.get('n_fev', 0) for h in mc.fcisolver.history)
         log.info('OO step (%s): E = %.12f, converged %s', self.oo_solver, mc.e_tot, mc.converged)
 
-        ham = obdf_at_orbitals(mf, mc.mo_coeff, ncas, nelecas, mc.ncore)
+        nc = mc.ncore
+        mo_obdf = mc.mo_coeff
+        if relax:
+            # OBDF wants the active orbitals ordered by occupation: natural orbitals
+            # of the OO state; the integrals are then expressed in the OO basis
+            d1 = mc.fcisolver.make_rdm1(mc.ci, ncas, nelecas)
+            v = numpy.linalg.eigh(d1)[1][:, ::-1]
+            mo_obdf = mc.mo_coeff.copy()
+            mo_obdf[:, nc : nc + ncas] = mc.mo_coeff[:, nc : nc + ncas] @ v
+        ham = obdf_at_orbitals(mf, mo_obdf, ncas, nelecas, nc)
         self.obdf = ham
-        c_act = mc.mo_coeff[:, mc.ncore : mc.ncore + ncas]
+        c_act = mc.mo_coeff[:, nc : nc + ncas]
         h1, h2, ecore, nel = active_integrals(ham, c_act)
         if h1.ndim == 2:
             solver = fci.direct_spin1.FCI()
@@ -300,6 +394,15 @@ class OOADAPTOBDF(lib.StreamObject):
             )
         if self.final_solver == 'fci':
             self.e_obdf = self.e_obdf_exact
+        elif relax:
+            oo = mc.fcisolver.adapt
+            kw = dict(pool='GSD', select='grad', conv_tol=1e-4, verbose=0)
+            kw.update(self.adapt_kwargs)
+            kw.update(init_ops=list(oo.op_indices), init_theta=list(oo.theta), grow=False)
+            av = ADAPTVQE.from_integrals(h1, h2, ecore, nel, **kw)
+            self.e_obdf = av.kernel()
+            self.adapt = av
+            self.n_grad, self.n_fev = 0, av.n_fev
         elif self.final_solver == 'adapt':
             kw = dict(pool='GSD', select='grad', conv_tol=1e-4, verbose=0)
             kw.update(self.adapt_kwargs)
@@ -320,6 +423,7 @@ class OOADAPTOBDF(lib.StreamObject):
                 av = ADAPTVQE.from_integrals(h1, h2, ecore, nel, screen=screen, **kw)
             self.e_obdf = av.kernel()
             self.adapt = av
+            self.n_grad, self.n_fev = int(av.n_grad), av.n_fev
         else:
             raise ValueError(f'Unknown final_solver: {self.final_solver}')
         log.note(

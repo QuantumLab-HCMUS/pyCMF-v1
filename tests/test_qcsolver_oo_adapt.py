@@ -1,6 +1,5 @@
 """qcsolver.oo_adapt: ADAPT-VQE as CASSCF solver, OBDF at OO orbitals, open shells."""
 
-import numpy
 import pytest
 
 pytest.importorskip('openfermion')
@@ -102,3 +101,43 @@ def test_shot_noise_selection():
     assert runs[0].op_indices == runs[1].op_indices
     assert len(runs[0].op_indices) <= len(exact.op_indices)
     assert runs[0].e_est_err > 0
+
+
+def test_adapt_warm_start_reoptimise_only():
+    mf = _h4()
+    mc = mcscf.CASCI(mf, 4, 4)
+    h1, ecore = mc.get_h1eff()
+    h2 = mc.get_h2eff()
+    a = ADAPTVQE.from_integrals(h1, h2, ecore, (2, 2), verbose=0, conv_tol=1e-5)
+    e = a.kernel()
+    assert a.n_fev > 0
+    # same ansatz, perturbed amplitudes, no growth: back to the same energy, no gradients
+    b = ADAPTVQE.from_integrals(
+        h1, h2, ecore, (2, 2), verbose=0, init_ops=a.op_indices, init_theta=a.theta * 0.8, grow=False
+    )
+    assert abs(b.kernel() - e) < 1e-8
+    assert b.n_grad == 0 and b.converged is None and b.op_indices == a.op_indices
+    # warm start with growth: nothing left to add
+    c = ADAPTVQE.from_integrals(
+        h1, h2, ecore, (2, 2), verbose=0, conv_tol=1e-5, init_ops=a.op_indices, init_theta=a.theta
+    )
+    assert abs(c.kernel() - e) < 1e-8 and len(c.op_indices) == len(a.op_indices)
+
+
+@pytest.mark.parametrize('lazy', [None, 1e-5])
+def test_oo_adapt_warm_relax_matches_original(lazy):
+    mf = _h4()
+    ref = OOADAPTOBDF(mf, 4, 4)
+    ref.verbose = 0
+    ref.screen = None
+    ref.kernel()
+    run = OOADAPTOBDF(mf, 4, 4)
+    run.verbose = 0
+    run.start, run.oo_warm, run.oo_lazy_tol, run.oo_screen = 'obmp2_no', True, lazy, 'symmetry'
+    run.final_solver = 'relax'
+    run.kernel()
+    assert abs(run.e_oo - ref.e_oo) < 1e-5
+    assert abs(run.e_obdf_exact - ref.e_obdf_exact) < 1e-5
+    assert abs(run.e_obdf - run.e_obdf_exact) < 1e-4
+    assert run.n_grad == 0
+    assert run.oo_n_grad < ref.oo_n_grad + ref.adapt.n_grad

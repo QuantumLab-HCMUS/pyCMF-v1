@@ -667,6 +667,12 @@ class ADAPTVQE(lib.StreamObject):
         conv_noise : with ``shots``, stop when |g| < max(conv_tol, conv_noise *
             sqrt(sum_k Var(C_k)/shots)) over the measured generators, i.e. when the
             measured gradient cannot be told apart from shot noise
+        init_ops, init_theta : start from this ansatz (pool indices oldest
+            first, aligned amplitudes) instead of |HF>; its amplitudes are
+            re-optimised before the growth (warm start, e.g. between the orbital
+            steps of OO-ADAPT, or on a downfolded Hamiltonian)
+        grow : False to only re-optimise the amplitudes of ``init_ops``: no pool
+            gradient is measured and ``converged``/``grad_norm`` are None
 
     Saved results:
         e_tot, e_cas : total and active-space energies
@@ -679,6 +685,7 @@ class ADAPTVQE(lib.StreamObject):
         history : one dict per added operator (nops, e_tot, grad_norm measured
             before the addition, index, nit, n_grad)
         n_grad : total number of generator gradients measured
+        n_fev : energy (+ amplitude-gradient) evaluations of the optimiser
         n_shots : total shots spent on gradients (n_grad * shots) or None
         e_est, e_est_err : with ``shots``, a shot-noise estimate of e_tot with the
             same number of shots and its standard deviation sqrt(Var(H)/shots)
@@ -726,6 +733,10 @@ class ADAPTVQE(lib.StreamObject):
         'shots',
         'shot_seed',
         'conv_noise',
+        'init_ops',
+        'init_theta',
+        'grow',
+        'n_fev',
         'n_shots',
         'e_est',
         'e_est_err',
@@ -754,6 +765,9 @@ class ADAPTVQE(lib.StreamObject):
         shots=None,
         shot_seed=None,
         conv_noise=3.0,
+        init_ops=None,
+        init_theta=None,
+        grow=True,
     ):
         self.obdf = obdf
         if obdf is not None:
@@ -782,6 +796,10 @@ class ADAPTVQE(lib.StreamObject):
         self.shots = shots
         self.shot_seed = shot_seed
         self.conv_noise = conv_noise
+        self.init_ops = init_ops
+        self.init_theta = init_theta
+        self.grow = grow
+        self.n_fev = None
         self.n_shots = self.e_est = self.e_est_err = None
         self.mo_rotation = None
         self.orbsym_active = None
@@ -1013,7 +1031,27 @@ class ADAPTVQE(lib.StreamObject):
         e_cas = float(ref.dot(hmat.dot(ref)))
         self.converged = False
         norm = None
-        for it in range(self.max_cycle + 1):
+        n_fev = 0
+        if self.init_ops is not None and len(self.init_ops):
+            chosen = [int(k) for k in self.init_ops]
+            if self.init_theta is None or len(self.init_theta) != len(chosen):
+                raise ValueError('init_theta must be aligned with init_ops')
+            theta = [float(t) for t in self.init_theta][::-1]
+            ansatz = [gens[i] for i in reversed(chosen)]
+            res = minimize(
+                energy_and_gradient,
+                numpy.array(theta),
+                jac=True,
+                args=(ansatz, hmat, ref),
+                method='BFGS',
+                options={'gtol': self.gtol},
+            )
+            n_fev += int(res.nfev)
+            theta = list(res.x)
+            psi = prepare_state(ansatz, theta, ref)
+            e_cas = float(res.fun)
+            log.info('ADAPT warm start: %d operators re-optimised, E = %.12f', len(chosen), e_cas + e_core)
+        for it in range(self.max_cycle + 1 if self.grow else 0):
             sig = hmat.dot(psi)
             gs = numpy.zeros(len(gens))
             if top is not None:
@@ -1071,6 +1109,7 @@ class ADAPTVQE(lib.StreamObject):
                 method='BFGS',
                 options={'gtol': self.gtol},
             )
+            n_fev += int(res.nfev)
             theta = list(res.x)
             psi = prepare_state(ansatz, theta, ref)
             e_cas = float(res.fun)
@@ -1093,7 +1132,9 @@ class ADAPTVQE(lib.StreamObject):
                 res.nit,
             )
 
-        if not self.converged:
+        if not self.grow:
+            self.converged = None
+        elif not self.converged:
             log.warn('ADAPT-VQE not converged after %d operators (|g| = %.3e)', len(chosen), norm)
         self.e_cas = e_cas
         self.e_tot = e_cas + e_core
@@ -1103,6 +1144,7 @@ class ADAPTVQE(lib.StreamObject):
         self.history = history
         self.diag = diag
         self.n_grad = n_grad
+        self.n_fev = n_fev
         self.psi = psi
         if self.shots is not None:
             self.n_shots = int(n_grad * self.shots)
