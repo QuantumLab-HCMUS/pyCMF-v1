@@ -793,7 +793,9 @@ def term_energies(ctx, res):
         except (KeyError, TypeError):          # stage missing, or a state without a value
             pass
     add('CASCI', lambda q: res['cas']['comps'][q]['e'])
-    if 'fci' in res:
+    # FCI only with the metadata of this run (or a result written before metadata existed, 18/12 16:20);
+    # otherwise no FCI row and no errors: a job that skipped a locked fci stage reports FCI as pending
+    if 'fci' in res and res['fci'].get('_meta') in (None, fci_meta(ctx)):
         add('FCI', lambda q: res['fci'][q]['e'])
     if 'nevpt2sa' in res:
         add('SC-NEVPT2 (SA orb.)', lambda q: res['nevpt2sa'][q]['NEVPT2'])
@@ -828,6 +830,9 @@ def summary(ctx, res):
     E = term_energies(ctx, res)
     terms = list(ctx['m']['terms'])
     t0 = terms[0]
+    if 'FCI' not in E:
+        print('  FCI pending (absent, incomplete or with other metadata): no errors vs FCI in this summary',
+              flush=True)
     print('== %s %s: excitation energies (eV)%s'
           % (ctx['name'], ctx['g'], ', errors vs FCI' if 'FCI' in E else ''))
     for meth, et in E.items():
