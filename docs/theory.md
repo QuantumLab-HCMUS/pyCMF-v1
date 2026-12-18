@@ -127,6 +127,29 @@ accuracy of the energies is mainly that of LCCD and is not a new result.
 For 30 neutral atoms and molecules near equilibrium (6-31G; 28 of them in cc-pVDZ)
 the energy differs from that of OLCCD by 0.01 mEh on average and 0.04 mEh at most.
 
+The orbitals are not stationary. $\bar f_{ia}=0$ is the Brillouin condition of
+the transformed Hamiltonian with $\hat A$ held fixed while the determinant
+rotates. In OLCCD the amplitudes stay doubles in the rotated orbitals, so
+$\hat A$ rotates with them and the gradient is
+$\langle[\hat H,\hat\kappa] + [[\hat H,\hat\kappa],\hat A] + \tfrac12[[[\hat H,\hat\kappa],\hat A],\hat A]\rangle$.
+By the Jacobi identity, this differs from
+$\langle[\bar H,\hat\kappa]\rangle \propto \bar f_{ia}$ by
+$\langle[\hat H,[\hat A,\hat\kappa]]\rangle+\dots$. The commutator $[\hat A,\hat\kappa]$ has a
+singles part, so the difference is $2\sum_{kc} f_{kc}t_{ik}^{ac}$ to linear order
+in the amplitudes, plus quadratic terms.
+
+The two methods therefore share the energy functional but impose different orbital
+conditions: OBLCCD the Brueckner-like condition, OLCCD the variational one (compare
+BCCD with OCCD). Three consequences:
+- the gap scales with the occupied–virtual block of the Fock matrix at the OB
+  solution, so it is larger for open shells;
+- $E_\mathrm{OBLCCD}\ge E_\mathrm{OLCCD}$, and the difference is quadratic in the density
+  difference;
+- because the energy is not stationary in the orbitals, properties from energy
+  derivatives need orbital relaxation (a response term for $\bar f_{ia}=0$).
+
+`test_lccd_orbitals_are_not_stationary` pins the linear relation for OH.
+
 Algorithm (`pycmf.mol.thc`, `pycmf.mol.bch_wthc`): the Coulomb ring uses the
 density-fitting factors; the ladders and exchange rings use
 $(pq|rs)\approx\sum_P X_{pP}X_{qP}V_{P,rs}$. All steps of the residual and of

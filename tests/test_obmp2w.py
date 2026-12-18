@@ -326,3 +326,49 @@ def test_ip_matrix_is_symmetric(mf_cache):
                        im.fock_hf, nocc, [q.shape[1] for q in c], x, 1.)
         u, v = rng.normal(size=(2, a.size))
         assert abs(u.dot(a.matvec(v)) - v.dot(a.matvec(u))) < 1e-9
+
+
+def test_lccd_orbitals_are_not_stationary(mf_cache):
+    '''OBLCCD imposes fbar_ia = 0 (Brillouin condition of the transformed
+    Hamiltonian with A fixed), OLCCD dE/dkappa = 0 with A rotating with the
+    orbitals.  The two differ by <[H, [A, kappa]]> + ..., whose part linear in
+    the amplitudes is 2 sum_kc f_kc t_ikac.  Checked along a random rotation,
+    the co-rotating gradient taken by finite differences with fixed amplitudes.'''
+    from pycmf.mol import lccd
+    from scipy.linalg import expm
+    m = OBLCCD(mf_cache('oh', 'uhf'), conv_tol=1e-10).run()
+    mo_energy, c, nocc = m._channels()
+    t = m._t_last[0]
+    rng = numpy.random.default_rng(1)
+    k = [rng.normal(size=(x.shape[1] - n, n)) for x, n in zip(c, nocc)]
+
+    def rotated(h):
+        out = []
+        for x, n, kx in zip(c, nocc, k):
+            big = numpy.zeros((x.shape[1],) * 2)
+            big[n:, :n] = h * kx
+            big[:n, n:] = -h * kx.T
+            out.append(x @ expm(big))
+        return out
+
+    def build(lam, h=0.):
+        scaled = lccd.Tensors(t.nchan, {key: lam * val for key, val in t.items()})
+        m._solve_lccd = lambda *args, **kwargs: scaled
+        return m.build(mo_energy, rotated(h), nocc)
+
+    def exact(lam, h=1e-4):     # dE/dh, amplitudes rotating with the orbitals
+        return (build(lam, h).e_tot - build(lam, -h).e_tot) / (2 * h)
+
+    def ob(lam):                # the same derivative from fbar_ai
+        f = build(lam).fock_mo
+        return sum(2 * numpy.vdot(kx, fx[n:, :n]) for kx, fx, n in zip(k, f, nocc))
+
+    fock = build(0.).fock_mo
+    lin = sum(2 * numpy.einsum('ai,kc,iakc->', k[x], fock[y][:nocc[y], nocc[y]:], t(x, y))
+              for x in (0, 1) for y in (0, 1))
+    assert abs(ob(1.)) < 1e-5                        # converged: fbar_ia = 0
+    assert abs(exact(1.)) > 1e-4                     # but not stationary
+    assert abs(ob(0.) - exact(0.)) < 1e-6            # zeroth order agrees
+    diff = (ob(1.) - ob(-1.) - exact(1.) + exact(-1.)) / 2
+    assert abs(lin) > 1e-4
+    assert abs(diff - lin) < 1e-4 * abs(lin)
