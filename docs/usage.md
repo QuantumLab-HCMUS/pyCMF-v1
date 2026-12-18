@@ -136,7 +136,9 @@ from pycmf.mol.roobmp2 import ROOBMP2          # ROHF reference
 from pycmf.embed import EmbeddedOBDH, EmbeddedOBMP2
 from pycmf.pbc import KOBMP2, KO2BMP2          # k-point sampling, closed shell
 from pycmf.pbc import KOBDF                    # k-point downfolding
-from pycmf.pbc import KUOBMP2                  # code of version 0.2
+from pycmf.pbc import KUOBMP2                  # k-point sampling, unrestricted: options of KOBMP2,
+                                               # mp.ipea(), mp.band_gap(), mp.self_energy()
+from pycmf.pbc import KUOBMP2_v02              # deprecated four-index code of version 0.2
 from pycmf.properties import transition        # transition dipoles between two states
 from pycmf.mol import excited, noci            # MOM starting points, NOCI
 ```

@@ -283,8 +283,13 @@ P-EOM-MP2 ionization potential and electron affinity at one $k$-point.}
 \apientry{kipea.kernel(mp, nvir=4, kpts_index=None)}{%
 \code{(ip, ea)}, lists over the $k$-points.}
 
-\apientry{KUOBMP2(mf, frozen=0, mo_coeff=None, mo_occ=None)}{%
-Unrestricted $k$-point OBMP2 of version 0.2 with its old interface.}
+\apientry{KUOBMP2(mf, frozen=None, kpt\_symmetry=None, mo\_coeff=None, mo\_occ=None)}{%
+Unrestricted $k$-point OBMP2 (density fitting); the attributes and methods
+of \code{KOBMP2}, results as pairs (alpha, beta).}
+\apientry{kuipea.kernel(mp, nvir=4, kpts\_index=None), kuipea.self\_energy(mp, ...)}{%
+Unrestricted IP/EA corrections and self-energy, pairs (alpha, beta).}
+\apientry{KUOBMP2\_v02(mf, frozen=0, mo\_coeff=None, mo\_occ=None)}{%
+Deprecated: unrestricted $k$-point OBMP2 of version 0.2 with its old interface.}
 
 \section{Core: \texttt{pycmf.core}}
 

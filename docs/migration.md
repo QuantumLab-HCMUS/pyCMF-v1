@@ -22,7 +22,7 @@
 | `make_rdm1(use_t2=...)` | `mp.make_rdm1(correlated=...)` |
 | `ROOBMP2` (`OBMP/ro_obmp2.py`) | `pycmf.mol.roobmp2.ROOBMP2` |
 | `KOBMP2` (k-point, restricted) | `pycmf.pbc.KOBMP2`: `niter`→`max_cycle`, `thresh`→`conv_tol`, `shift`→`level_shift`, `ene_tot`→`e_tot` (the old names still work); `kernel()` returns the energy; density-fitted integrals |
-| `KUOBMP2` | `pycmf.pbc.KUOBMP2` (interface unchanged) |
+| `KUOBMP2` | `pycmf.pbc.KUOBMP2`, now the density-fitted code with the interface of KOBMP2: `niter`, `thresh`, `shift`, `ene_tot` still work; `kernel()` returns the energy (0.2: the tuple `(ene_tot, mo_ea, mo_eb, IPa, EAa, IPb, EAb)`); `mo_ea`, `mo_eb` → `mo_energy[0]`, `mo_energy[1]`; `IPa`, `EAa`, `IPb`, `EAb` (fixed bands at Γ) → `mp.ipea()` and `mp.ip`, `mp.ea` (per spin and k-point); `second_order` → `bch_order`; `mom`, `occ_exc`, `vir_exc`, `ampf`, `make_rdm1`, the padding helpers are not available. The 0.2 class is kept, deprecated, as `pycmf.pbc.KUOBMP2_v02` |
 | `KROBDF` / `krobdf.OBMP2` with `nact`, `nocc_act`, `fock_hf`, `c0_tot`, `c1` copied by hand; `h1mo_act_eff`, `h2mo_act`, `ene_inact` | `mp.downfold(ncas, nelecas)` → `pycmf.pbc.KOBDF`: `get_h1eff()` → `(h1eff, e_core)`, `get_h2eff()` (same normalisation, 1/Nk) |
 | `make_fock_df(scf_active=True)`, `make_ipea()` | `ham.scf()`, `ham.self_energy()` + `ham.quasiparticle()` |
 | OB-O2B-simple `calc_ob_o2b_transition.py`: `run_mom_hf`, `initialize_obmp2`, `transition_properties`, `apply_singlet_scaling` | `pycmf.mol.excited.mom_excitation`, `pycmf.OBMP2(mf_es, occupation='imom')`, `pycmf.properties.transition.transition_dipole(gs, es, singlet=...)` |

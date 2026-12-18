@@ -26,7 +26,7 @@ self-consistency at the cost of one MP2 calculation per cycle.
 | NOCI | non-orthogonal CI of state-specific OBMP2/O2BMP2 determinants | `pycmf.mol.noci` | experimental |
 | k-point OBMP2, O2BMP2 | periodic systems, closed shell: density fitting, k-point symmetry, MPI | `pycmf.pbc.KOBMP2`, `KO2BMP2` | experimental |
 | k-point OBDF | downfolding to active bands on the integrals of KOBMP2; mean field, second-order quasiparticles and supercell solvers of the model | `pycmf.pbc.KOBDF` | experimental |
-| k-point unrestricted OBMP2 | periodic systems (code of version 0.2) | `pycmf.pbc.KUOBMP2` | experimental |
+| k-point unrestricted OBMP2 | periodic systems, unrestricted: density fitting, k-point symmetry, IPEA | `pycmf.pbc.KUOBMP2` | experimental |
 
 "Stable" methods are covered by the test suite and exported at the top level.
 "Experimental" methods are under development: they are imported from their
@@ -173,7 +173,8 @@ A new method mostly means supplying its own `build`.
   - `core/mpi.py`: MPI over ki.
 - Built on top of KOBMP2: `kipea.py`, `kqp.py` (quasiparticles) and `kpeom.py` (P-EOM-MP2).
   `kobdf.py` (`KOBDF`) does downfolding using only these pieces.
-- `kuobmp2.py` is the 0.2 four-index code, kept largely as is; see the known issues in `docs/status.md`.
+- `kuobmp2_df.py` (`KUOBMP2`), `kubch.py`, `kuipea.py`: unrestricted KOBMP2 on the same kernel.
+- `kuobmp2.py` is the deprecated 0.2 four-index code (`KUOBMP2_v02`); see the known issues in `docs/status.md`.
 
 **Maturity.** Stable methods are exported in `pycmf/__init__.py`. Experimental ones (RO-OBMP2, `embed/`, `pbc/`)
 stay out of the top-level exports and call `core.status.experimental(name)` in `__init__`, which raises an

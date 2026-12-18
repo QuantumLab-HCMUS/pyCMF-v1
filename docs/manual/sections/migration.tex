@@ -38,7 +38,7 @@ OB-O2B-simple: \code{calc_noci_ob_o2b.py}, \code{run_mom_hf}, \code{select_chann
 \code{make_rdm1(use_t2=...)} & \code{mp.make_rdm1(correlated=...)} \\
 \code{ROOBMP2} (\code{OBMP/ro_obmp2.py}) & \code{pycmf.mol.roobmp2.ROOBMP2} \\
 \code{KOBMP2} ($k$-point, restricted) & \code{pycmf.pbc.KOBMP2}; old names still work \\
-\code{KUOBMP2} & \code{pycmf.pbc.KUOBMP2} (interface unchanged) \\
+\code{KUOBMP2} & \code{pycmf.pbc.KUOBMP2} (density fitting, interface of KOBMP2; \code{niter}, \code{thresh}, \code{shift}, \code{ene\_tot} still work; \code{kernel()} returns the energy; \code{mo\_ea}, \code{mo\_eb} $\to$ \code{mo\_energy[0]}, \code{[1]}; \code{IPa}, \code{EAa}, \code{IPb}, \code{EAb} $\to$ \code{ipea()}, \code{ip}, \code{ea}); the old class is \code{pycmf.pbc.KUOBMP2\_v02} \\
 \code{KROBDF} with intermediates copied by hand & \code{mp.downfold(ncas, nelecas)} $\to$ \code{KOBDF} \\
 \code{make_fock_df(scf_active=True)}, \code{make_ipea()} & \code{ham.scf()}, \code{ham.self_energy()} and \code{ham.quasiparticle()} \\
 \code{Supercell}, \code{solve_fci}, \code{solve_ccsd} & \code{ham.supercell()}, \code{ham.kernel()}, \code{ham.as_scf()} \\

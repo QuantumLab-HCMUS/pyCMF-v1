@@ -1,19 +1,42 @@
 '''Tests for the DF-based unrestricted k-point OBMP2 (KUOBMP2).
 
-The main consistency check: on a closed-shell system, KUOBMP2 should give
-the same energy as KOBMP2 (restricted).
+* closed shell: KUOBMP2(mf.to_uhf()) == KOBMP2(mf), BCH orders 1 and 2,
+  with and without spin-component scaling and k-point symmetry, energies,
+  bands and IPEA corrections;
+* open shell: an n x 1 x 1 k-mesh equals the Gamma point of the n x 1 x 1
+  supercell (energy per cell), the Gamma point equals the molecular UOBMP2
+  with the same density-fitted integrals, and the result does not depend on
+  which spin is called alpha.
 '''
 
 import unittest
+import warnings
+
 import numpy
 from pyscf.pbc import gto, scf
 
 
-class TestKUOBMP2DF(unittest.TestCase):
-    '''KUOBMP2 on a hydrogen chain (closed shell, STO-3G).'''
+def _run(cls, mf, **kw):
+    mp = cls(mf)
+    mp.verbose = 0
+    mp.conv_tol = 1e-10
+    for key, val in kw.items():
+        setattr(mp, key, val)
+    mp.kernel()
+    return mp
+
+
+def _max_band_diff(mp_u, mp_r):
+    return max(abs(mp_u.mo_energy[s][k] - mp_r.mo_energy[k]).max()
+               for s in (0, 1) for k in range(len(mp_r.mo_energy)))
+
+
+class TestClosedShellH2(unittest.TestCase):
+    '''H2 chain (STO-3G), three k-points: KUOBMP2 == KOBMP2.'''
 
     @classmethod
     def setUpClass(cls):
+        warnings.simplefilter('ignore')
         cell = gto.Cell()
         cell.atom = 'H 0 0 0; H 0 0 1.4'
         cell.basis = 'sto-3g'
@@ -21,56 +44,66 @@ class TestKUOBMP2DF(unittest.TestCase):
         cell.unit = 'bohr'
         cell.verbose = 0
         cell.build()
-        cls.cell = cell
+        mf = scf.KRHF(cell, cell.make_kpts([1, 1, 3]))
+        mf.conv_tol = 1e-11
+        mf.kernel()
+        cls.mf = mf
 
-        nk = 3
-        kpts = cell.make_kpts([1, 1, nk])
-
-        # Restricted HF
-        mf_r = scf.KRHF(cell, kpts)
-        mf_r.verbose = 0
-        mf_r.kernel()
-        cls.mf_r = mf_r
-
-        # Unrestricted HF (from RHF → UHF)
-        mf_u = mf_r.to_uhf()
-        cls.mf_u = mf_u
-
-    def test_energy_vs_kobmp2(self):
-        '''KUOBMP2 on closed shell == KOBMP2.'''
+    def _compare(self, **kw):
         from pycmf.pbc.kobmp2 import KOBMP2
         from pycmf.pbc.kuobmp2_df import KUOBMP2
+        r = _run(KOBMP2, self.mf, **kw)
+        u = _run(KUOBMP2, self.mf.to_uhf(), **kw)
+        self.assertTrue(r.converged and u.converged)
+        self.assertAlmostEqual(r.e_tot, u.e_tot, places=9)
+        self.assertLess(_max_band_diff(u, r), 1e-7)
+        self.assertAlmostEqual(r.band_gap(), u.band_gap(), places=7)
+        return r, u
 
-        # Restricted KOBMP2
-        mp_r = KOBMP2(self.mf_r)
-        mp_r.verbose = 0
-        mp_r.bch_order = 1
-        mp_r.max_cycle = 100
-        mp_r.conv_tol = 1e-11
-        mp_r.kpt_symmetry = False
-        e_r = mp_r.kernel()
+    def test_bch2(self):
+        self._compare(kpt_symmetry=False)
 
-        # Unrestricted KUOBMP2
-        mp_u = KUOBMP2(self.mf_u)
-        mp_u.verbose = 0
-        mp_u.bch_order = 1
-        mp_u.max_cycle = 100
-        mp_u.conv_tol = 1e-11
-        e_u = mp_u.kernel()
+    def test_bch2_symmetry(self):
+        self._compare(kpt_symmetry=True)
 
-        self.assertTrue(mp_r.converged, 'KOBMP2 did not converge')
-        self.assertTrue(mp_u.converged, 'KUOBMP2 did not converge')
-        # same working equations and the same threshold: the iterations coincide
-        self.assertAlmostEqual(e_r, e_u, places=8,
-                               msg=f'KOBMP2 E={e_r:.12f} vs KUOBMP2 E={e_u:.12f}')
+    def test_bch1(self):
+        self._compare(kpt_symmetry=False, bch_order=1)
 
-    def test_multiorbital_first_cycle(self):
-        '''Diamond (4 occupied, 12 virtual per k-point): one cycle from the
-        same orbitals must give the restricted energy.  The H2 cell has one
-        occupied and one virtual orbital per k-point and cannot detect index
-        errors in the exchange amplitudes.'''
+    def test_scs(self):
+        self._compare(kpt_symmetry=False, c_os=1.2, c_ss=1 / 3.)
+
+    def test_sos(self):
+        self._compare(kpt_symmetry=False, c_os=1.3, c_ss=0.)
+
+    def test_ipea(self):
+        for c_os, c_ss in ((1., 1.), (1.2, 1 / 3.)):
+            r, u = self._compare(kpt_symmetry=False, c_os=c_os, c_ss=c_ss)
+            gr, gu = r.ipea(nvir=1), u.ipea(nvir=1)
+            self.assertAlmostEqual(gr, gu, places=8)
+            for s in (0, 1):
+                for k in range(3):
+                    self.assertLess(abs(u.ip[s][k] - r.ip[k]).max(), 1e-8)
+                    self.assertLess(abs(u.ea[s][k] - r.ea[k]).max(), 1e-8)
+
+    def test_first_iteration_energy(self):
+        '''One cycle of BCH order 2 at the Hartree-Fock orbitals: negative
+        correlation energy, HF energy of the mean field.'''
+        from pycmf.pbc.kuobmp2_df import KUOBMP2
+        mp = _run(KUOBMP2, self.mf.to_uhf(), max_cycle=1, kpt_symmetry=False)
+        im = mp._last
+        self.assertLess(im.e_corr, 0)
+        self.assertAlmostEqual(im.e_hf, self.mf.e_tot, places=8)
+
+
+class TestClosedShellDiamond(unittest.TestCase):
+    '''Diamond, gth-szv, 2x2x2 (4 occupied and 4 virtual bands): the H2 cell
+    cannot detect index errors in the exchange amplitudes.  Three cycles from
+    the same orbitals, with the little-group reduction of the k-point sums.'''
+
+    def test_bch2_symmetry_ipea(self):
         from pycmf.pbc.kobmp2 import KOBMP2
         from pycmf.pbc.kuobmp2_df import KUOBMP2
+        warnings.simplefilter('ignore')
         cell = gto.Cell()
         cell.atom = 'C 0 0 0; C 0.89175 0.89175 0.89175'
         cell.a = numpy.array([[0, 1.7835, 1.7835], [1.7835, 0, 1.7835], [1.7835, 1.7835, 0]])
@@ -80,35 +113,121 @@ class TestKUOBMP2DF(unittest.TestCase):
         cell.build()
         mf = scf.KRHF(cell, cell.make_kpts([2, 2, 2])).density_fit()
         mf.kernel()
-        e = []
-        for mp in (KOBMP2(mf), KUOBMP2(mf.to_uhf())):
-            mp.verbose = 0
-            mp.bch_order = 1
-            mp.max_cycle = 3
-            mp.kpt_symmetry = False
-            e.append(mp.kernel())
-        self.assertAlmostEqual(e[0], e[1], places=9)
+        for c_os, c_ss in ((1., 1.), (1.2, 1 / 3.)):
+            r = _run(KOBMP2, mf, max_cycle=3, c_os=c_os, c_ss=c_ss)
+            u = _run(KUOBMP2, mf.to_uhf(), max_cycle=3, c_os=c_os, c_ss=c_ss)
+            self.assertAlmostEqual(r.e_tot, u.e_tot, places=9)
+            self.assertLess(_max_band_diff(u, r), 1e-8)
+            self.assertAlmostEqual(r.ipea(nvir=1), u.ipea(nvir=1), places=8)
 
-    def test_first_iteration_energy(self):
-        '''First build (without orbital optimisation) gives the correlation energy.'''
+
+def _chain(n):
+    """H2 + H per cell (sto-3g; 2 alpha and 1 beta electron per cell, i.e.
+    ferromagnetic order of the H atoms), n x 1 x 1 k-mesh."""
+    cell = gto.Cell()
+    cell.atom = 'H 0 0 0; H 1.4 0 0; H 4.7 0 0'
+    cell.basis = 'sto-3g'
+    cell.a = numpy.diag([8.0, 5., 5.])
+    cell.unit = 'bohr'
+    cell.spin = 1
+    cell.verbose = 0
+    cell.build()
+    kmf = scf.KUHF(cell, cell.make_kpts([n, 1, 1])).density_fit()
+    kmf.nelec = (2 * n, n)
+    kmf.conv_tol = 1e-11
+    kmf.kernel()
+    return kmf
+
+
+def _supercell(kmf):
+    """Gamma point of the supercell with the orbitals of the k-mesh (k2gamma),
+    without a new SCF, which could leave the translation-symmetric state."""
+    from pyscf.pbc.tools import k2gamma
+    smf0 = k2gamma.k2gamma(kmf)
+    smf = scf.KUHF(smf0.cell, numpy.zeros((1, 3))).density_fit()
+    smf.mo_coeff = [[numpy.asarray(c)] for c in smf0.mo_coeff]
+    smf.mo_occ = [[numpy.asarray(o)] for o in smf0.mo_occ]
+    smf.mo_energy = [[numpy.asarray(e)] for e in smf0.mo_energy]
+    smf.e_tot = smf.energy_tot(smf.make_rdm1())
+    return smf
+
+
+class TestOpenShell(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter('ignore')
+        cls.n = 3
+        cls.kmf = _chain(cls.n)
+
+    def test_kmesh_equals_supercell(self):
+        """n x 1 x 1 k-mesh == Gamma point of the n x 1 x 1 supercell, per
+        cell: first-cycle and self-consistent correlation energies (the
+        density-fitting difference of the HF energies, 2e-9 Ha, cancels)."""
         from pycmf.pbc.kuobmp2_df import KUOBMP2
+        n = self.n
+        smf = _supercell(self.kmf)
+        self.assertAlmostEqual(smf.e_tot / n, self.kmf.e_tot, places=7)
+        for kw in ({'max_cycle': 1}, {}):
+            k = _run(KUOBMP2, self.kmf, kpt_symmetry=False, **kw)
+            g = _run(KUOBMP2, smf, **kw)
+            if kw:
+                self.assertAlmostEqual(g._last.e_corr / n, k._last.e_corr, places=10)
+            else:
+                self.assertTrue(k.converged and g.converged)
+                self.assertAlmostEqual((g.e_tot - smf.e_tot) / n, k.e_tot - self.kmf.e_tot,
+                                       places=10)
+                self.assertAlmostEqual(g.e_tot / n, k.e_tot, places=7)
+                self.assertAlmostEqual(g.band_gap(), k.band_gap(), places=7)
 
-        mp = KUOBMP2(self.mf_u)
-        mp.verbose = 0
-        mp.bch_order = 1
+    def test_gamma_equals_molecular(self):
+        """Gamma-point KUOBMP2 == molecular UOBMP2 on the PBC UHF object with
+        the same Gaussian density fitting (same integrals)."""
+        from pycmf.mol.obmp2 import UOBMP2
+        from pycmf.pbc.kuobmp2_df import KUOBMP2
+        kmf = _chain(1)
+        gmf = scf.UHF(kmf.cell).density_fit()
+        gmf.with_df = kmf.with_df
+        gmf.conv_tol = 1e-11
+        gmf.kernel(dm0=numpy.asarray(kmf.make_rdm1())[:, 0].real)
+        self.assertAlmostEqual(gmf.e_tot, kmf.e_tot, places=9)
+        g = _run(KUOBMP2, kmf)
+        m = _run(UOBMP2, gmf)
+        self.assertAlmostEqual(g.e_tot, m.e_tot, places=9)
 
-        (mo_energy_a, mo_coeff_a, nocc_a,
-         mo_energy_b, mo_coeff_b, nocc_b) = mp._init_orbitals()
+    def test_spin_swap(self):
+        from pycmf.pbc.kuobmp2_df import KUOBMP2
+        kmf = self.kmf
+        a = _run(KUOBMP2, kmf)
+        b = _run(KUOBMP2, kmf, mo_coeff=[kmf.mo_coeff[1], kmf.mo_coeff[0]],
+                 mo_occ=[kmf.mo_occ[1], kmf.mo_occ[0]],
+                 mo_energy=[kmf.mo_energy[1], kmf.mo_energy[0]])
+        self.assertAlmostEqual(a.e_tot, b.e_tot, places=9)
+        self.assertAlmostEqual(a.band_gap(), b.band_gap(), places=8)
+        self.assertAlmostEqual(a.ipea(nvir=1), b.ipea(nvir=1), places=8)
 
-        mo_energy_chan = mo_energy_a + mo_energy_b
-        mo_coeff_chan = mo_coeff_a + mo_coeff_b
-        nocc_chan = nocc_a + nocc_b
 
-        im = mp.build(mo_energy_chan, mo_coeff_chan, nocc_chan)
-        self.assertIsNotNone(im)
-        self.assertLess(im.e_corr, 0, 'Correlation energy should be negative')
-        self.assertAlmostEqual(im.e_hf, self.mf_r.e_tot, places=8,
-                               msg='HF energy mismatch')
+class TestExport(unittest.TestCase):
+
+    def test_export(self):
+        import pycmf.pbc
+        from pycmf.pbc import kuobmp2, kuobmp2_df
+        self.assertIs(pycmf.pbc.KUOBMP2, kuobmp2_df.KUOBMP2)
+        self.assertIs(pycmf.pbc.KUOBMP2_v02, kuobmp2.KUOBMP2)
+
+    def test_v02_is_deprecated(self):
+        from pycmf.pbc import KUOBMP2_v02
+        cell = gto.M(atom='H 0 0 0; H 0 0 1.4', basis='sto-3g', a=numpy.diag([6., 6., 2.8]),
+                     unit='bohr', verbose=0)
+        mf = scf.KUHF(cell, cell.make_kpts([1, 1, 2]))
+        mf.mo_coeff = mf.mo_occ = mf.mo_energy = [numpy.zeros((2, 2, 2))] * 2
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter('always')
+            try:
+                KUOBMP2_v02(mf)
+            except Exception:
+                pass
+        self.assertTrue(any(issubclass(x.category, DeprecationWarning) for x in w))
 
 
 if __name__ == '__main__':

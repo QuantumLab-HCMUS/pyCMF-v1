@@ -18,7 +18,8 @@ with respect to 0.2.
 | RO-O2BMP2 | `mol/roobmp2.py` (`ROO2BMP2`) | closed-shell limit = O2BMP2 (1e-11 Ha, BCH 1 and 2, with frozen core); ⟨S²⟩ = S(S+1); open-shell energies are regression values of this implementation | **experimental**: open shells not checked against an independent code |
 | embedding + concentric localization | `embed/` | 0.2 energies to 1e-10 Ha; whole system = high-level method; DFT-in-DFT = Kohn–Sham | **experimental**: unrestricted formulation only; no published benchmark |
 | k-point OBMP2 and O2BMP2 (closed shell) | `pbc/kobmp2.py`, `kbch.py`, `kintegrals.py`, `ksymm.py` | previous four-index implementation, cycle by cycle, to 1e-10 Ha; KMP2 at the first cycle; molecular code at the Γ point | **experimental**: rewritten (see [kpoints.md](kpoints.md)), no published benchmark yet |
-| k-point OBMP2 (unrestricted) | `pbc/kuobmp2.py` | — | **experimental**: known inconsistency, see below |
+| k-point OBMP2 (unrestricted, DF) | `pbc/kuobmp2_df.py`, `kubch.py`, `kuipea.py` | closed shell: KOBMP2 to 1e-12 Ha (BCH 1 and 2, SCS/SOS, k-point symmetry), bands and IPEA corrections to 1e-11 Ha; open shell (H₂+H chain, 2α/1β per cell): 3×1×1 k-mesh = Γ point of the supercell (correlation energy per cell 1e-11 Ha, total 2e-9 Ha from the HF density fitting), molecular UOBMP2 at the Γ point with the same integrals (1e-12 Ha), α↔β swap (1e-15) | **experimental**: exported as `pycmf.pbc.KUOBMP2`; no published benchmark; HF exchange not taken from the integral pass |
+| k-point OBMP2 (unrestricted, 0.2 code) | `pbc/kuobmp2.py` | — | **deprecated** (`pycmf.pbc.KUOBMP2_v02`, DeprecationWarning): known inconsistency, see below |
 | transition dipole between two state-specific determinants | `properties/transition.py`, `mol/excited.py` | full-CI expansion of the two determinants (Löwdin pair, 1e-9); unrelaxed single excitation = −⟨i\|r\|a⟩; OB-O2B-simple scripts with the 0.2 library (H₂O/cc-pVDZ, 1e-7) | **experimental**: determinant-level moment, no correlated transition density; `singlet=True` is the √2 approximation |
 | NOCI of state-specific OBMP2/O2BMP2 determinants | `mol/noci.py` | S, H, dipole, S² against full CI (1e-9), also with a singular orbital overlap; OB-O2B-simple scripts with the 0.2 library (matrices 1e-13, bare NOCI energies 1e-7) | **experimental**: the effective Hamiltonians are model choices, see known issue 8 |
 | Ziegler sum rule for open-shell singlets | `mol/excited.py` (`mom_triplet`, `ziegler`) | H₂O, CH₂, BH/6-31G against spin- and symmetry-resolved full CI: 14 states, mean absolute error 0.19 eV with UOBMP2; an independent script with symmetry-adapted orbitals to 1e-4 eV | **experimental**: energies only; one channel per state; too low by 0.16–0.36 eV when the ground state has static correlation (CH₂, BH) |
@@ -31,7 +32,13 @@ numbers has been re-run with this version yet.
 
 ## Known issues
 
-1. **KUOBMP2 does not reproduce KOBMP2 for a closed-shell cell.** For
+Issues 1–3 concern the deprecated four-index code `pbc/kuobmp2.py`
+(`pycmf.pbc.KUOBMP2_v02`). The density-fitted rewrite, now exported as
+`pycmf.pbc.KUOBMP2` (BCH order 2 by default, SCS, k-point
+symmetry, IPEA corrections) does not have them: it reproduces KOBMP2 for
+closed shells to 1e-12 Ha and has no fixed band indices.
+
+1. **KUOBMP2_v02 does not reproduce KOBMP2 for a closed-shell cell.** For
    diamond (gth-szv, two k-points) KOBMP2 gives −10.6408 Ha and KUOBMP2
    −8.6381 Ha from the same Hartree–Fock energy (−10.5311 Ha). The moved
    code reproduces the 0.2 numbers exactly, so the discrepancy is in the
@@ -41,9 +48,9 @@ numbers has been re-run with this version yet.
    fewer than three occupied or two virtual bands per k-point raise
    `IndexError`. `KOBMP2` no longer has this code: it reports the band edges
    of the correlated Fock matrix (`ip_koopmans`, `ea_koopmans`, `band_gap`).
-3. **KUOBMP2 is still the four-index code of 0.2.** It has the cost
+3. **KUOBMP2_v02 is the four-index code of 0.2.** It has the cost
    problems that `KOBMP2` had (see [kpoints.md](kpoints.md)) and should be
-   rebuilt on `pbc/kbch.py`.
+   rebuilt on `pbc/kbch.py` (done: `pycmf.pbc.KUOBMP2`).
 4. **Embedding functional: the two levels are separate.** In 0.2 the
    functional of the environment (`xc_env`) was also used as the Kohn–Sham
    part of the embedded "OBDH", so `xc_env='pbe'` meant PBE plus `a_c` times

@@ -93,7 +93,8 @@ def pair_orbits(sym, kt):
     return [(int(r) // nk, int(r) % nk, int(c)) for r, c in zip(reps, counts)]
 
 
-def tabulate(kt, e_p, grid, kconserv, e_o, e_v, ov, l_pv, l_op, alpha, beta, pairs=None):
+def tabulate(kt, e_p, grid, kconserv, e_o, e_v, ov, l_pv, l_op, alpha, beta, pairs=None,
+             e_o_p=None, e_v_p=None):
     '''Second-order self-energy of the bands p of k-point ``kt`` on a
     frequency grid, from three-index integrals.
 
@@ -109,6 +110,10 @@ def tabulate(kt, e_p, grid, kconserv, e_o, e_v, ov, l_pv, l_op, alpha, beta, pai
         pairs : list of (ki, ka, weight); default: all pairs with weight 1.
             With the orbit representatives of :func:`pair_orbits`, only the
             average over a complete degenerate level of bands is exact.
+        e_o_p, e_v_p : occupied and virtual orbital energies of the spin
+            channel of the bands p (the j of 2h1p and the b of 2p1h) if it
+            differs from that of (i, a): opposite-spin part of an
+            unrestricted self-energy, with ``beta = 0``.  Default: e_o, e_v
 
     Returns:
         A, B (bands x grid) and their frequency derivatives at the band
@@ -125,6 +130,10 @@ def tabulate(kt, e_p, grid, kconserv, e_o, e_v, ov, l_pv, l_op, alpha, beta, pai
     db = numpy.zeros(npb)
     if pairs is None:
         pairs = [(ki, ka, 1) for ki in range(nk) for ka in range(nk)]
+    if e_o_p is None:
+        e_o_p = e_o
+    if e_v_p is None:
+        e_v_p = e_v
 
     def add(out, dout, w, d0):
         # one frequency at a time: no (bands x grid x i x a x b) array
@@ -148,7 +157,7 @@ def tabulate(kt, e_p, grid, kconserv, e_o, e_v, ov, l_pv, l_op, alpha, beta, pai
             w = scale * ((alpha * g - beta * gx).conj() * g).real
         else:
             w = (scale * alpha) * (g.real**2 + g.imag**2)
-        add(a, da, w.transpose(2, 0, 1, 3), e_ia[:, :, None] - e_v[kb][None, None, :])
+        add(a, da, w.transpose(2, 0, 1, 3), e_ia[:, :, None] - e_v_p[kb][None, None, :])
         # ---- 2h1p: (i a | j p)
         kj = kconserv[ka, ki, kt]
         g = _contract(l_ia, l_op[kj])                                       # [i,a,j,p]
@@ -159,7 +168,7 @@ def tabulate(kt, e_p, grid, kconserv, e_o, e_v, ov, l_pv, l_op, alpha, beta, pai
             w = scale * ((alpha * g - beta * gx).conj() * g).real
         else:
             w = (scale * alpha) * (g.real**2 + g.imag**2)
-        add(b, db, w.transpose(3, 0, 1, 2), -e_ia[:, :, None] - e_o[kj][None, None, :])
+        add(b, db, w.transpose(3, 0, 1, 2), -e_ia[:, :, None] - e_o_p[kj][None, None, :])
     return a, b, da, db
 
 
