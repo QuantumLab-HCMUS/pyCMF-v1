@@ -44,7 +44,7 @@ part of the `pycmf` package API. A spin-adapted, density-fitted implementation i
 | `obdf3.py` | exact three-body commutator (`comm3`), `bare3`, `build_exact`, determinant solver `ActiveSpace` |
 | `oodf.py` | eOBDF3 Hamiltonian `build3`, doubles, inter-space orbital rotations |
 | `lam2.py` | `delta1`, the one-body λ2 (cumulant) piece of the three-body part of a commutator; used by `oodf` |
-| `dmrg_eff.py` | block2 SU(2) DMRG for spin-free `H_eff` with 4-fold-symmetric integrals |
+| `dmrg_eff.py` | block2 SU(2) DMRG for spin-free `H_eff` with 4-fold-symmetric integrals; `solve_track`: lowest roots with root following by the 1-RDM |
 | `run3.py` | systems (N2fc, HFdz, F2fc, …), setup/orbitals, eOBDF2 curves |
 | `run_k3.py` | eOBDF3 and eOBDF3+⟨W3⟩ curves (N2), including OB-optimised orbitals |
 | `run_wact.py` | eOBDF3 and eOBDF3+⟨W3⟩ curves (HF, F2); `wact = 1` gives plain eOBDF3 |
@@ -74,6 +74,50 @@ part of the `pycmf` package API. A spin-adapted, density-fitted implementation i
 | `run_h6.py`, `exact_h6.py`, `n2small.py` | H6 and the N2/6-31G model space: exact Fock-space projections with the eOBDF3 amplitudes |
 | `run_ch2_w.py` | CH2 gap of eOBDF3 with and without the active three-body part, s scan |
 | `check_*.py` | consistency checks (see below) |
+
+## Excited states and large active spaces (2026-12)
+
+| file | content |
+|---|---|
+| `es_bench.py` | excited-state benchmark (CH2, O2, C2, H4, LiF against frozen-core FCI): CASCI, FCI, eOBDF2, eOBDF3 and eOBDF3+⟨W3⟩₀ in the SS, SA and GS variants, SC-NEVPT2 on SS-CASSCF and on SA-CASSCF orbitals, EOM-EE-CCSD. The protocol was fixed before the runs; the preregistration stays with the manuscript |
+| `es_tools.py` | solver for spin-free `H_eff` beyond the dense limit (PySCF `direct_nosym` projected onto one irrep, with a spin shift), root following by overlap with CASCI, averaged γ |
+| `es_dsrg.py` | SA-CASSCF orbitals and FCIDUMP of the SA sets (`dump`, PySCF), SA-DSRG-MRPT2/3 in Forte (`run`) |
+| `es_dev.py` | development systems outside the benchmark (NH2+, SiH2, PH2+, NH, OH+, CH+) with a choice of orbitals (RHF, ROHF, IVO, SA-CASSCF, SS-CASSCF, OB) |
+| `es_ob.py` | OB orbitals of a state-specific or state-averaged γ (OBMP2 condition, γ only) |
+| `w3delta.py` | ⟨W3⟩₀ with λ3 = 0: the δ = γ_Ψ − n terms of the normal-ordered three-body expectation (development) |
+| `lam3_diag.py` | ‖λ2‖ and ‖λ3‖ of the CASCI states next to the ⟨W3⟩₀ shift and the eOBDF3 error of an `es_dev.py` run |
+| `check_lif_fci.py` | independent FCI check of a LiF reference point (6 roots, larger Davidson space) |
+| `pes_oo.py` | orbital choices for eOBDF on the HF/cc-pVDZ curve (RHF, CASSCF, OBMP2 natural orbitals, OO-eOBDF2) |
+| `large_cas2.py` | F2/cc-pVDZ, CAS(14,8), (14,16) and (14,20) solved by DMRG, γ-only eOBDF3 |
+| `large_cas_nf.py` | NF X³Σ⁻ and a¹Δ, CAS(12,8), (12,16) and (12,20) by DMRG, γ-only eOBDF3; orbitals and frozen core of `st_gap.py` |
+
+In `large_cas2.py` and `large_cas_nf.py` only the 1-RDM of the CASCI state enters `H_eff`.
+With the valence π orbitals active, the lowest root of the F2 `H_eff` can be an intruder: from 2.0 Å in
+CAS(14,8), the π-hole Ag singlets of F(²P)+F(²P) fall below the state that γ describes. `large_cas2.py`
+therefore stores the lowest root (`eOBDF3`) and its 1-RDM deviation from γ (`dev0`). When `dev0` > 0.2 it
+also stores the root closest to γ among the lowest four (`eOBDF3_trk`, from `dmrg_eff.solve_track`), with
+each root's overlap with the bare CASCI state and its ⟨L_z²⟩ (0 for Σ⁺, 4 for Δ).
+SC-NEVPT2 or CASPT2 with exact RDMs would need the 4-RDM of the active space: 2.6·10¹⁰ elements
+for 20 orbitals.
+
+```
+# excited states; stages are merged into the json; @sa = SA-CASSCF orbitals of es_dsrg.py
+python es_bench.py H4:1.00 cas,fci,eobdf,dense,nevpt2,eom es_H4_1.00.json
+python es_dsrg.py dump LiF:1.6
+PSI4=/path/to/psi4 python es_dsrg.py run es_dsrg/LiF_1.6      # psi4 + forte environment
+python es_bench.py LiF:1.6@sa eobdf,nevpt2sa es_LiF_1.6_sa.json
+python check_lif_fci.py 6.0
+
+# development systems and diagnostics
+python es_dev.py NH@rhf cas,fci,eobdf es_dev/NH_rhf.json
+python es_ob.py NH 'a 1D'
+python lam3_diag.py NH_rhf
+python pes_oo.py 0.917,1.5,2.5 rhf,cas,obmp2no hf_oo.json
+
+# large active spaces (DMRG, M = 1000)
+python large_cas2.py 20 1.412,2.0 f2_cas20.json 1000
+python large_cas_nf.py 20 3Sigma-,1Delta nf_cas20.json 1000
+```
 
 ## Which script gives which table
 
@@ -144,6 +188,8 @@ python dsrg_s.py 1.0 dsrg/CH2_1A1 dsrg/CH2_3B1
 Reference data:
 * `run3.py` reads `dmrg_f2_ccpvdz.json` and `dmrg_n2fc_ccpvdz.json` from this
   directory. Generate them with `dmrg_f2.py` and `dmrg_n2fc.py`.
+* `large_cas2.py` reads `dmrg_f2_ccpvdz.json`. `pes_oo.py` reads `hfdz_s1.0.json`,
+  the HF curve of `run_wact.py HFdz ... 1.0 1.0`.
 * The frozen-core FCI energies of N2/cc-pVDZ at the nine standard geometries are
   built in (Larsen et al. 2000).
 * Everywhere else the frozen-core FCI reference is computed on the fly.
@@ -176,6 +222,10 @@ block2, and the dense Fock-space checks take minutes.
   * `sadsrg.cc`: skip the JK object for custom integrals.
 
   Two missing includes also had to be added for the build.
+
+  `es_dsrg.py run` needs a third patch: in `objects_factory_fcidump.py`, call
+  `make_state_weights_map` as the psi4 route does, so that `AVG_STATE` is honoured.
+  `forte_local_changes_a6fa5f02.diff` holds all local changes against that commit.
 * **Memory:** two-body operators are dense spin-orbital tensors of size (2n)⁴ over the
   non-frozen orbitals. A run with about 28 orbitals peaks at about 1.7 GB, so in
   practice n ≲ 40.
