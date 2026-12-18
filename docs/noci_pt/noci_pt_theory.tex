@@ -39,7 +39,7 @@ Trong NOCI hiện tại, mỗi hàm cơ sở là một định thức $\Phi_I$ v
 
 Tài liệu này dùng các hàm tương quan bậc một $\Psi_I=(1+T_I)\Phi_I$ làm cơ sở NOCI, với $T_I$ là biên độ OBMP2 (hoặc MP1) của chính trạng thái $I$. Mọi phần tử ma trận $\bra{\Phi_I}[T_I^\dagger]\,\hat X\,[T_J]\ket{\Phi_J}$ ($\hat X=1,\hat H,\hat\mu$) giữa các định thức không trực giao được tính bằng một engine định lý Wick suy rộng. Engine sinh các phép co một cách tự động và xử lý cả cặp có overlap bằng 0 bằng thác triển giải tích trên một vòng tròn phức.
 
-Kết quả kiểm chứng: engine khớp với nhúng FCI chính xác tới $\lesssim10^{-11}$ trên \emph{mọi} cặp và mọi khối, với hai hệ (BH/cc-pVDZ, H$_2$O/6-31G) và ba loại orbital (O2BMP2, OBMP2, HF). Trên BH, mô hình biến phân \texttt{psi} giảm sai số $|\mu|$ của trạng thái $\Pi$ từ 0,20 xuống 0,14~\mua{} và sai số năng lượng từ $-0{,}28$ xuống $-0{,}12$~eV so với \texttt{overlap\_symmetric}. Ngược lại, các mô hình nhiễu loạn chỉ dùng khối bậc một (\texttt{pt2\_*}) gần như không sửa được $|\mu|$. Trên H$_2$O, NH$_3$ và CH$_2$O/cc-pVDZ so với CC3 (21 nhóm trạng thái), \texttt{psi} giảm MAE $|\mu|$ từ 0,051 xuống 0,014~\mua{} và MAE năng lượng từ 0,153 xuống 0,139~eV; riêng CH$_2$O năng lượng không cải thiện (0,208 lên 0,226~eV) do bị hạ thấp hệ thống (Mục~\ref{sec:demo}). Hàm $\Psi_I$ là dạng tuyến tính hoá của hàm sóng OBMP2 $e^{T_I-T_I^\dagger}\Phi_I$. NOCI trên $e^{T_I-T_I^\dagger}\Phi_I$ chính xác (dựng trong không gian FCI cho BH và H$_2$O/6-31G) chỉ đổi $|\mu|$ dưới 0,005~\mua{} và năng lượng 0,02--0,06~eV, không theo một chiều cố định, nên dạng tuyến tính hoá là đủ (Mục~\ref{sec:exp}). Đây mới là demo; benchmark đầy đủ là việc của sinh viên.
+Kết quả kiểm chứng: engine khớp với nhúng FCI chính xác tới $\lesssim10^{-11}$ trên \emph{mọi} cặp và mọi khối, với hai hệ (BH/cc-pVDZ, H$_2$O/6-31G) và ba loại orbital (O2BMP2, OBMP2, HF). Trên BH, mô hình biến phân \texttt{psi} giảm sai số $|\mu|$ của trạng thái $\Pi$ từ 0,20 xuống 0,14~\mua{} và sai số năng lượng từ $-0{,}28$ xuống $-0{,}12$~eV so với \texttt{overlap\_symmetric}. Ngược lại, các mô hình nhiễu loạn chỉ dùng khối bậc một (\texttt{pt2\_*}) gần như không sửa được $|\mu|$. Trên H$_2$O, NH$_3$ và CH$_2$O/cc-pVDZ so với CC3 (21 nhóm trạng thái), \texttt{psi} giảm MAE $|\mu|$ từ 0,051 xuống 0,014~\mua{} (bootstrap ghép cặp: hiệu $-0{,}038$, KTC 95\% $[-0{,}075;\,-0{,}014]$, \texttt{psi} tốt hơn ở 15/21 nhóm). Về năng lượng, MAE đổi từ 0,153 sang 0,139~eV nhưng \emph{không có ý nghĩa}: KTC 95\% của hiệu là $[-0{,}117;\,0{,}082]$ và \texttt{psi} kém hơn \texttt{ovl\_sym} ở 14/21 nhóm; MAE giảm chỉ nhờ vài nhóm \texttt{ovl\_sym} sai lớn. \texttt{psi} hạ thấp năng lượng kích thích có hệ thống (sai số có dấu trung bình $-0{,}08$~eV), rõ nhất ở CH$_2$O (MAE 0,208 lên 0,226~eV) (Mục~\ref{sec:demo}). Tham chiếu CC3/cc-pVDZ chỉ cho phép so sánh nội bộ cùng cơ sở; trạng thái Rydberg trong cc-pVDZ không có ý nghĩa vật lý. Hàm $\Psi_I$ là dạng tuyến tính hoá của hàm sóng OBMP2 $e^{T_I-T_I^\dagger}\Phi_I$. NOCI trên $e^{T_I-T_I^\dagger}\Phi_I$ chính xác (dựng trong không gian FCI cho BH và H$_2$O/6-31G) chỉ đổi $|\mu|$ dưới 0,005~\mua{} và năng lượng 0,02--0,06~eV, không theo một chiều cố định, nên dạng tuyến tính hoá là đủ (Mục~\ref{sec:exp}). Đây mới là demo; benchmark đầy đủ là việc của sinh viên.
 \end{abstract}
 
 \tableofcontents
@@ -231,6 +231,28 @@ Ba phân tử H$_2$O, NH$_3$, CH$_2$O dùng các định thức O2BMP2 cc-pVDZ c
 \input{tab_cc3.tex}
 \input{cc3_notes.tex}
 
+\subsection{Tính size-consistency}\label{sec:size}
+BH/cc-pVDZ (13 định thức O2B, 6 kênh) được đặt cạnh một nguyên tử X = He hoặc Ne ở 100~\AA{}. Với hai hệ không tương tác, năng lượng kích thích và $|\mu|$ của BH không được phép đổi (\path{scripts/size_consistency.py}, \path{demo/review/size/}).
+\begin{table}[H]\centering\small
+\caption{Thay đổi lớn nhất của năng lượng kích thích (eV) / $|\mu|$ (\mua{}) của BH khi thêm X ở 100~\AA{}, và độ lệch cộng tính của trạng thái cơ bản $E(\mathrm{BH{+}X})-E(\mathrm{BH})-E(\mathrm{X})$ (eV).}
+\begin{tabular}{lccc}
+\toprule
+Mô hình & + He & + Ne & cộng tính (+ Ne)\\
+\midrule
+\texttt{ovl\_sym} & $4\cdot10^{-4}$ / $2\cdot10^{-4}$ & $3\cdot10^{-5}$ / $2\cdot10^{-5}$ & $0$\\
+\texttt{pt2\_half} & 0,084 / 0,010 & 0,433 / 0,053 & $-4\cdot10^{-4}$\\
+\texttt{psi} & 0,017 / 0,002 & 0,176 / 0,016 & $+0{,}209$\\
+\texttt{ext} & 0,027 / 0,017 & 0,098 / 0,052 & $+0{,}266$\\
+\bottomrule
+\end{tabular}
+\end{table}
+\texttt{ovl\_sym} là size-consistent. \texttt{psi} và \texttt{ext} thì không, với hai cơ chế khác nhau đã được kiểm chứng bằng mô hình mảnh (chỉ dùng các khối $1\times1$ của từng mảnh; với hai mảnh không tương tác, các khối chéo giữa $T^A\Phi$ và $T^X\Phi$ bằng 0):
+\begin{itemize}
+\item \texttt{psi} (hệ số cố định $\Phi+T\Phi$): $E-E_0=\varepsilon/(1+n)$ với $\varepsilon=2\langle\Phi|HT|\Phi\rangle+\langle T\Phi|H-E_0|T\Phi\rangle$ và $n=\|T\Phi\|^2$. Ở siêu hệ, mẫu số là $1+n_A+n_X$ thay vì $(1+n_A)(1+n_X)$, vì thiếu số hạng $T_AT_X\Phi$. Mô hình mảnh tái hiện độ lệch cộng tính của trạng thái cơ bản (He 0,047~eV, Ne 0,209~eV) tới $10^{-4}$~eV. Tới bậc một, năng lượng kích thích dịch một lượng $\approx-(\varepsilon_I-\varepsilon_0)\,n_X-\varepsilon_X\,(n_I-n_0)$.
+\item \texttt{ext} (biến phân trong không gian $2N$): một hệ số chung $c_I$ cho $T_I^A+T^X$, trong khi hệ số tối ưu của từng mảnh khác nhau (BH 1,25; He 1,06; Ne 0,96). Mô hình mảnh tái hiện độ lệch 0,066/0,265~eV.
+\end{itemize}
+Hàm tích $e^{T^A}e^{T^X}\Phi$ (mô hình \texttt{exp}, Mục~\ref{sec:exp}) có chuẩn và năng lượng tách được, nên về nguyên tắc là size-consistent. \texttt{psi\_norm} có chuẩn $(1-n/2)^2+n=1+O(n^2)$, nhưng tử số vẫn chứa số hạng chéo $-(n_Ah_X+n_Xh_A)$ với $h=\langle\Phi|HT|\Phi\rangle$, nên cũng không size-consistent; độ lớn chưa được tính. Với \texttt{pt2\_half}, tỉ số sai số Ne/He (5,2) trùng với tỉ số năng lượng tương quan O2B của X (3,58/0,68 = 5,3 eV), phù hợp với một hiệu chỉnh tỉ lệ với $E_c(X)$ đặt khác nhau trên đường chéo và ngoài đường chéo. Phép thử trực tiếp $D_{ij}=H_{ij}(\mathrm{BH{+}X})-H_{ij}(\mathrm{BH})-E_X S_{ij}$ chưa làm. Với Ne, trạng thái singlet $\Pi$ chỉ đổi $-0{,}010$~eV nhưng $|\mu|$ đổi $-0{,}015$~\mua{}; các nghiệm triplet đổi tới $-0{,}11$~eV. \texttt{pt2\_half} còn kém hơn (0,43~eV), dù đây là mô hình có MAE năng lượng tốt nhất so với CC3 ở bảng trên. Đây là giới hạn chính của dạng tuyến tính hoá khi áp dụng cho phân tử lớn. Khả năng sai số này góp phần vào độ hạ năng lượng kích thích của \texttt{psi} ở CH$_2$O mới là giả thuyết, chưa được kiểm chứng.
+
 %======================================================================
 \section{Hướng dẫn cho sinh viên}
 %======================================================================
@@ -256,6 +278,17 @@ tests/ & 59 test: 29 ngẫu nhiên, 19 BH, 3 H$_2$O/6-31G, 8 cho $e^{\hat A}$ (\
 \item \textbf{Trạng thái suy biến} ($\Pi$): phải so khớp theo không gian con, không theo từng nghiệm.
 \item \textbf{Overlap gần bằng 0:} với $s_{\min}\in[10^{-4},10^{-2}]$, công thức trực tiếp mất độ chính xác, nên engine luôn dùng vòng tròn cho các cặp này.
 \end{itemize}
+
+\subsection{Các việc còn mở (CHƯA TÍNH, not computed)}
+Các mục dưới đây được nêu trong phản biện nội bộ (14--16/12/2026) nhưng \textbf{chưa được tính}; không được đọc như kết quả đã có:
+\begin{enumerate}
+\item \textbf{T2 (not computed):} thước đo không phụ thuộc phép ghép nghiệm cho tập CC3 (ví dụ tổng cường độ dao động trong một cửa sổ năng lượng). Hiện chỉ có so sánh ghép trực tiếp với FCI trên BH và H$_2$O/6-31G.
+\item \textbf{T3 (not computed):} sai khác giữa gauge độ dài và gauge vận tốc của $\mu$.
+\item \textbf{$D_{ij}$ cho \texttt{pt2\_half} (not computed):} phép thử bất biến dịch $H_{ij}(\mathrm{BH{+}X})-H_{ij}(\mathrm{BH})-E_XS_{ij}$. Cơ chế hiện chỉ được suy ra từ tỉ số sai số Ne/He.
+\item \textbf{\texttt{psi\_norm} trên BH+X (not computed):} độ lớn sai số size-consistency.
+\item \textbf{\texttt{exp} trên BH+X ở 6-31G (not computed):} tính tách được hiện chỉ là suy luận đại số.
+\item \textbf{Tham chiếu chính xác cho H$_2$O/cc-pVDZ (not computed):} FCI đóng băng lõi hoặc SHCI, để tách sai số CC3 khỏi độ lệch của \texttt{psi}. Giả thuyết rằng sai số size-consistency góp phần vào độ hạ ở CH$_2$O cũng chưa được kiểm chứng.
+\end{enumerate}
 
 \section*{Tài liệu tham khảo chính}
 \begin{itemize}\small

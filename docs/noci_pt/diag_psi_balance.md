@@ -18,7 +18,7 @@ Mọi số liệu dùng bộ O2B (c_os = 1,2; c_ss = 0). ΔE = E_model − E_ref
 
 \* MAE của BH gồm cả nhóm [7,8], vốn không được mô tả tốt bởi mọi mô hình (+0.64 eV).
 
-- Mọi nghiệm `psi` đều nằm **trên** FCI, đúng như định lý Hylleraas–Undheim–MacDonald cho không gian biến phân tuyến tính. Vì vậy không có trạng thái kích thích nào bị tương quan quá mức theo nghĩa tuyệt đối.
+- Mọi nghiệm `psi` đều nằm **trên** FCI. Điều này được định lý Hylleraas–Undheim–MacDonald bảo đảm, nên **không phải bằng chứng** cho hay chống giả thuyết (phản biện T1, 14/12). Bằng chứng nằm ở sự cân bằng giữa sai số của trạng thái cơ bản và kích thích, tức là ở năng lượng kích thích (cột ΔE).
 - **BH:** sai số của trạng thái cơ bản (+0.37 eV) lớn hơn sai số của trạng thái kích thích (+0.25 đến +0.29 eV). Năng lượng kích thích bị thấp vì **trạng thái cơ bản được mô tả kém hơn**, không phải vì trạng thái kích thích bị tương quan thừa. Điều này phù hợp với việc trạng thái cơ bản của BH có tính gần suy biến 2s²→2p² của nguyên tử B, mà biên độ T bậc một không bắt hết.
 - **H₂O/6-31G:** sai số cân bằng (0.52–0.63 eV ở mọi trạng thái), nên năng lượng kích thích rất tốt (MAE 0.031 eV).
 
@@ -82,10 +82,59 @@ Trạng thái kích thích bắt được **ít hơn hoặc bằng** trạng th�
 
 ## Kết luận
 
-1. **Giả thuyết sai.** So với FCI, không trạng thái kích thích nào bị tương quan thừa: mọi nghiệm nằm trên FCI, biên độ của các kênh kích thích không lớn hơn trạng thái cơ bản, và phần tương quan bắt được của chúng bằng hoặc thấp hơn.
+1. **Giả thuyết sai (trên BH và H₂O/6-31G).** So với FCI, năng lượng kích thích không bị hạ do tương quan thừa ở trạng thái kích thích: biên độ của các kênh kích thích không lớn hơn trạng thái cơ bản, và phần tương quan bắt được của chúng bằng hoặc thấp hơn.
 2. **Khi có mất cân bằng thì phía yếu là trạng thái cơ bản.** Ở BH, sai số tuyệt đối của trạng thái cơ bản là +0.37 eV, so với +0.25 đến +0.29 eV của trạng thái kích thích; nguyên nhân là tương quan gần suy biến mà T bậc một không bắt được. H₂O/6-31G cân bằng.
 3. **Không biện pháp rẻ nào đưa năng lượng về khoảng 0.1 eV trên mọi hệ mà vẫn giữ |μ|.** λ và `norm=GS` chỉ là triệt tiêu sai số. κ làm |μ| xấu đi. `psi_ovl` chỉ giúp CH₂O.
 4. **Nguồn sai số so với CC3 chưa tách được.** Độ hạ lớn ở CH₂O (R01, R03, R09, R10: −0.26 đến −0.44 eV) không tái hiện được trong các phép thử FCI ở cơ sở nhỏ. Có ba khả năng: (a) trạng thái cơ bản thiếu tương quan trong cơ sở lớn hơn, như ở BH; (b) phụ thuộc vào loại trạng thái (Rydberg/n→π*); (c) sai số của chính CC3.
 5. **Bước tiếp theo đề xuất:**
    - Tạo tham chiếu chính xác cho H₂O/cc-pVDZ bằng FCI có đóng băng lõi (khoảng 78 triệu định thức; cần khoảng 8 GB RAM và máy rảnh), hoặc bằng CI chọn lọc (SHCI).
    - Thử bổ sung tương quan cho trạng thái cơ bản: thêm định thức kích thích đôi (ví dụ HOMO²→LUMO²) vào không gian NOCI.
+
+## Bổ sung sau phản biện vòng 1 (14/12)
+
+**Không có mâu thuẫn giữa BH và tập CC3 ở dấu của sai số.** Trên BH, năng lượng kích thích của `psi` cũng bị hạ (ΔE = −0.116 và −0.083 eV). "Trạng thái cơ bản là phía yếu" và "trạng thái kích thích được ổn định tương đối" là cùng một quan sát ΔE < 0. Chỉ khi có năng lượng tuyệt đối chính xác (FCI) mới biết phía nào gây ra. Tập CC3 chỉ có năng lượng kích thích, nên không thể quy độ lệch −0.08 eV cho phía cơ bản hay phía kích thích.
+
+**Phụ thuộc cơ sở (chưa tách được):**
+- H₂O/6-31G so với FCI: cân bằng, ΔE từ −0.04 đến +0.07.
+- H₂O/cc-pVDZ so với CC3: R01–R05 lệch −0.09 đến −0.14.
+
+Khác biệt này có thể do ba nguồn:
+- (a) Tương quan của trạng thái cơ bản tăng mạnh khi có hàm phân cực d, mà T bậc một không bắt đủ.
+- (b) Sai số của CC3.
+- (c) Khác biệt về loại trạng thái.
+
+Chưa có phép thử nào phân biệt được ba nguồn này.
+
+**Tương quan với đặc trưng của trạng thái CC3:** số liệu lấy từ `data/*-VDZ/input.json`, gồm `r1_norm_ratio` và `outside_singles`.
+- Hệ số Spearman giữa ΔE_psi và r1 là ρ = 0.15 (p = 0.51); giữa ΔE_psi và E_CC3 là ρ = 0.16 (p = 0.47). Không có xu hướng có ý nghĩa.
+- Bốn nhóm bị hạ mạnh nhất đều thuộc CH₂O: R10 −0.44, R09 −0.42, R03 −0.32, R01 −0.26. Các nhóm này có r1 thấp (0.944–0.957), tức là có nhiều thành phần kích thích đôi hơn, đúng vùng CC3 kém chính xác hơn.
+- Tuy vậy, R02 (r1 = 0.949) lại lệch +0.04, và R01 (n→π*, 4.08 eV) là trạng thái hoá trị chứ không phải Rydberg.
+- Vì vậy chưa thể quy độ lệch cho tính Rydberg hay cho CC3.
+
+**Phép thử phân biệt (cần tính toán mới, chờ hết đợt ưu tiên máy):**
+1. So năng lượng tuyệt đối của trạng thái cơ bản `psi` với CCSD(T)/cc-pVDZ, và năng lượng tuyệt đối của trạng thái kích thích với E_GS(CC3) + ΔE_CC3, trên H₂O.
+2. FCI đóng băng lõi cho H₂O/cc-pVDZ.
+3. Cùng phân tử trong cơ sở 6-31G và cc-pVDZ, mỗi cơ sở có tham chiếu tương ứng.
+
+## Phép thử năng lượng tuyệt đối trên H₂O/cc-pVDZ (14/12)
+
+Script `scripts/h2o_absolute.py`, kết quả `demo/review/h2o_abs/`. Tham chiếu: CCSD(T)/cc-pVDZ all-electron E = −76.243207 Eh (frozen-core −76.241093). Năng lượng tuyệt đối của trạng thái kích thích lấy bằng E_GS(CCSD(T)) + ΔE_CC3.
+
+| Mô hình | Cơ bản | Kích thích R01–R07 |
+|---|---|---|
+| `ovl_sym` | +1.777 | +1.76, +1.73, +1.67, +1.67, +1.67, +1.26, +1.97 |
+| `psi` | +1.167 | +1.06, +1.04, +1.08, +1.03, +1.04, +1.19, +1.14 |
+
+Bảng là sai số tuyệt đối (eV) so với tham chiếu all-electron.
+
+- Mọi trạng thái đều thiếu tương quan khoảng 1 eV. `psi` bắt được khoảng 80% năng lượng tương quan CCSD(T) của trạng thái cơ bản (5.89 eV).
+- Trạng thái kích thích thiếu ít hơn trạng thái cơ bản khoảng 0.1 eV, cùng hình ảnh như BH.
+- **Giới hạn: phép thử này không phân biệt được (a) và (b).** Tách theo cách này, hiệu "kích thích − cơ bản" luôn đúng bằng ΔE_psi − ΔE_CC3 với mọi tham chiếu cho trạng thái cơ bản. Thông tin mới duy nhất là mức tuyệt đối: không trạng thái nào bị tương quan thừa so với CCSD(T). Nếu chính ΔE_CC3 sai thì kết luận về phía yếu cũng sai theo.
+- Để tách sai số CC3 vẫn cần một tham chiếu chính xác hơn CC3, ví dụ FCI đóng băng lõi.
+
+## Size-consistency (BH + X ở 100 Å, 14/12)
+
+Script `scripts/size_consistency.py`, kết quả `demo/review/size/`. Bảng số liệu nằm trong báo cáo, Mục "Tính size-consistency".
+- `psi` thay đổi năng lượng kích thích tới 0.017 eV khi thêm He và 0.18 eV khi thêm Ne.
+- `pt2_half` thay đổi tới 0.43 eV khi thêm Ne.
+- `ovl_sym` không đổi (dưới 4e-4 eV).
