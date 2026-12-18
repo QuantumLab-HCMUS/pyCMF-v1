@@ -8,6 +8,7 @@ points to keep in mind when you use them.
 | method | energy stationary in the orbitals? | solvers |
 |---|---|---|
 | OBMP2, O2BMP2, OBDH, O2BDH, RO-OBMP2, RO-OBDH | **no** | `solver='diis'` (default), optionally `fock_shift` and `diis_start_grad` |
+| OBMP2+W, OBLCCD (`pycmf.mol.obmp2`) | **no** | `solver='diis'` (default) |
 | OO-DH (`pycmf.mol.oodh`) | yes | `solver='diis'` (default) or `solver='gdm'` |
 
 The one-body methods solve fbar_ov = 0. At that solution the energy is **not** stationary.

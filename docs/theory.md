@@ -126,6 +126,8 @@ Brueckner orbitals, and the method yields a correlated one-body operator. The
 accuracy of the energies is mainly that of LCCD and is not a new result.
 For 30 neutral atoms and molecules near equilibrium (6-31G; 28 of them in cc-pVDZ)
 the energy differs from that of OLCCD by 0.01 mEh on average and 0.04 mEh at most.
+Over a larger set of 79 cases (6-31G and cc-pVDZ, cations included), the maximum is
+0.10 mEh, for open shells (CO+).
 
 The orbitals are not stationary. $\bar f_{ia}=0$ is the Brillouin condition of
 the transformed Hamiltonian with $\hat A$ held fixed while the determinant
@@ -143,8 +145,9 @@ conditions: OBLCCD the Brueckner-like condition, OLCCD the variational one (comp
 BCCD with OCCD). Three consequences:
 - the gap scales with the occupied–virtual block of the Fock matrix at the OB
   solution, so it is larger for open shells;
-- $E_\mathrm{OBLCCD}\ge E_\mathrm{OLCCD}$, and the difference is quadratic in the density
-  difference;
+- $E_\mathrm{OBLCCD}\ge E_\mathrm{OLCCD}$, observed in all 79 cases (OLCCD is a minimum in
+  the orbitals there; the LCCD energy is not an upper bound in general). The difference
+  is approximately quadratic in the density difference (log-log slope 1.74-1.80);
 - because the energy is not stationary in the orbitals, properties from energy
   derivatives need orbital relaxation (a response term for $\bar f_{ia}=0$).
 

@@ -34,8 +34,10 @@ Rewrite of the molecular methods on a common core, prepared for publication.
 
 ### Added (OBLCCD, experimental)
 * `pycmf.mol.obmp2.OBLCCD(mf)` (`amplitudes='lccd'`, `c_w=1`): OBMP2+W with amplitudes that
-  make the energy functional stationary.
-  The energies agree with orbital-optimized LCCD (OLCCD) to about 0.01 mEh (docs/theory.md).
+  make the energy functional stationary in the amplitudes. It is not stationary in the
+  orbitals: they satisfy fbar_ia = 0, a Brueckner-like condition.
+  Energies lie above orbital-optimized LCCD (OLCCD), by 0.01 mEh on average for 30 neutral
+  near-equilibrium cases and by up to 0.10 mEh for open shells in 79 cases (docs/theory.md).
 * O(N^5) evaluation of the W terms with DF and one-sided THC (`w_alg='thc'`, `c_thc`).
 * `ip_2h1p()`: ionization potentials in the 1h + 2h1p space, O(N^5) per iteration.
 
