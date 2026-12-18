@@ -486,8 +486,11 @@ class KUOBMP2(lib.StreamObject):
         return self._se
 
     def quasiparticle_gap(self, scheme='static', reference='obmp2'):
-        '''(direct gap at the first k-point, smallest gap on the mesh) from the
-        quasiparticle energies of both spin channels; needs :meth:`self_energy`.'''
+        '''(direct gap at the first computed k-point, smallest gap on the mesh)
+        from the quasiparticle energies of both spin channels; needs
+        :meth:`self_energy`.  The direct gap is taken over both spins and can be
+        a spin-flip gap; :func:`pycmf.pbc.kuipea.gaps` also returns the
+        same-spin direct gaps.'''
         from pycmf.pbc import kuipea
         return kuipea.gaps(self._se, scheme, reference)[:2]
 

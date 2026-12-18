@@ -164,14 +164,21 @@ class TestOpenShell(unittest.TestCase):
         """n x 1 x 1 k-mesh == Gamma point of the n x 1 x 1 supercell, per
         cell: first-cycle and self-consistent correlation energies (the
         density-fitting difference of the HF energies, 2e-9 Ha, cancels)."""
-        from pycmf.pbc.kuobmp2_df import KUOBMP2
         n = self.n
         smf = _supercell(self.kmf)
         self.assertAlmostEqual(smf.e_tot / n, self.kmf.e_tot, places=7)
+        # (1.2, 1/3): unequal spin scaling, so that the alpha and beta blocks of the open shell differ
+        for sc in ({}, {'c_os': 1.2, 'c_ss': 1 / 3.}):
+            self._kmesh_supercell(smf, sc)
+
+    def _kmesh_supercell(self, smf, sc):
+        from pycmf.pbc.kuobmp2_df import KUOBMP2
+        n = self.n
         for kw in ({'max_cycle': 1}, {}):
+            kw = dict(kw, **sc)
             k = _run(KUOBMP2, self.kmf, kpt_symmetry=False, **kw)
             g = _run(KUOBMP2, smf, **kw)
-            if kw:
+            if 'max_cycle' in kw:
                 self.assertAlmostEqual(g._last.e_corr / n, k._last.e_corr, places=10)
             else:
                 self.assertTrue(k.converged and g.converged)
@@ -179,6 +186,9 @@ class TestOpenShell(unittest.TestCase):
                                        places=10)
                 self.assertAlmostEqual(g.e_tot / n, k.e_tot, places=7)
                 self.assertAlmostEqual(g.band_gap(), k.band_gap(), places=7)
+                if sc:
+                    ga, ka = g.ipea(nvir=1), k.ipea(nvir=1)
+                    self.assertAlmostEqual(ga, ka, places=7)
 
     def test_gamma_equals_molecular(self):
         """Gamma-point KUOBMP2 == molecular UOBMP2 on the PBC UHF object with
@@ -191,20 +201,22 @@ class TestOpenShell(unittest.TestCase):
         gmf.conv_tol = 1e-11
         gmf.kernel(dm0=numpy.asarray(kmf.make_rdm1())[:, 0].real)
         self.assertAlmostEqual(gmf.e_tot, kmf.e_tot, places=9)
-        g = _run(KUOBMP2, kmf)
-        m = _run(UOBMP2, gmf)
-        self.assertAlmostEqual(g.e_tot, m.e_tot, places=9)
+        for sc in ({}, {'c_os': 1.2, 'c_ss': 1 / 3.}):
+            g = _run(KUOBMP2, kmf, **sc)
+            m = _run(UOBMP2, gmf, **sc)
+            self.assertAlmostEqual(g.e_tot, m.e_tot, places=9)
 
     def test_spin_swap(self):
         from pycmf.pbc.kuobmp2_df import KUOBMP2
         kmf = self.kmf
-        a = _run(KUOBMP2, kmf)
-        b = _run(KUOBMP2, kmf, mo_coeff=[kmf.mo_coeff[1], kmf.mo_coeff[0]],
-                 mo_occ=[kmf.mo_occ[1], kmf.mo_occ[0]],
-                 mo_energy=[kmf.mo_energy[1], kmf.mo_energy[0]])
-        self.assertAlmostEqual(a.e_tot, b.e_tot, places=9)
-        self.assertAlmostEqual(a.band_gap(), b.band_gap(), places=8)
-        self.assertAlmostEqual(a.ipea(nvir=1), b.ipea(nvir=1), places=8)
+        for sc in ({}, {'c_os': 1.2, 'c_ss': 1 / 3.}):
+            a = _run(KUOBMP2, kmf, **sc)
+            b = _run(KUOBMP2, kmf, mo_coeff=[kmf.mo_coeff[1], kmf.mo_coeff[0]],
+                     mo_occ=[kmf.mo_occ[1], kmf.mo_occ[0]],
+                     mo_energy=[kmf.mo_energy[1], kmf.mo_energy[0]], **sc)
+            self.assertAlmostEqual(a.e_tot, b.e_tot, places=9)
+            self.assertAlmostEqual(a.band_gap(), b.band_gap(), places=8)
+            self.assertAlmostEqual(a.ipea(nvir=1), b.ipea(nvir=1), places=8)
 
 
 class TestExport(unittest.TestCase):

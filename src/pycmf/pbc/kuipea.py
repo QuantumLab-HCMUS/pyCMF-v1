@@ -102,6 +102,13 @@ def self_energy(mp, nvir=2, kpts_index=None, grid=None, mo_energy=None, nocc=Non
     top = max(e.max() for s in spins for e in e_o[s] if e.size)
     bottom = min(e.min() for s in spins for e in e_v[s] if e.size)
     gap0 = bottom - top
+    if not gap0 > 0:
+        # as in kqp: the default grid, the pole-free window of the dynamic equation and the
+        # band-edge assignment assume a gapped reference.  gap0 is taken across both spins, so it
+        # is also <= 0 when the beta LUMO lies below the alpha HOMO.
+        raise ValueError('the reference has no gap between the occupied and the virtual orbital '
+                         'energies of both spins (gap %.3g Hartree): check that the mean-field or '
+                         'KUOBMP2 solution is converged and insulating' % gap0)
     if grid is None:
         half = min(.4, 1.4 * gap0)
         grid = numpy.linspace(-half, half, 41)
@@ -158,9 +165,18 @@ def self_energy(mp, nvir=2, kpts_index=None, grid=None, mo_energy=None, nocc=Non
 
 
 def gaps(se, scheme='static', reference='obmp2'):
-    '''(direct gap at the first k-point, smallest gap on the mesh) over both
-    spin channels, from the quasiparticle energies of
-    :func:`pycmf.pbc.kqp.quasiparticle`.'''
+    '''Gaps from the quasiparticle energies of :func:`pycmf.pbc.kqp.quasiparticle`.
+
+    Returns ``(direct, fundamental, (direct_alpha, direct_beta))``:
+
+    - ``direct``: lowest virtual minus highest occupied band at the first
+      computed k-point, over both spins.  It can be a spin-flip gap (alpha top,
+      beta bottom or the reverse); the same-spin values are the third element.
+    - ``fundamental``: smallest gap on the mesh over both spins.
+
+    The first computed k-point is index 0 of the k-points that were computed
+    (``kpts_index``, if given, else the irreducible ones), not necessarily Gamma.
+    '''
     tops, bottoms = [], []
     for se_s in se:
         se_s = [x for x in se_s if x is not None]
@@ -168,9 +184,10 @@ def gaps(se, scheme='static', reference='obmp2'):
         v, c = kqp.band_edges(se_s, e_qp)
         tops.append(v)
         bottoms.append(c)
+    same_spin = tuple(float(c_s[0] - v_s[0]) for v_s, c_s in zip(tops, bottoms))
     v = numpy.max(tops, axis=0)
     c = numpy.min(bottoms, axis=0)
-    return c[0] - v[0], c.min() - v.max()
+    return c[0] - v[0], c.min() - v.max(), same_spin
 
 
 def kernel(mp, nvir=4, kpts_index=None):
