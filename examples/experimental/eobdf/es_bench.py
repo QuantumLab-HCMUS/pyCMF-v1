@@ -31,8 +31,19 @@ Protocol (prereg_es.md):
 - Option O1 (prereg_es.md, adopted by Lan 18/12; reported next to SS, not instead of it): for a Pi term
   whose components are related by the axial rotation (SYSTEMS 'o1'), each component is also solved with
   its own gamma (variants 'SS1:<term>:<irrep>', summary row 'SS(O1)-...'); the two components must then
-  give the same energy, which is printed and stored as a check (eobdf o1_spread).'''
+  give the same energy, which is printed and stored as a check (eobdf o1_spread).  The check is enforced
+  (thermo review 18/12): a spread above O1_TOL, different root indices in the two components, or an overlap
+  <= 0.7 flags the term (eobdf o1_flags) and its 'SS(O1)-' rows are renamed '(flagged: ...)', so they never
+  enter the statistics.
+Concurrent jobs on one out.json (thermo review 18/12):
+- every write merges this run's stages into the file as it is at that moment, under an flock on
+  out.json.lock, and replaces the file atomically;
+- the fci stage holds out.json.fci.lock: a second job that finds it taken skips the stage, and the holder
+  re-reads the file before computing;
+- a stored FCI result is reused only if its '_meta' (geometry, basis, frozen core, spaces, orbitals, SCF
+  energy, targets, tolerance) equals that of the current run.'''
 import json
+import fcntl
 import os
 import sys
 import time
@@ -56,6 +67,8 @@ warnings.simplefilter('ignore')
 lib.num_threads(int(os.environ.get('OMP_NUM_THREADS', 2)))
 EXTRA = 2          # CASCI roots beyond the highest target of each block (degeneracy and root checks)
 DEG = 1e-6         # Eh, degeneracy threshold for CASCI components
+FCI_TOL = 1e-10    # FCI Davidson tolerance (stored in the FCI metadata)
+O1_TOL = 1e-7      # Eh, largest allowed spread between the two components of an O1 term
 
 
 def h4(a):
@@ -279,6 +292,18 @@ def cas_projection(ci_f, norb_f, ne_f, nc, ncas):
     return ci_f[numpy.ix_(idx[0], idx[1])]
 
 
+def fci_meta(ctx):
+    '''what an FCI result depends on; a stored result is reused only when this matches (JSON-normalised)'''
+    mol, m = ctx['mol'], ctx['m']
+    g = ctx['g'] if ctx['g'] is None else numpy.atleast_1d(ctx['g']).tolist()
+    meta = dict(system=ctx['name'], g=g, basis=m['basis'], group=m['group'], spin=m['spin'],
+                atoms=[[a, [round(float(x), 8) for x in c]] for a, c in mol._atom], nfz=ctx['nfz'],
+                ncore=ctx['ncore'], ncas=ctx['ncas'], nel=ctx['nel'], orbfile=ctx['orbfile'],
+                e_scf='%.8f' % ctx['mf'].e_tot, comps=[key(c) for c in ctx['comps']], tol=FCI_TOL,
+                extra=EXTRA)
+    return json.loads(json.dumps(meta))
+
+
 def stage_fci(ctx, res, cas):
     mol, C, nfz, ncore, ncas, nel = ctx['mol'], ctx['C'], ctx['nfz'], ctx['ncore'], ctx['ncas'], ctx['nel']
     norb_f, nc = C.shape[1] - nfz, ncore - nfz
@@ -291,7 +316,7 @@ def stage_fci(ctx, res, cas):
         while True:
             f = mcscf.CASCI(ctx['mf'], norb_f, ne_f)
             f.verbose = 0
-            f.fcisolver = solver(mol, irid(ctx, ir), S, nr, tol=1e-10)
+            f.fcisolver = solver(mol, irid(ctx, ir), S, nr, tol=FCI_TOL)
             f.kernel(C)
             if not numpy.all(numpy.atleast_1d(f.fcisolver.converged)[:k]):
                 # near-degenerate roots (LiF near R_c): one retry from those vectors with a larger
@@ -364,6 +389,7 @@ def stage_fci(ctx, res, cas):
         print('  FCI %s S=%d: %d spin-pure roots %s  <S^2> %s  (%.0f s)'
               % (ir, S, len(rows), [round(r[0], 8) for r in rows], [round(x, 6) for x in s2],
                  time.time() - t0), flush=True)
+    out['_meta'] = fci_meta(ctx)
     res['fci'] = out
     for c in ctx['comps']:
         x = out[key(c)]
@@ -499,6 +525,27 @@ def stage_eobdf(ctx, res, cas):
         print('  O1 check, max - min over the components (Eh): %s'
               % {x: float('%.1e' % v) for x, v in o1.items()}, flush=True)
         res['eobdf']['o1_spread'] = o1
+        res['eobdf']['o1_flags'] = o1_flags(ctx, out, o1)
+
+
+def o1_flags(ctx, out, spread):
+    '''enforced O1 check: the two components are related by the x<->y permutation, so their energies agree
+    to solver precision; both must also land on the same root with overlap > 0.7 (the failure rule of the
+    FCI assignment), since a common wrong root would not show in the spread'''
+    flags = {}
+    for t in ctx['m'].get('o1', ()):
+        S, cl = ctx['m']['terms'][t]
+        st = [out['SS1:%s:%s' % (t, ir)]['states'][key((t, ir, S, k))] for ir, k in cl]
+        f = ['%s spread %.1e Eh > %.0e' % (lv, spread['%s %s' % (t, lv)], O1_TOL)
+             for lv in ('eOBDF2', 'eOBDF3', 'eOBDF3+<W3>0') if spread['%s %s' % (t, lv)] > O1_TOL]
+        f += ['%s differs between the components %s' % (r, [x[r] for x in st])
+              for r in ('root2', 'root3') if len({x[r] for x in st}) > 1]
+        f += ['%s %.3f <= 0.7' % (o, min(x[o] for x in st))
+              for o in ('ovlp2', 'ovlp3') if min(x[o] for x in st) <= .7]
+        if f:
+            flags[t] = f
+            print('  FLAG O1 %s: %s' % (t, '; '.join(f)), flush=True)
+    return flags
 
 
 def stage_dense(ctx, res, cas):
@@ -769,8 +816,11 @@ def term_energies(ctx, res):
                 t, ir = q.split('|')[0], q.split('|')[1].split('/')[0]
                 v = 'SS1:%s:%s' % (t, ir) if t in m['o1'] else 'SS:' + t
                 return res['eobdf']['variants'][v]['states'][q][lv]
+            bad = sorted(res['eobdf'].get('o1_flags', {}))
             for lv in ('eOBDF2', 'eOBDF3', 'eOBDF3+<W3>0'):
                 add('SS(O1)-' + lv, lambda q: o1get(q, lv))
+                if bad and 'SS(O1)-' + lv in out:
+                    out['SS(O1)-%s (flagged: %s)' % (lv, ', '.join(bad))] = out.pop('SS(O1)-' + lv)
     return out
 
 
@@ -793,6 +843,41 @@ def summary(ctx, res):
     res['terms'] = E
 
 
+def lock(path, suffix, block=True):
+    '''exclusive flock on path + suffix (released when the returned file is closed or the process ends);
+    None if block=False and another process holds it'''
+    f = open(path + suffix, 'a')
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | (0 if block else fcntl.LOCK_NB))
+    except BlockingIOError:
+        f.close()
+        return None
+    return f
+
+
+def save(path, res, mine, ctx=None):
+    '''merge the keys computed in this run (mine) into the file as it is now, take the other keys from it,
+    and replace it atomically, all under the flock of path.lock; with ctx, the summary is redone on the
+    merged data'''
+    lk = lock(path, '.lock')
+    try:
+        cur = json.load(open(path)) if os.path.exists(path) else {}
+        for k in mine:
+            cur[k] = res[k]
+        for k in cur:
+            if k not in mine:
+                res[k] = cur[k]
+        if ctx is not None:
+            summary(ctx, res)
+            cur['terms'] = res['terms']
+        tmp = '%s.tmp%d' % (path, os.getpid())
+        with open(tmp, 'w') as f:
+            json.dump(cur, f, indent=1)
+        os.replace(tmp, path)
+    finally:
+        lk.close()
+
+
 STAGES = {'cas': None, 'fci': stage_fci, 'eobdf': stage_eobdf, 'dense': stage_dense, 'nevpt2': stage_nevpt2,
           'eom': lambda ctx, res, cas: stage_eom(ctx, res), 'nevpt2sa': stage_nevpt2sa}
 
@@ -813,15 +898,37 @@ if __name__ == '__main__':
     t0 = time.time()
     ctx = setup(name, g, orbfile)
     cas = stage_cas(ctx, res)          # always: cheap, and every stage follows the CASCI states
+    mine = {'system', 'cas'}
     for s in stages:
-        # an FCI result is written only after all its convergence asserts passed; a complete one is not
-        # recomputed (18/12: C2 FCI runs as its own priority job, and lane_shci's later copy then skips)
-        if s == 'fci' and all(key(c) in res.get('fci', {}) for c in ctx['comps']):
-            print('fci: complete result already in %s, not recomputed' % path, flush=True)
+        if s == 'fci':
+            # an FCI result is written only after all its convergence asserts passed; a complete one with
+            # the same metadata is not recomputed (18/12: C2 FCI runs as its own priority job, and the
+            # later copy in lane_shci skips); a job that finds the stage locked by a live job skips it
+            lk = lock(path, '.fci.lock', block=False)
+            if lk is None:
+                print('fci: another live job holds %s.fci.lock: stage skipped here' % path, flush=True)
+                continue
+            try:
+                cur = json.load(open(path)) if os.path.exists(path) else {}
+                old = cur.get('fci', {})
+                if all(key(c) in old for c in ctx['comps']):
+                    if old.get('_meta') == fci_meta(ctx):
+                        print('fci: complete result with the same metadata already in %s, not recomputed'
+                              % path, flush=True)
+                        res['fci'] = old
+                        continue
+                    print('fci: stored result has no or different metadata: recomputed', flush=True)
+                stage_fci(ctx, res, cas)
+                mine.add('fci')
+                save(path, res, mine)
+            finally:
+                lk.close()
             continue
         if STAGES[s] is not None:
             STAGES[s](ctx, res, cas)
-        json.dump(res, open(path, 'w'), indent=1)
-    summary(ctx, res)
-    json.dump(res, open(path, 'w'), indent=1)
+            mine.add(s)
+        save(path, res, mine)
+    mine.add('terms')
+    res.setdefault('terms', {})
+    save(path, res, mine, ctx)
     print('done %.0f s' % (time.time() - t0), flush=True)
