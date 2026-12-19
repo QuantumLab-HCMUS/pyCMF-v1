@@ -72,7 +72,8 @@ class Tensors(dict):
         return out
 
 
-def solve(mp, ovov, residuals, fock, nocc, ncore, c_w=1., t0=None, tol=1e-7, max_cycle=50):
+def solve(mp, ovov, residuals, fock, nocc, ncore, c_w=1., t0=None, tol=1e-7, max_cycle=50,
+          exclude=()):
     '''Solve the linear amplitude equations with DIIS.
 
     Args:
@@ -81,6 +82,8 @@ def solve(mp, ovov, residuals, fock, nocc, ncore, c_w=1., t0=None, tol=1e-7, max
         fock : HF Fock matrices in the current orbitals
         ncore : number of frozen orbitals per channel (no amplitudes)
         t0 : starting amplitudes
+        exclude : amplitudes ((x, y), (i, a, j, b)) kept at zero, e.g. one
+            that is internal to a multi-determinant reference
     '''
     log = logger.new_logger(mp)
     nchan = len(nocc)
@@ -102,6 +105,10 @@ def solve(mp, ovov, residuals, fock, nocc, ncore, c_w=1., t0=None, tol=1e-7, max
             m[:nc[x]] = False
             m[:, :, :nc[y]] = False
             mask[x, y] = m
+    for k, idx in exclude:
+        if k not in keys:
+            raise ValueError('exclude: no amplitude block %s' % (k,))
+        mask.setdefault(k, numpy.ones(den[k].shape, dtype=bool))[idx] = False
     foo = [a[:n, :n] - numpy.diag(a.diagonal()[:n]) for a, n in zip(f, no)]
     fvv = [a[n:, n:] - numpy.diag(a.diagonal()[n:]) for a, n in zip(f, no)]
     t = t0

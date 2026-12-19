@@ -9,9 +9,10 @@ import pytest
 from pyscf import gto, scf
 
 import pycmf
-from pycmf.mol.roexcited import (ESROOBDH, ESROOBMP2, ROSSOBDH, ROSSOBMP2, build_roobdf,
-                                 build_ross_obdf, configuration, es_correction, pick_root,
-                                 ross_correction, solve_cas)
+from pycmf.mol.obmp2 import OBLCCD
+from pycmf.mol.roexcited import (ESROOBDH, ESROOBLCCD, ESROOBMP2, ROSSOBDH, ROSSOBLCCD,
+                                 ROSSOBMP2, build_roobdf, build_ross_obdf, configuration,
+                                 es_correction, pick_root, ross_correction, solve_cas)
 from pycmf.mol.roobmp2 import ROOBMP2
 
 pytestmark = pytest.mark.filterwarnings('ignore::pycmf.core.status.ExperimentalWarning')
@@ -24,6 +25,8 @@ REF = {  # OBMP2 (c_os = c_ss = 1)
     'D': -75.41427927366773,
     'b2gp_S': -76.029156962358, 'b2gp_T': -76.04912557755242,
 }
+# OBLCCD (regression values of this implementation)
+REF_LCCD = {'gs': -76.24310511454505, 'S': -75.93904744132803, 'T': -75.962319455845}
 
 
 @pytest.fixture(scope='module')
@@ -152,3 +155,25 @@ def test_unrestricted(water):
     assert abs(rt['e_tot'] - -75.95294449473147) < 1e-8 and abs(rt['s2'] - 2.00195) < 1e-4
     rb = uobdf_state(bs, 8)
     assert abs(rb['e_tot'] - -75.94137066268074) < 1e-8 and abs(rb['s2'] - 1.17153) < 1e-4
+
+
+def test_lccd(water):
+    '''RO-OBLCCD triplet and open-shell singlet.  Without the internal
+    amplitude the LCCD equations of the mixed determinant are well behaved
+    (on the single mixed determinant that amplitude is about 2.4).'''
+    mk, mf, i, a = water
+    assert abs(OBLCCD(mf, conv_tol=1e-10).run().e_tot - REF_LCCD['gs']) < 1e-8
+    mt = scf.ROHF(mk(2)).run(conv_tol=1e-9)
+    t = ESROOBLCCD(mt, mf.mo_coeff, configuration(mf, [i], [a]), conv_tol=1e-10).run()
+    assert t.converged and abs(t.spin_square()[0] - 2.) < 1e-8
+    assert abs(t.e_tot - REF_LCCD['T']) < 1e-7
+    r = ROSSOBLCCD(mf, i, a, conv_tol=1e-9)
+    e = r.kernel()
+    assert r.converged
+    assert abs(e - REF_LCCD['S']) < 1e-7
+    assert abs(e - (2 * r.e_M - r.e_T)) < 1e-10
+    assert REF_LCCD['T'] < e
+    r.set_det('M')
+    amp = r.mp._t_last[0][0, 1]
+    c = r.ncore
+    assert amp[c, 0, c, 0] == 0. and abs(amp).max() < .1

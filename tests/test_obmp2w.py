@@ -15,7 +15,8 @@ import scipy.sparse as sp
 import pycmf
 from pycmf.mol import bch_w
 from pycmf.mol.obmp2 import OBLCCD, OBMP2W
-from pycmf.mol.roobmp2 import ROOBMP2
+from pycmf.mol.obdh import ROOBDH
+from pycmf.mol.roobmp2 import ROOBLCCD
 
 
 def _annihilators(n):
@@ -227,7 +228,7 @@ def test_unsupported_combinations(mf_cache):
     with pytest.raises(NotImplementedError):
         OBMP2W(mf, bch_order=1).run()
     with pytest.raises(NotImplementedError):
-        ROOBMP2(mf_cache('oh', 'rohf')).set(c_w=1.).run()
+        ROOBDH(mf_cache('oh', 'rohf'), xc='B2PLYP').set(c_w=1.).run()
     with pytest.raises(NotImplementedError):
         pycmf.OBDH(mf, xc='B2PLYP', c_w=1.).run()
     with pytest.raises(NotImplementedError):
@@ -297,6 +298,16 @@ def test_lccd_frozen_core(mf_cache):
     assert 0 < m.e_tot - OBLCCD(mf).run().e_tot < 2e-2
     for _, _, t, _ in m.get_intermediates(with_amplitudes=True).blocks:
         assert abs(t[0]).max() == 0 and abs(t[:, :, 0]).max() == 0
+
+
+def test_lccd_restricted_open_shell(mf_cache):
+    '''RO-OBLCCD keeps a spin eigenfunction; for a closed shell it is OBLCCD.'''
+    r = ROOBLCCD(mf_cache('h2o', 'rohf'), conv_tol=1e-10).run()
+    assert abs(r.e_tot - OBLCCD(mf_cache('h2o', 'rhf'), conv_tol=1e-10).run().e_tot) < 1e-8
+    m = ROOBLCCD(mf_cache('oh', 'rohf'), conv_tol=1e-10).run()
+    assert m.converged and abs(m.spin_square()[0] - .75) < 1e-8
+    u = OBLCCD(mf_cache('oh'), conv_tol=1e-10).run()
+    assert 0 < m.e_tot - u.e_tot < 5e-3
 
 
 @pytest.mark.parametrize('name,kind', [('h2o', 'rhf'), ('nh2', 'uhf')])

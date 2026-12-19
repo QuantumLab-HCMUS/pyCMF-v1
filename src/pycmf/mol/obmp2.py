@@ -353,7 +353,9 @@ class OBMP2Base(lib.StreamObject):
         return self.w_alg == 'thc' and self.with_df is not None
 
     def _check_w(self, nmo=None):
-        if self.__class__ not in (ROBMP2, UOBMP2):
+        # only classes that declare it themselves (not their subclasses, e.g.
+        # the double hybrids, whose reference and scaling differ)
+        if not type(self).__dict__.get('_w_ok', False):
             raise NotImplementedError('c_w and amplitudes are available for OBMP2 only, '
                                       'not for %s.' % self.__class__.__name__)
         if self.amplitudes not in ('mp1', 'lccd'):
@@ -395,9 +397,14 @@ class OBMP2Base(lib.StreamObject):
                                   [a[n:, n:] for a, n in zip(u, nocc)])
         nchan = len(nocc)
         t = lccd.solve(self, lambda x, y: ints.ovov(x % nchan, y % nchan), residuals, fock_hf,
-                       nocc, self._ncore(nocc), self.c_w, t0, tol=min(1e-6, 10 * self.conv_tol))
+                       nocc, self._ncore(nocc), self.c_w, t0, tol=min(1e-6, 10 * self.conv_tol),
+                       exclude=self._lccd_exclude())
         self._t_last = (t, [c.copy() for c in mo_coeff], list(nocc))
         return t
+
+    def _lccd_exclude(self):
+        '''Amplitudes ((x, y), (i, a, j, b)) kept at zero by the LCCD solver.'''
+        return ()
 
     def build(self, mo_energy, mo_coeff, nocc):
         '''Correlated Fock matrix and energy for a given set of orbitals.
@@ -584,6 +591,7 @@ class OBMP2Base(lib.StreamObject):
 class ROBMP2(OBMP2Base):
     '''OBMP2 with a closed-shell restricted reference.'''
     _occ = 2
+    _w_ok = True
 
     def __init__(self, mf, frozen=None, mo_coeff=None, mo_occ=None):
         if isinstance(mf, scf.uhf.UHF) or isinstance(mf, scf.rohf.ROHF):
@@ -604,6 +612,7 @@ class ROBMP2(OBMP2Base):
 class UOBMP2(OBMP2Base):
     '''OBMP2 with an unrestricted reference.'''
     _occ = 1
+    _w_ok = True
 
     def __init__(self, mf, frozen=None, mo_coeff=None, mo_occ=None):
         if not isinstance(mf, scf.uhf.UHF):

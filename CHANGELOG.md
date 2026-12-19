@@ -9,6 +9,17 @@ and this project adheres to Semantic Versioning.
 
 Rewrite of the molecular methods on a common core, prepared for publication.
 
+### Added (RO-OBLCCD, experimental)
+* `ROOBLCCD` (high-spin ground state), `ESROOBLCCD` (high-spin non-Aufbau configurations)
+  and `ROSSOBLCCD` (open-shell singlet, E_S = 2E_M - E_T): stationary (LCCD) amplitudes on
+  common restricted open-shell orbitals.  In ROSS the internal amplitude
+  (p_a, q_b) -> (q_a, p_b) of the mixed determinant is kept at zero inside the LCCD
+  solver (`lccd.solve(exclude=...)`).  Without the exclusion the internal amplitude grows
+  to about 2.4 and the singlet does not converge; with it, water HOMO -> LUMO 8.27 eV
+  (EOM-CCSD 8.18 eV, cc-pVDZ).
+  Closed-shell `ROOBLCCD` equals `OBLCCD`.  The W term is enabled per class (`_w_ok`), not
+  for subclasses (double hybrids).  Tests `test_lccd_restricted_open_shell`, `test_lccd`.
+
 ### Fixed (k-point quasiparticle step)
 * `pbc.kqp.self_energy` refuses a reference without a gap between the occupied and the
   virtual orbital energies (ValueError before any integrals), instead of failing inside the

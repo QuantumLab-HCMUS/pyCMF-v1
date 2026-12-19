@@ -149,6 +149,7 @@ class ROOBMP2(UOBMP2):
             spin energies ``mo_ea`` and ``mo_eb``
     '''
     conv_tol_denom = 1e-6
+    _w_ok = True
     _keys = UOBMP2._keys | {'conv_tol_denom'}
 
     def __init__(self, mf, frozen=None, mo_coeff=None, mo_occ=None):
@@ -194,3 +195,10 @@ def ROO2BMP2(mf, c_os=None, frozen=None, mo_coeff=None, mo_occ=None, **kwargs):
     if c_os is None:
         raise ValueError('ROO2BMP2 needs an explicit c_os (e.g. c_os=1.2).')
     return ROOBMP2(mf, frozen, mo_coeff, mo_occ).set(c_os=c_os, c_ss=0., **kwargs)
+
+
+def ROOBLCCD(mf, frozen=None, mo_coeff=None, mo_occ=None, c_w=1., **kwargs):
+    '''High-spin RO-OBLCCD (experimental): the stationary-amplitude model of
+    :func:`pycmf.mol.obmp2.OBLCCD` on common restricted open-shell orbitals.
+    The amplitudes are unrestricted LCCD amplitudes in those orbitals.'''
+    return ROOBMP2(mf, frozen, mo_coeff, mo_occ).set(c_w=c_w, amplitudes='lccd', **kwargs)

@@ -221,6 +221,7 @@ class ESROOBMP2(ROOBMP2):
     '''
     freeze_pairs = None
     min_proj = None
+    _w_ok = True
     _keys = ROOBMP2._keys | {'freeze_pairs', 'min_proj'}
 
     def __init__(self, mf, mo_coeff, mo_occ, frozen=None):
@@ -259,7 +260,11 @@ class UOBMP2Int(UOBMP2):
     '''UOBMP2 evaluator that can drop one alpha-beta doubles amplitude
     ``internal = (i_alpha, a_alpha, j_beta, b_beta)`` (channel numbering).'''
     internal = None
+    _w_ok = True
     _keys = UOBMP2._keys | {'internal'}
+
+    def _lccd_exclude(self):
+        return () if self.internal is None else (((0, 1), tuple(self.internal)),)
 
     def make_amplitudes(self, *args, **kwargs):
         blocks = UOBMP2.make_amplitudes(self, *args, **kwargs)
@@ -366,6 +371,11 @@ class ROSSOBMP2(lib.StreamObject):
     def set_det(self, d):
         c = self.ncore
         self.mp.internal = (c, 0, c, 0) if (d == 'M' and self.exclude_internal) else None
+        # stationary (LCCD) amplitudes: each determinant restarts from its own
+        cache = self.__dict__.setdefault('_t_cache', {})
+        if getattr(self, '_det', None) is not None:
+            cache[self._det] = self.mp._t_last
+        self.mp._t_last, self._det = cache.get(d), d
 
     def _hf_fock_diag(self, C):
         hf = self.mp.get_hf()
@@ -510,6 +520,22 @@ class ROSSOBDH(ROSSOBMP2):
     def _make_mp(self, uhf, kwargs):
         xc, ax, ac = self._dh
         return _configure(UOBDHInt(uhf), ax, ac, xc, kwargs)
+
+
+def ESROOBLCCD(mf, mo_coeff, mo_occ, frozen=None, c_w=1., **kwargs):
+    '''High-spin RO-OBLCCD for a given configuration (experimental): the
+    stationary-amplitude model of :func:`pycmf.mol.obmp2.OBLCCD` with the
+    orbital equations of :class:`ESROOBMP2`.'''
+    return ESROOBMP2(mf, mo_coeff, mo_occ, frozen).set(c_w=c_w, amplitudes='lccd', **kwargs)
+
+
+def ROSSOBLCCD(mf_gs, hole, particle, c_w=1., **kwargs):
+    '''Open-shell singlet RO-OBLCCD (experimental): :class:`ROSSOBMP2` with
+    stationary (LCCD) amplitudes for the mixed and triplet determinants.  The
+    amplitude (p_a, q_b) -> (q_a, p_b) of the mixed determinant, internal to
+    the two-determinant reference, is kept at zero; with it the LCCD
+    equations of the single mixed determinant are nearly singular.'''
+    return ROSSOBMP2(mf_gs, hole, particle, c_w=c_w, amplitudes='lccd', **kwargs)
 
 
 # --------------------------------------------------------------------------
