@@ -347,11 +347,14 @@ def test_lccd_orbitals_are_not_stationary(mf_cache):
     the co-rotating gradient taken by finite differences with fixed amplitudes.'''
     from pycmf.mol import lccd
     from scipy.linalg import expm
-    m = OBLCCD(mf_cache('oh', 'uhf'), conv_tol=1e-10).run()
+    m = OBLCCD(mf_cache('nh2', 'uhf'), conv_tol=1e-10).run()
     mo_energy, c, nocc = m._channels()
     t = m._t_last[0]
     rng = numpy.random.default_rng(1)
-    k = [rng.normal(size=(x.shape[1] - n, n)) for x, n in zip(c, nocc)]
+    # fix the direction in AO space: MO signs from the eigensolver are arbitrary
+    sgn = [numpy.sign(x[abs(x).argmax(0), numpy.arange(x.shape[1])]) for x in c]
+    k = [sx[n:, None] * rng.normal(size=(x.shape[1] - n, n)) * sx[None, :n]
+         for x, n, sx in zip(c, nocc, sgn)]
 
     def rotated(h):
         out = []
