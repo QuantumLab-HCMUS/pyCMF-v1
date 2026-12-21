@@ -34,6 +34,7 @@ from pyscf.lib import logger
 from pyscf.scf import rohf as pyscf_rohf
 
 from pycmf.core import status
+from pycmf.mol import active
 from pycmf.mol.obmp2 import UOBMP2
 
 
@@ -167,6 +168,7 @@ class ROOBMP2(UOBMP2):
     def kernel(self):
         if self.occupation != 'aufbau':
             raise NotImplementedError('State following is not available for ROOBMP2.')
+        self._fno_nva = None
         self.dump_flags()
         (self.converged, self.e_tot, self.mo_energy, self.mo_coeff, self.mo_occ,
          im) = kernel(self)
@@ -176,6 +178,15 @@ class ROOBMP2(UOBMP2):
         self._last = im
         self._finalize()
         return self.e_tot
+
+    def _fno_spaces(self, dvir, nocc):
+        '''Frozen natural virtuals common to both spins: the NOs of the
+        spin-summed density over the virtuals of both channels.  The open
+        orbitals (virtual for beta only) stay unrotated and active, so the
+        alpha and beta correlation spaces span the same spatial orbitals.'''
+        nopen = nocc[0] - nocc[1]
+        w, u = active.natural_orbitals(dvir[0] + dvir[1][nopen:, nopen:])
+        return [(numpy.zeros(0, dtype=int), w, u), (numpy.arange(nopen), w, u)]
 
     def _channels(self):
         if self._last is None:

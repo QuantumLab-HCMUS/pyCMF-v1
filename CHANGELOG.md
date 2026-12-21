@@ -9,6 +9,20 @@ and this project adheres to Semantic Versioning.
 
 Rewrite of the molecular methods on a common core, prepared for publication.
 
+### Added (frozen core and frozen natural virtuals)
+* Real frozen core: with `frozen` set, the amplitudes are stored only over the active
+  occupied orbitals (`mol/active.py`), so memory and time now drop.  The correlation
+  potential is rebuilt in the full space; it equals the previous masked result to 1e-10.
+* Frozen natural virtuals (`fno_thresh`, `fno_nvir`, `fno_correct`): virtual NOs of
+  the unrelaxed second-order density, batched over the occupied orbitals.  The number
+  kept is fixed in the first cycle, and the dropped part is corrected by
+  dE2 = E2(full) - E2(active).  This covers R/U OBMP2, O2BMP2, OBDH, O2BDH and MOM
+  excited states, ROOBMP2/ROOBDH and ES-RO, and ROSS.  For RO, one virtual space is
+  shared by both spins and the open orbitals are kept active.  For ROSS, the virtuals
+  of the excluded internal amplitude are kept active.
+  Not available: the Laplace path, the W/LCCD amplitudes and UOODH (these raise
+  NotImplementedError).
+
 ### Added (RO-OBLCCD, experimental)
 * `ROOBLCCD` (high-spin ground state), `ESROOBLCCD` (high-spin non-Aufbau configurations)
   and `ROSSOBLCCD` (open-shell singlet, E_S = 2E_M - E_T): stationary (LCCD) amplitudes on

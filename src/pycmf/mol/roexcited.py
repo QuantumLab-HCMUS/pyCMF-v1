@@ -233,6 +233,7 @@ class ESROOBMP2(ROOBMP2):
         status.experimental('ESROOBMP2')
 
     def kernel(self):
+        self._fno_nva = None
         self.dump_flags()
         (self.converged, self.e_tot, self.mo_energy, self.mo_coeff, self.mo_occ,
          im) = es_kernel(self)
@@ -263,19 +264,8 @@ class UOBMP2Int(UOBMP2):
     _w_ok = True
     _keys = UOBMP2._keys | {'internal'}
 
-    def _lccd_exclude(self):
+    def _zero_amplitudes(self):
         return () if self.internal is None else (((0, 1), tuple(self.internal)),)
-
-    def make_amplitudes(self, *args, **kwargs):
-        blocks = UOBMP2.make_amplitudes(self, *args, **kwargs)
-        if self.internal is not None:
-            i, a, j, b = self.internal
-            for x, y, t, _ in blocks:
-                if (x, y) == (0, 1):
-                    t[i, a, j, b] = 0.
-                elif (x, y) == (1, 0):
-                    t[j, b, i, a] = 0.
-        return blocks
 
 
 class UOBDHInt(_OBDHMixin, UOBMP2Int):
@@ -433,6 +423,7 @@ class ROSSOBMP2(lib.StreamObject):
         '''Solve; ``C0`` (optional) replaces the starting orbitals (same order
         [closed | p | q | virtual], e.g. ``other.C`` of a converged ROSS
         object of another model).'''
+        self.mp._fno_nva = None
         log = logger.new_logger(self, self.verbose)
         S = self.mol.intor('int1e_ovlp')
         if C0 is not None:

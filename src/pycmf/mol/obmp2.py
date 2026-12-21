@@ -49,7 +49,7 @@ from pyscf.lib import logger
 
 from pycmf.core import amplitudes, occupation, scf_loop
 from pycmf.core.status import experimental
-from pycmf.mol import bch, bch_w, bch_wthc, integrals, laplace, lccd, thc
+from pycmf.mol import active, bch, bch_w, bch_wthc, integrals, laplace, lccd, thc
 from pycmf import properties
 
 
@@ -145,6 +145,20 @@ class OBMP2Base(lib.StreamObject):
             auxiliary functions used in the Laplace factors (e.g. 1e-5:
             72% of the basis and 2e-7 Ha for six waters/cc-pVDZ).  None (the
             default) keeps the whole auxiliary basis.
+        fno_thresh : float or None
+            Frozen natural orbitals of the virtual space (amplitude path):
+            keep the virtual natural orbitals of the second-order density
+            with occupation above this threshold (e.g. 1e-5).  The number
+            kept is fixed in the first cycle.  The amplitudes are stored
+            with the active dimensions only (O(o_act^2 v_act^2) memory).
+            None (default): all virtuals.  See :mod:`pycmf.mol.active`.
+        fno_nvir : int, list or None
+            Number of virtual natural orbitals kept per spin channel
+            (instead of ``fno_thresh``).
+        fno_correct : bool
+            Add the second-order energy of the frozen virtuals,
+            E2(all) - E2(active), to the correlation energy (default True).
+            It does not change the orbitals.
 
     Saved results:
         converged : bool
@@ -179,12 +193,16 @@ class OBMP2Base(lib.StreamObject):
     laplace = False
     laplace_nquad = 8
     laplace_naf = None
+    fno_thresh = None
+    fno_nvir = None
+    fno_correct = True
 
     _keys = {'conv_tol', 'conv_tol_grad', 'max_cycle', 'bch_order', 'c_w', 'amplitudes', 'w_alg', 'c_thc',
              'c_os', 'c_ss',
              'level_shift', 'occupation', 'diis', 'diis_space', 'diis_start_cycle',
              'fock_shift', 'diis_start_grad', 'solver', 'gdm_trust', 'gdm_history',
-             'laplace', 'laplace_nquad', 'laplace_naf', 'mol', 'max_memory', 'frozen', 'with_df',
+             'laplace', 'laplace_nquad', 'laplace_naf', 'fno_thresh', 'fno_nvir',
+             'fno_correct', 'mol', 'max_memory', 'frozen', 'with_df',
              'mo_energy', 'mo_coeff', 'mo_occ', 'converged', 'e_tot', 'e_corr', 'e_ref',
              'e_hf'}
 
@@ -221,6 +239,7 @@ class OBMP2Base(lib.StreamObject):
         self._laplace_quad = {}
         self._thc = None
         self._t_last = None
+        self._fno_nva = None
 
     # ---- spin handling: implemented by the restricted/unrestricted classes
     def _pack(self, chan):
@@ -267,6 +286,9 @@ class OBMP2Base(lib.StreamObject):
         log.info('occupation = %s', self.occupation)
         if self.frozen:
             log.info('frozen = %s', self.frozen)
+        if self._fno_on():
+            log.info('frozen natural virtuals: fno_thresh = %s, fno_nvir = %s, '
+                     'fno_correct = %s', self.fno_thresh, self.fno_nvir, self.fno_correct)
         log.info('conv_tol = %g', self.conv_tol)
         log.info('max_cycle = %d', self.max_cycle)
         log.info('DIIS = %s, space = %d', self.diis, self.diis_space)
@@ -321,10 +343,19 @@ class OBMP2Base(lib.StreamObject):
         return fock_hf, e_hf, 1.
 
     def make_amplitudes(self, mo_energy, mo_coeff, nocc, ints=None):
+        if self._fno_on():
+            raise NotImplementedError('Full-space amplitudes are not available with frozen '
+                                      'natural virtuals (fno_thresh/fno_nvir).')
         if ints is None:
             ints = self.ao2mo().update(mo_coeff, nocc)
         blocks = amplitudes.make_blocks(ints, mo_energy, nocc, self.c_os, self.c_ss,
                                         self.level_shift)
+        for (x, y), (i, a, j, b) in self._zero_amplitudes():
+            for bx, by, t, _ in blocks:
+                if (bx, by) == (x, y):
+                    t[i, a, j, b] = 0.
+                elif (bx, by) == (y, x):
+                    t[j, b, i, a] = 0.
         ncore = self._ncore(nocc)
         if any(ncore):
             # frozen core: no amplitude carries a frozen occupied index; the
@@ -334,6 +365,122 @@ class OBMP2Base(lib.StreamObject):
                 t[:ncore[x]] = 0.
                 t[:, :, :ncore[y]] = 0.
         return blocks
+
+    def _fno_on(self):
+        return self.fno_thresh is not None or self.fno_nvir is not None
+
+    def _active_path(self, nocc):
+        '''Whether the amplitudes are built in the active space only (frozen
+        core and/or frozen natural virtuals, :mod:`pycmf.mol.active`).'''
+        simple = (not self.laplace and self.amplitudes == 'mp1' and not self.c_w and
+                  type(self).make_amplitudes is OBMP2Base.make_amplitudes)
+        if self._fno_on():
+            if not simple:
+                raise NotImplementedError(
+                    'Frozen natural virtuals need the plain amplitude path (laplace=False, '
+                    "c_w=0, amplitudes='mp1') of %s." % self.__class__.__name__)
+            return True
+        return simple and any(self._ncore(nocc))
+
+    def _zero_amplitudes(self):
+        '''Amplitudes ((x, y), (i, a, j, b)) kept at zero (channel numbering,
+        full indices).  None by default.'''
+        return ()
+
+    def _lccd_exclude(self):
+        '''Amplitudes ((x, y), (i, a, j, b)) kept at zero by the LCCD solver.'''
+        return self._zero_amplitudes()
+
+    def _fno_spaces(self, dvir, nocc):
+        '''Frozen natural virtuals: per channel (protected virtual indices,
+        NO occupations, NO vectors in the basis of the other virtuals).
+        Virtuals carried by a zeroed amplitude are protected.'''
+        protect = [set() for _ in nocc]
+        for (x, y), (i, a, j, b) in self._zero_amplitudes():
+            protect[x].add(a)
+            protect[y].add(b)
+        out = []
+        for s, d in enumerate(dvir):
+            p = numpy.array(sorted(protect[s]), dtype=int)
+            rest = numpy.setdiff1d(numpy.arange(d.shape[0]), p)
+            w, u = active.natural_orbitals(d[numpy.ix_(rest, rest)])
+            out.append((p, w, u))
+        return out
+
+    def _fno_count(self, spaces):
+        '''Number of NOs kept per channel (fixed in the first cycle when
+        ``fno_thresh`` is used).'''
+        nno = [len(w) for _, w, _ in spaces]
+        if self.fno_nvir is not None:
+            n = self.fno_nvir
+            n = list(n) if isinstance(n, (list, tuple, numpy.ndarray)) else [n] * len(nno)
+            return [max(0, min(int(a) - len(p), m)) for a, (p, _, _), m in zip(n, spaces, nno)]
+        if self._fno_nva is None:
+            self._fno_nva = [min(m, max(1, int(numpy.count_nonzero(w > self.fno_thresh))))
+                             for (_, w, _), m in zip(spaces, nno)]
+            logger.info(self, 'FNO: %s of %s natural virtuals kept (plus %s protected)',
+                        self._fno_nva, nno, [len(p) for p, _, _ in spaces])
+        return list(self._fno_nva)
+
+    def _build_active(self, ints, mo_energy, mo_coeff, nocc, fock_hf):
+        '''Correlation potential with active-space amplitudes.  Returns
+        (v, c0, rdm, e_fno) in the basis of ``mo_coeff``.'''
+        nchan = len(nocc)
+        ncore = self._ncore(nocc)
+        nvir = [len(e) - n for e, n in zip(mo_energy, nocc)]
+        holes = list(self._zero_amplitudes())
+        rot = None
+        e_full = 0.
+        pos = [numpy.arange(v) for v in nvir]   # virtual index -> rotated position
+        if self._fno_on():
+            dvir, e_full = active.virtual_density(
+                ints, mo_energy, nocc, ncore, self.c_os, self.c_ss, self.level_shift,
+                self._occ, holes)
+            spaces = self._fno_spaces(dvir, nocc)
+            nkeep = self._fno_count(spaces)
+            nva = [len(p) + k for (p, _, _), k in zip(spaces, nkeep)]
+            rot, e_rot, c_rot, f_rot = [], [], [], []
+            for s in range(nchan):
+                n = nocc[s]
+                p, _, u = spaces[s]
+                r, ev = active.no_rotation(mo_energy[s][n:], p, u, nkeep[s])
+                pos[s] = numpy.full(nvir[s], -1)
+                pos[s][p] = numpy.arange(len(p))
+                rot.append(r)
+                e_rot.append(numpy.concatenate((mo_energy[s][:n], ev)))
+                c_rot.append(numpy.hstack((mo_coeff[s][:, :n], mo_coeff[s][:, n:].dot(r))))
+                f = fock_hf[s].copy()
+                f[:, n:] = f[:, n:].dot(r)
+                f[n:] = r.T.dot(f[n:])
+                f_rot.append(f)
+            ints.update(c_rot, nocc)
+        else:
+            nva, e_rot, f_rot = nvir, mo_energy, fock_hf
+        blocks, ints_a = active.make_blocks(ints, e_rot, nocc, ncore, nva, self.c_os,
+                                            self.c_ss, self.level_shift)
+        for (x, y), (i, a, j, b) in holes:
+            if i < ncore[x] or j < ncore[y]:
+                continue
+            for bx, by, t, _ in blocks:
+                if (bx, by) == (x, y):
+                    t[i - ncore[x], pos[x][a], j - ncore[y], pos[y][b]] = 0.
+                elif (bx, by) == (y, x):
+                    t[j - ncore[y], pos[y][b], i - ncore[x], pos[x][a]] = 0.
+        v, c0, rdm = active.correlation_potential(ints, blocks, f_rot, nocc, ncore, nva,
+                                                  self.bch_order, weight=self._occ)
+        e_fno = 0.
+        if rot is not None:
+            if self.fno_correct:
+                e_fno = e_full - active.active_e2(blocks, ints_a, self._occ, nchan)
+            for s in range(nchan):
+                n, r = nocc[s], rot[s]
+                x = v[s].copy()
+                x[:, n:] = x[:, n:].dot(r.T)
+                x[n:] = r.dot(x[n:])
+                v[s] = x
+                if rdm is not None and rdm[1][s] is not None:
+                    rdm[1][s] = r.dot(rdm[1][s]).dot(r.T)
+        return v, c0, rdm, e_fno
 
     def _check_laplace(self):
         if self.with_df is None:
@@ -402,10 +549,6 @@ class OBMP2Base(lib.StreamObject):
         self._t_last = (t, [c.copy() for c in mo_coeff], list(nocc))
         return t
 
-    def _lccd_exclude(self):
-        '''Amplitudes ((x, y), (i, a, j, b)) kept at zero by the LCCD solver.'''
-        return ()
-
     def build(self, mo_energy, mo_coeff, nocc):
         '''Correlated Fock matrix and energy for a given set of orbitals.
 
@@ -425,7 +568,11 @@ class OBMP2Base(lib.StreamObject):
         if self._uses_w():
             self._check_w([c.shape[1] for c in mo_coeff])
         ints = self.ao2mo().update(mo_coeff, nocc)
-        if self.laplace:
+        e_fno = 0.
+        if self._active_path(nocc):
+            blocks = None
+            v, c0, rdm, e_fno = self._build_active(ints, mo_energy, mo_coeff, nocc, fock_hf)
+        elif self.laplace:
             self._check_laplace()
             blocks = None
             v, c0, rdm = laplace.correlation_potential(
@@ -448,7 +595,7 @@ class OBMP2Base(lib.StreamObject):
                 v_w, c0_w, _ = w_potential(t)
                 v = [a + self.c_w * b for a, b in zip(v, v_w)]
                 c0 += self.c_w * c0_w
-        e_c = c0 + self._occ * sum(numpy.trace(x[:n, :n]) for x, n in zip(v, nocc))
+        e_c = c0 + self._occ * sum(numpy.trace(x[:n, :n]) for x, n in zip(v, nocc)) + e_fno
 
         fock_ref_ao, e_ref, scale = self.get_reference(dm, h1e, vhf, fock_hf_ao, e_hf)
         fock_ao, fock_mo = [], []
@@ -468,6 +615,7 @@ class OBMP2Base(lib.StreamObject):
         im.fock_hf = fock_hf
         im.v = v
         im.c0 = c0
+        im.e_fno = e_fno
         im.rdm = rdm
         im.blocks = blocks
         im.nocc = list(nocc)
@@ -492,6 +640,10 @@ class OBMP2Base(lib.StreamObject):
         self.dump_flags()
         if self.occupation not in occupation.SCHEMES:
             raise ValueError('occupation must be one of %s' % (occupation.SCHEMES,))
+        self._fno_nva = None
+        if self._fno_on() and type(self).build is not OBMP2Base.build:
+            raise NotImplementedError('fno_thresh/fno_nvir are not available for %s.'
+                                      % self.__class__.__name__)
         mo_energy, mo_coeff, nocc = self._init_orbitals()
         if self.solver == 'gdm':
             if not self._variational:
