@@ -69,7 +69,7 @@ from pyscf import ao2mo, dft, gto, lib, scf
 from pyscf.lib import logger
 
 from pycmf.core import status
-from pycmf.mol import laplace
+from pycmf.mol import active, laplace
 from pycmf.mol.obdh import _OBDHMixin, double_hybrid
 from pycmf.mol.obmp2 import Intermediates, UOBMP2
 
@@ -121,17 +121,62 @@ def _semicanonical(fock_mo, n):
     return numpy.hstack((eo, ev)), scipy.linalg.block_diag(uo, uv)
 
 
-def mp2_lagrangian(ints, mo_energy, nocc, c_os=1., c_ss=1.):
+def _semicanonical_blocks(fock_mo, bounds):
+    '''Rotation that diagonalizes the diagonal blocks [b0:b1], [b1:b2], ...'''
+    es, us = [], []
+    for p0, p1 in zip(bounds[:-1], bounds[1:]):
+        e, u = scipy.linalg.eigh(fock_mo[p0:p1, p0:p1])
+        es.append(e)
+        us.append(u)
+    return numpy.hstack(es), scipy.linalg.block_diag(*us)
+
+
+def _eri(ints, s, t, cs):
+    '''(pq|rs) with coefficient blocks cs = (Cp, Cq) of spin s, (Cr, Cs) of
+    spin t (exact integrals).'''
+    eri = ao2mo.general(ints.mol, cs, compact=False)
+    return eri.reshape([c.shape[1] for c in cs])
+
+
+def mp2_lagrangian(ints, mo_energy, nocc, c_os=1., c_ss=1., ncore=None, nva=None,
+                   extra=None):
     '''MP2 energy (semicanonical orbitals), the density correction gamma and
     the integral part of the orbital gradient.
 
+    The amplitudes run over the active occupied orbitals (above ``ncore``)
+    and the first ``nva`` virtuals of each spin.
+
     Returns:
         e_ss, e_os : same- and opposite-spin energies (unscaled)
-        gamma : [(gamma_oo, gamma_vv)] per spin, scaled
-        w : [w_vo] per spin, sum t<aj||bc> - sum t<jk||ib>, scaled
+        gamma : [(gamma_oo, gamma_vv)] per spin over the active orbitals, scaled
+        w : [w_vo] per spin, sum t<aj||bc> - sum t<jk||ib>, scaled, over all
+            virtuals and (with ``extra``) all occupied orbitals; without
+            ``extra`` over the active ones
+        extra : if a dict, receives 'gcore': [g_cj] per spin, sum_kbd
+            t_jkbd <ck||bd> for c frozen core and j active (scaled)
     '''
-    eo = [e[:n] for e, n in zip(mo_energy, nocc)]
-    ev = [e[n:] for e, n in zip(mo_energy, nocc)]
+    nchan = 2
+    if ncore is None:
+        ncore = [0] * nchan
+    nvir = [len(e) - n for e, n in zip(mo_energy, nocc)]
+    if nva is None:
+        nva = nvir
+    act = [slice(c, n) for c, n in zip(ncore, nocc)]
+    kv = [slice(0, a) for a in nva]
+    eo = [e[c:n] for e, c, n in zip(mo_energy, ncore, nocc)]
+    ev = [e[n:n + a] for e, n, a in zip(mo_energy, nocc, nva)]
+    df = ints._b is not None
+    if not df:
+        co = [o for o, v in ints.orbs]
+        cv = [v for o, v in ints.orbs]
+
+    def ovov(x, y):
+        if df:
+            return lib.einsum('Lia,Ljb->ijab', ints._b[x]['ov'][:, act[x], kv[x]],
+                              ints._b[y]['ov'][:, act[y], kv[y]])
+        g = _eri(ints, x, y, (co[x][:, act[x]], cv[x][:, kv[x]],
+                              co[y][:, act[y]], cv[y][:, kv[y]]))
+        return g.transpose(0, 2, 1, 3)
 
     def denom(x, y):
         return (eo[x][:, None, None, None] + eo[y][None, :, None, None]
@@ -139,7 +184,7 @@ def mp2_lagrangian(ints, mo_energy, nocc, c_os=1., c_ss=1.):
 
     t, e = {}, {}
     for x, y in ((0, 0), (0, 1), (1, 1)):
-        g = ints.get(x, 'ov', y, 'ov').transpose(0, 2, 1, 3)      # (ia|jb) as [i,j,a,b]
+        g = ovov(x, y)
         if x == y:
             g = g - g.transpose(0, 1, 3, 2)
             t[x, y] = g / denom(x, y)
@@ -147,25 +192,104 @@ def mp2_lagrangian(ints, mo_energy, nocc, c_os=1., c_ss=1.):
         else:
             t[x, y] = g / denom(x, y)
             e[x, y] = numpy.einsum('ijab,ijab->', t[x, y], g)
+        g = None
     t[1, 0] = t[0, 1].transpose(1, 0, 3, 2)
 
-    gamma, w = [], []
+    gamma, w, gcore = [], [], []
     for s in (0, 1):
         o = 1 - s
+        c = ncore[s]
         tss, tos = t[s, s], t[s, o]          # tos[i_s, j_o, a_s, b_o]
         goo = -(.5 * c_ss * lib.einsum('ikab,jkab->ij', tss, tss)
                 + c_os * lib.einsum('ikab,jkab->ij', tos, tos))
         gvv = (.5 * c_ss * lib.einsum('ijac,ijbc->ab', tss, tss)
                + c_os * lib.einsum('ijac,ijbc->ab', tos, tos))
         gamma.append((goo, gvv))
-        # sum_jab t_kjab <cj||ab>  =  2 sum t_kjab (ca|jb) over both spins of j
-        w1 = 2 * (c_ss * lib.einsum('kjab,cajb->ck', tss, ints.get(s, 'vv', s, 'ov'))
-                  + c_os * lib.einsum('kjab,cajb->ck', tos, ints.get(s, 'vv', o, 'ov')))
-        # sum_ijb t_ijcb <ij||kb>  =  2 sum t_ijcb (ik|jb)
-        w2 = 2 * (c_ss * lib.einsum('ijcb,ikjb->ck', tss, ints.get(s, 'oo', s, 'ov'))
-                  + c_os * lib.einsum('ijcb,ikjb->ck', tos, ints.get(s, 'oo', o, 'ov')))
-        w.append(w1 - w2)
+        ka = nva[s]
+        if df:
+            b, bo = ints._b[s], ints._b[o]
+            # Y_Q,ka = sum_jb t_kjab B_Q,jb over both spins of j
+            y = (c_ss * lib.einsum('kjab,Qjb->Qka', tss, b['ov'][:, act[s], kv[s]])
+                 + c_os * lib.einsum('kjab,Qjb->Qka', tos, bo['ov'][:, act[o], kv[o]]))
+            # sum_jab t_kjab <cj||ab> = 2 sum_Qa B_Q,ca Y_Q,ka
+            w1 = 2 * lib.einsum('Qca,Qka->ck', b['vv'][:, :, kv[s]], y)
+            # sum_ijb t_ijcb <ij||kb> = 2 sum_Qi B_Q,ik Y_Q,ic
+            w2 = 2 * lib.einsum('Qik,Qic->ck', b['oo'][:, act[s], :], y)
+            gc = 2 * lib.einsum('Qcb,Qjb->cj', b['ov'][:, :c, kv[s]], y)
+            y = None
+        else:
+            cvs, cos_ = cv[s][:, kv[s]], co[o][:, act[o]]
+            w1 = 2 * (c_ss * lib.einsum('kjab,cajb->ck', tss, _eri(
+                          ints, s, s, (cv[s], cvs, co[s][:, act[s]], cvs)))
+                      + c_os * lib.einsum('kjab,cajb->ck', tos, _eri(
+                          ints, s, o, (cv[s], cvs, cos_, cv[o][:, kv[o]]))))
+            w2 = 2 * (c_ss * lib.einsum('ijcb,ikjb->ck', tss, _eri(
+                          ints, s, s, (co[s][:, act[s]], co[s], co[s][:, act[s]], cvs)))
+                      + c_os * lib.einsum('ijcb,ikjb->ck', tos, _eri(
+                          ints, s, o, (co[s][:, act[s]], co[s], cos_, cv[o][:, kv[o]]))))
+            gc = 2 * (c_ss * lib.einsum('jkbd,cbkd->cj', tss, _eri(
+                          ints, s, s, (co[s][:, :c], cvs, co[s][:, act[s]], cvs)))
+                      + c_os * lib.einsum('jkbd,cbkd->cj', tos, _eri(
+                          ints, s, o, (co[s][:, :c], cvs, cos_, cv[o][:, kv[o]]))))
+        # w1 has no core column: the core carries no amplitude
+        wf = numpy.zeros((w1.shape[0], nocc[s]))
+        wf[:, c:] = w1
+        wf[:ka] -= w2
+        if extra is None:
+            wf = wf[:, c:]
+        w.append(wf)
+        gcore.append(gc)
+    if extra is not None:
+        extra['gcore'] = gcore
     return e[0, 0] + e[1, 1], e[0, 1], gamma, w
+
+
+def _fno_density(ints, mo_energy, nocc, ncore, c_os, c_ss):
+    '''Virtual block of the unrelaxed MP2 density (scaled as gamma_vv of
+    :func:`mp2_lagrangian`) and E2 = c_ss e_ss + c_os e_os in the full
+    virtual space, one active occupied orbital at a time.'''
+    eo = [e[:n] for e, n in zip(mo_energy, nocc)]
+    ev = [e[n:] for e, n in zip(mo_energy, nocc)]
+    nvir = [len(v) for v in ev]
+    dvir = [numpy.zeros((v, v)) for v in nvir]
+    df = ints._b is not None
+    e_ss = e_os = 0.
+
+    def slice_i(x, y, i):
+        # (ia|jb) as [a, j, b] for one i of spin x, j active of spin y
+        if df:
+            return lib.einsum('La,Ljb->ajb', ints._b[x]['ov'][:, i],
+                              ints._b[y]['ov'][:, ncore[y]:])
+        co, cv = ints.orbs[x]
+        g = _eri(ints, x, y, (co[:, i:i + 1], cv, ints.orbs[y][0][:, ncore[y]:],
+                              ints.orbs[y][1]))
+        return g[0]
+
+    for x in (0, 1):
+        for i in range(ncore[x], nocc[x]):
+            # opposite spin, x = 0 carries both densities; same spin per x
+            for y in ((x, 1 - x) if x == 0 else (x,)):
+                if y == x and c_ss == 0:
+                    continue
+                if y != x and c_os == 0:
+                    continue
+                g = slice_i(x, y, i)
+                d = (eo[x][i] - ev[x][:, None, None] + eo[y][None, ncore[y]:, None]
+                     - ev[y][None, None, :])
+                if y == x:
+                    ga = g - g.transpose(2, 1, 0)
+                    tt = ga / d
+                    e_ss += .25 * numpy.dot(tt.ravel(), ga.ravel())
+                    dvir[x] += .5 * c_ss * lib.dot(tt.reshape(nvir[x], -1),
+                                                   tt.reshape(nvir[x], -1).T)
+                else:
+                    tt = g / d
+                    e_os += numpy.dot(tt.ravel(), g.ravel())
+                    dvir[x] += c_os * lib.dot(tt.reshape(nvir[x], -1),
+                                              tt.reshape(nvir[x], -1).T)
+                    dvir[y] += c_os * lib.dot(tt.reshape(-1, nvir[y]).T,
+                                              tt.reshape(-1, nvir[y]))
+    return dvir, c_ss * e_ss + c_os * e_os
 
 
 class UOODH(_OBDHMixin, UOBMP2):
@@ -191,9 +315,9 @@ class UOODH(_OBDHMixin, UOBMP2):
     laplace_nquad = 10
     _keys = UOBMP2._keys | _OBDHMixin._obdh_keys | {'e_pt2', 'e_dh'}
 
+    _fno_own = True
+
     def __init__(self, mf, frozen=None, mo_coeff=None, mo_occ=None):
-        if frozen:
-            raise NotImplementedError('Frozen core is not available for OO-DH.')
         status.experimental('OO-DH')
         UOBMP2.__init__(self, mf, frozen, mo_coeff, mo_occ)
 
@@ -244,24 +368,76 @@ class UOODH(_OBDHMixin, UOBMP2):
         s1e = ks.get_ovlp()
         dm, fock_ks, e_ks = self.ks_terms(mo_coeff, nocc)
 
+        ncore = self._ncore(nocc)
+        fno = self._fno_on()
+        if fno and self.laplace:
+            raise NotImplementedError(
+                'frozen natural virtuals are not available with laplace=True: the '
+                'natural orbitals would cost as much as the full Laplace Lagrangian.')
         fock_mo, rot, e_sc, c_sc = [], [], [], []
-        for c, f, n in zip(mo_coeff, fock_ks, nocc):
+        for c, f, n, nc in zip(mo_coeff, fock_ks, nocc, ncore):
             fm = c.T.dot(f).dot(c)
-            e, u = _semicanonical(fm, n)
+            # core, active occupied and virtual blocks are semicanonical
+            # separately: the core-active block of the Fock matrix vanishes
+            # only at convergence (it is the constraint that defines the core)
+            e, u = _semicanonical_blocks(fm, sorted({0, nc, n, fm.shape[0]}))
             fock_mo.append(fm)
             rot.append(u)
             e_sc.append(e)
             c_sc.append(c.dot(u))
 
         ints = _Blocks(self, [(c[:, :n], c[:, n:]) for c, n in zip(c_sc, nocc)])
+        nva = None
+        e_fno = 0.
+        if fno:
+            dvir, e2_full = _fno_density(ints, e_sc, nocc, ncore, self.c_os, self.c_ss)
+            spaces = [(numpy.zeros(0, dtype=int),) + active.natural_orbitals(d)
+                      for d in dvir]
+            nva = self._fno_count(spaces)
+            for s_, (n, (_, _, vec)) in enumerate(zip(nocc, spaces)):
+                r, ev = active.no_rotation(e_sc[s_][n:], [], vec, nva[s_])
+                u = rot[s_].copy()
+                u[:, n:] = u[:, n:].dot(r)
+                rot[s_] = u
+                e_sc[s_] = numpy.concatenate((e_sc[s_][:n], ev))
+                c_sc[s_] = mo_coeff[s_].dot(u)
+            ints = _Blocks(self, [(c[:, :n], c[:, n:]) for c, n in zip(c_sc, nocc)])
+        extra = {}
         if self.laplace:
             self._check_laplace()
             e_ss, e_os, gamma, w = laplace.os_lagrangian(
                 ints._b, e_sc, nocc, self.c_os, self.laplace_nquad,
-                logger.new_logger(self), self._laplace_quad)
+                logger.new_logger(self), self._laplace_quad, ncore=ncore, extra=extra)
         else:
-            e_ss, e_os, gamma, w = mp2_lagrangian(ints, e_sc, nocc, self.c_os, self.c_ss)
+            e_ss, e_os, gamma, w = mp2_lagrangian(ints, e_sc, nocc, self.c_os, self.c_ss,
+                                                  ncore, nva, extra)
         e_pt2 = self.c_ss * e_ss + self.c_os * e_os
+        if fno and self.fno_correct:
+            e_fno = e2_full - e_pt2
+
+        # gamma over all occupied and virtual orbitals of each spin; with a
+        # frozen core the core-active block holds the multiplier z of the
+        # constraint F_cj = 0 (z-vector): the orbital gradient is then that of
+        # the frozen-core energy, whose core is defined by F_cj = 0
+        f_sc = [u.T.dot(fm).dot(u) for u, fm in zip(rot, fock_mo)]
+        gfull = []
+        for s_, (n, nc) in enumerate(zip(nocc, ncore)):
+            nv = f_sc[s_].shape[0] - n
+            go, gv = gamma[s_]
+            goo = numpy.zeros((n, n))
+            goo[nc:, nc:] = go
+            gvv = numpy.zeros((nv, nv))
+            gvv[:gv.shape[0], :gv.shape[0]] = gv
+            if nc:
+                f = f_sc[s_]
+                # dE/dk_cj = gcore + 2 (f gamma - gamma f)_cj ;  + 2 (f_cc - f_jj) z_cj
+                g = extra['gcore'][s_] + 2 * f[:nc, nc:n].dot(go)
+                ed = numpy.diag(f)
+                z = g / (2 * (ed[nc:n][None, :] - ed[:nc, None]))
+                goo[:nc, nc:] = z
+                goo[nc:, :nc] = z.T
+            gfull.append((goo, gvv))
+        gamma = gfull
 
         # response of the Kohn-Sham Fock matrix to gamma
         gam_ao = numpy.array([c[:, :n].dot(go).dot(c[:, :n].T) + c[:, n:].dot(gv).dot(c[:, n:].T)
@@ -272,11 +448,10 @@ class UOODH(_OBDHMixin, UOBMP2):
 
         v, rdm_o, rdm_v = [], [], []
         for s, (c, u, n) in enumerate(zip(c_sc, rot, nocc)):
-            f_sc = u.T.dot(fock_mo[s]).dot(u)
-            f_vo = f_sc[n:, :n]
+            f_vo = f_sc[s][n:, :n]
             go, gv = gamma[s]
             grad = w[s] + 2 * (f_vo.dot(go) - gv.dot(f_vo)) + 2 * c[:, n:].T.dot(r_ao[s]).dot(c[:, :n])
-            v_sc = numpy.zeros_like(f_sc)
+            v_sc = numpy.zeros_like(f_sc[s])
             v_sc[n:, :n] = .5 * grad
             v_sc[:n, n:] = .5 * grad.T
             v.append(u.dot(v_sc).dot(u.T))
@@ -288,9 +463,10 @@ class UOODH(_OBDHMixin, UOBMP2):
 
         im = Intermediates()
         im.e_ref = e_ks
-        im.e_pt2 = e_pt2
-        im.e_corr = ac * e_pt2
-        im.e_tot = e_ks + ac * e_pt2
+        im.e_pt2 = e_pt2 + e_fno
+        im.e_fno = ac * e_fno
+        im.e_corr = ac * (e_pt2 + e_fno)
+        im.e_tot = e_ks + ac * (e_pt2 + e_fno)
         im.e_hf = None
         im.dm_chan = list(dm)
         im.fock_ao, im.fock_mo = [], []
@@ -307,6 +483,10 @@ class UOODH(_OBDHMixin, UOBMP2):
         return im
 
     def kernel(self):
+        if self.solver == 'gdm' and (self.frozen or self._fno_on()):
+            raise NotImplementedError("solver='gdm' is not available with a frozen core or "
+                                      'frozen natural virtuals for OO-DH.')
+        self._fno_nva = None
         mo_energy, mo_coeff, nocc = self._init_orbitals()
         im0 = self.build(mo_energy, mo_coeff, nocc)
         self.e_dh = im0.e_tot

@@ -9,6 +9,22 @@ and this project adheres to Semantic Versioning.
 
 Rewrite of the molecular methods on a common core, prepared for publication.
 
+### Added (OO-DH / SOS-OOMP2: frozen core and frozen natural virtuals)
+* `OODH(..., frozen=n)`: the frozen core is defined by the constraint that the core-active block
+  of the Kohn-Sham Fock matrix vanishes.  Its multiplier (z-vector, closed form in the
+  semicanonical core and active blocks) enters gamma, so the orbital gradient is exact.  This
+  is checked against finite differences for exact and DF integrals, and for the amplitude and
+  Laplace paths.  The Laplace path (`laplace=True`) supports the frozen core.
+* `OODH(..., fno_thresh=... | fno_nvir=...)` on the amplitude path: the virtual natural orbitals
+  are rebuilt in every cycle from the full-space MP2 density, one occupied orbital at a time.
+  The kept count is fixed in the first cycle, and E2 is corrected by dE2.  For H2O/cc-pVDZ
+  keeping 9 of 19 virtuals, the error is 5e-6 Ha (7e-3 Ha uncorrected).  The NO partition is
+  not differentiated, so the orbital gradient is that of the fixed partition.
+  The amplitude path now builds the gradient intermediates through DF factors, so no
+  o v^3 array is formed.
+  Not available: FNO with laplace=True (the natural orbitals would cost as much as the full
+  Laplace Lagrangian), and solver='gdm' with frozen core or FNO.
+
 ### Added (frozen core and frozen natural virtuals)
 * Real frozen core: with `frozen` set, the amplitudes are stored only over the active
   occupied orbitals (`mol/active.py`), so memory and time now drop.  The correlation

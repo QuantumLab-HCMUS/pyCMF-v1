@@ -258,8 +258,9 @@ class OBMP2Base(lib.StreamObject):
         With ``frozen = n`` no amplitude carries one of the n lowest occupied
         orbitals of a spin channel.  These orbitals are still relaxed by the
         correlated Fock operator (the correlation potential keeps their rows),
-        the convention of :class:`pycmf.pbc.kobmp2.KOBMP2`.  Frozen core
-        changes the model; it does not reduce the cost.  ``frozen='auto'``
+        the convention of :class:`pycmf.pbc.kobmp2.KOBMP2`.  On the plain
+        amplitude path the amplitudes are stored over the active orbitals
+        only (:mod:`pycmf.mol.active`), which lowers memory and time.  ``frozen='auto'``
         takes the chemical core of PySCF (:func:`pyscf.data.elements.chemcore`,
         which accounts for ECPs), the default of PySCF's frozen-core MP2.
         '''
@@ -365,6 +366,9 @@ class OBMP2Base(lib.StreamObject):
                 t[:ncore[x]] = 0.
                 t[:, :, :ncore[y]] = 0.
         return blocks
+
+    # True when a subclass with its own build() handles frozen natural virtuals
+    _fno_own = False
 
     def _fno_on(self):
         return self.fno_thresh is not None or self.fno_nvir is not None
@@ -641,7 +645,7 @@ class OBMP2Base(lib.StreamObject):
         if self.occupation not in occupation.SCHEMES:
             raise ValueError('occupation must be one of %s' % (occupation.SCHEMES,))
         self._fno_nva = None
-        if self._fno_on() and type(self).build is not OBMP2Base.build:
+        if self._fno_on() and type(self).build is not OBMP2Base.build and not self._fno_own:
             raise NotImplementedError('fno_thresh/fno_nvir are not available for %s.'
                                       % self.__class__.__name__)
         mo_energy, mo_coeff, nocc = self._init_orbitals()

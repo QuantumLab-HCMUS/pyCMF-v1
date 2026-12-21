@@ -169,9 +169,7 @@ def test_embedding_double_hybrid_in_dft(dimer, dimer_ks):
 def test_frozen_core_not_available(mf_cache):
     import pycmf
     from pycmf.downfold.obdf import OBDF
-    from pycmf.mol.oodh import UOODH
-    with pytest.raises(NotImplementedError):
-        UOODH(mf_cache('oh'), frozen=1)
+    # OO-DH has a frozen core since 21/12 (tests/test_oodh_active.py)
     m = pycmf.OBMP2(mf_cache('h2o', 'rhf'), frozen=1, verbose=0)
     m.kernel()
     with pytest.raises(NotImplementedError):

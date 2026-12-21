@@ -475,7 +475,8 @@ def _divdiff_exp(x, t):
     return t * numpy.exp(numpy.maximum(x[:, None], x[None, :]) * t) * exprel(-abs(d) * t)
 
 
-def os_lagrangian(b, mo_energy, nocc, c_os=1., nquad=10, verbose=None, quad=None):
+def os_lagrangian(b, mo_energy, nocc, c_os=1., nquad=10, verbose=None, quad=None,
+                  ncore=None, extra=None):
     '''Opposite-spin MP2 energy, density correction and orbital-gradient
     intermediates of OO-DH (:func:`pycmf.mol.oodh.mp2_lagrangian` with
     c_ss = 0) from Laplace-transformed denominators.
@@ -502,10 +503,22 @@ def os_lagrangian(b, mo_energy, nocc, c_os=1., nquad=10, verbose=None, quad=None
         quad : dict that keeps the quadrature between calls
             (:func:`cached_quadrature`); the gradient is exact only while
             the quadrature is fixed
+        ncore : frozen core orbitals per spin (no amplitude carries them)
+        extra : dict; if given, w spans all occupied orbitals and
+            extra['gcore'] receives the core-active gradient term, as in
+            :func:`pycmf.mol.oodh.mp2_lagrangian`
 
     Returns:
         e_ss (0), e_os, gamma, w  as :func:`pycmf.mol.oodh.mp2_lagrangian`
     '''
+    if ncore is None:
+        ncore = [0, 0]
+    b_all, nocc_all = b, list(nocc)
+    if any(ncore):
+        b = [{'ov': x['ov'][:, c:], 'oo': x['oo'][:, c:, c:], 'vv': x['vv']}
+             for x, c in zip(b, ncore)]
+        mo_energy = [e[c:] for e, c in zip(mo_energy, ncore)]
+        nocc = [n - c for n, c in zip(nocc, ncore)]
     if isinstance(verbose, logger.Logger):
         log = verbose
     else:
@@ -515,6 +528,9 @@ def os_lagrangian(b, mo_energy, nocc, c_os=1., nquad=10, verbose=None, quad=None
     gamma = [(numpy.zeros((o.size,) * 2), numpy.zeros((v.size,) * 2)) for o, v in zip(eo, ev)]
     w = [numpy.zeros((v.size, o.size)) for o, v in zip(eo, ev)]
     if c_os == 0 or any(o.size * v.size == 0 for o, v in zip(eo, ev)):
+        if extra is not None:
+            extra['gcore'] = [numpy.zeros((c, o.size)) for c, o in zip(ncore, eo)]
+            w = [numpy.zeros((v.size, n)) for v, n in zip(ev, nocc_all)]
         return 0., 0., gamma, w
     # the shift mu cancels in every pair (i, a); with it all exponents are <= 0
     mu = [.5 * (o[-1] + v[0]) for o, v in zip(eo, ev)]
@@ -556,6 +572,19 @@ def os_lagrangian(b, mo_energy, nocc, c_os=1., nquad=10, verbose=None, quad=None
                      y[s].transpose(0, 2, 1).reshape(-1, no))
         w2 = lib.dot(y[s].transpose(2, 0, 1).reshape(nv, -1), b[s]['oo'].reshape(-1, no))
         w[s][:] = 2 * c_os * (w1 - w2)
+    if extra is not None:
+        gcore = []
+        for s in range(2):
+            c, nv = ncore[s], ev[s].size
+            wf = numpy.zeros((nv, nocc_all[s]))
+            wf[:, c:] = w[s]
+            if c:
+                # core columns: only the second term (the core carries no amplitude)
+                wf[:, :c] = -2 * c_os * lib.dot(y[s].transpose(2, 0, 1).reshape(nv, -1),
+                                                b_all[s]['oo'][:, c:, :c].reshape(-1, c))
+            w[s] = wf
+            gcore.append(2 * c_os * lib.einsum('Qcb,Qjb->cj', b_all[s]['ov'][:, :c], y[s]))
+        extra['gcore'] = gcore
     log.debug('Laplace OO-DH: %d points on [%.3g, %.3g], quadrature error %.1e',
               nquad, emin, emax, err)
     return 0., e_os, gamma, w
