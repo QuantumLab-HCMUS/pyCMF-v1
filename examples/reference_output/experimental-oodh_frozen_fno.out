@@ -1,0 +1,6 @@
+SOS-OOMP2                                   E     dE (mEh)
+all electrons                  -76.3082275423
+frozen core                    -76.2955306088    12.696934
+frozen core, Laplace           -76.2955306088    12.696933
+frozen core + FNO 1e-5         -76.2955301347    12.697408
+frozen core + FNO 1e-4         -76.2955226199    12.704922

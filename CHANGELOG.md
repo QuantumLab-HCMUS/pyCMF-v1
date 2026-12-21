@@ -36,8 +36,11 @@ Rewrite of the molecular methods on a common core, prepared for publication.
   excited states, ROOBMP2/ROOBDH and ES-RO, and ROSS.  For RO, one virtual space is
   shared by both spins and the open orbitals are kept active.  For ROSS, the virtuals
   of the excluded internal amplitude are kept active.
-  Not available: the Laplace path, the W/LCCD amplitudes and UOODH (these raise
-  NotImplementedError).
+  Not available: the Laplace path and the W/LCCD amplitudes (these raise
+  NotImplementedError).  For OO-DH see the section above.
+* Examples: `examples/07-frozen_fno.py` (CH2 singlet-triplet gap with OBMP2, O2BMP2, OBDH
+  and O2BDH; frozen core changes the cc-pVTZ gap by 0.1-0.4 kcal/mol, FNO 1e-5 by at most
+  0.04 kcal/mol) and `examples/experimental/oodh_frozen_fno.py` (SOS-OOMP2).
 
 ### Added (RO-OBLCCD, experimental)
 * `ROOBLCCD` (high-spin ground state), `ESROOBLCCD` (high-spin non-Aufbau configurations)
