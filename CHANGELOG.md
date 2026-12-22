@@ -9,6 +9,29 @@ and this project adheres to Semantic Versioning.
 
 Rewrite of the molecular methods on a common core, prepared for publication.
 
+### Fixed (frozen natural virtuals, OBMP2 family)
+* The frozen-virtual energy (`fno_correct=True`) used c E2(MP2) for amplitudes scaled by c.
+  Through the second-order BCH term the OBMP2 functional gives c (2 - c) E2(MP2), so for
+  O2BMP2/O2BDH the correction was 1/(2 - c) too large: 1.25 at c_os = 1.2, 3.3 at 1.7.
+  At fixed orbitals the correction is now exactly the energy lost by the truncation, for any
+  c_os, c_ss and frozen core (`tests/test_active.py`).  Results with c = 1 (OBMP2, OBDH) and
+  OO-DH are unchanged.
+
+### Added (frozen natural virtuals built once)
+* `fno_rebuild` (OBMP2 family; default 1 = rebuild in every cycle, as before): 0 builds the
+  natural virtuals only in the first cycle, k > 1 every k-th cycle.  Between rebuilds, the kept
+  NOs (AO coefficients) are projected onto the current virtual space, and the full-space
+  density pass is skipped.  The frozen-virtual energy is recomputed once at the final orbitals.
+  A rebuild is triggered when the projection keeps less than `1 - fno_proj_tol` (1e-2).
+  Error against rebuilding in every cycle is 1e-5 Ha (C2H6, C4H10, C8H18).
+  Measured speedups over the full space (RHF O2BMP2 c_os 1.2):
+  * C8H18/cc-pVDZ, 1e-3 (71/169 virtuals): 1.51 (rebuild every cycle 0.86);
+  * C4H10/cc-pVTZ, 1e-4 (109 kept): 1.32;
+  * at 1e-4 (cc-pVDZ) and 1e-5 (cc-pVTZ), where about 88 % of the virtuals are kept, the
+    speedup is 0.8-0.9.
+  The cost floor per cycle is the HF exchange and the full-row first-order term, which FNO does
+  not reduce.
+
 ### Added (OO-DH / SOS-OOMP2: frozen core and frozen natural virtuals)
 * `OODH(..., frozen=n)`: the frozen core is defined by the constraint that the core-active block
   of the Kohn-Sham Fock matrix vanishes.  Its multiplier (z-vector, closed form in the

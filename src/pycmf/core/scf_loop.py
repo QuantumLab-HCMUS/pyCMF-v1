@@ -149,5 +149,9 @@ def kernel(mp, mo_energy, mo_coeff, nocc, verbose=None):
             mo_energy[s], mo_coeff[s] = occupation.select(
                 mo_energy[s], mo_coeff[s], nocc[s], scheme, ref_occ[s], s1e[s])
 
+    finish = getattr(mp, '_fno_finish', None)
+    if finish is not None:
+        im = finish(mo_energy, mo_coeff, nocc, im)
+        e_tot = im.e_tot
     log.timer(mp.__class__.__name__, *cput0)
     return converged, e_tot, mo_energy, mo_coeff, im

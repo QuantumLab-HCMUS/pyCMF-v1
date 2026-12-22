@@ -194,6 +194,8 @@ def es_kernel(mp, verbose=None):
         coeff = coeff.dot(u)
         mp.min_proj = min(p_cl[cl].min(), p_op[op].min() if nopen else 1.)
 
+    im = mp._fno_finish([e_a, e_b], [coeff, coeff], nocc, im)
+    e_tot = im.e_tot
     mo_energy = lib.tag_array(numpy.diag(f_eff).copy(), mo_ea=e_a, mo_eb=e_b)
     return converged, e_tot, mo_energy, coeff, occ_a + occ_b, im
 

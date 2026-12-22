@@ -130,6 +130,8 @@ def kernel(mp, verbose=None):
         e_b = numpy.einsum('pi,pq,qi->i', u, fb, u)
         coeff = coeff.dot(u)
 
+    im = mp._fno_finish([e_a, e_b], [coeff, coeff], nocc, im)
+    e_tot = im.e_tot
     log.timer('ROOBMP2', *cput0)
     mo_energy = lib.tag_array(numpy.diag(f_eff).copy(), mo_ea=e_a, mo_eb=e_b)
     mo_occ = occ_a + occ_b

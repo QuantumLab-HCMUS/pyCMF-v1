@@ -35,10 +35,13 @@ respect to the orbital energies used in the denominators; the others are
 frozen.  The second-order energy lost by the truncation,
 
     dE2 = E2(all virtuals) - E2(active virtuals),
-    E2  = (occ / 2) sum_blocks sum (ia|jb) tbar[ia,jb],
+    E2  = (occ / 2) sum_blocks sum (2 (ia|jb) - d_ijab t[ia,jb]) tbar[ia,jb],
 
-is evaluated in the same pass and can be added to the energy (as in FNO
-coupled-cluster methods); it does not change the orbitals.
+(d_ijab = e_i + e_j - e_a - e_b, the unshifted denominator) is evaluated in the same pass and can be
+added to the energy (as in FNO coupled-cluster methods); it does not change
+the orbitals.  E2 is the energy of the OBMP2 functional through the
+second-order BCH term: for amplitudes scaled by c (O2BMP2) it is
+c (2 - c) E2(MP2), not c E2(MP2).
 
 References:
     A. G. Taube and R. J. Bartlett, Collect. Czech. Chem. Commun. 70, 837 (2005)
@@ -93,7 +96,8 @@ def _pair_energy(g, t, same_spin):
     return numpy.dot(g.ravel(), t.ravel())
 
 
-def virtual_density(ints, mo_energy, nocc, ncore, c_os, c_ss, shift, occ, holes=()):
+def virtual_density(ints, mo_energy, nocc, ncore, c_os, c_ss, shift, occ, holes=(),
+                    bch_order=2, density=True):
     '''Virtual block of the unrelaxed second-order density per channel and
     the second-order energy E2 in the full virtual space, built one occupied
     orbital at a time (O(o v^2) memory).
@@ -101,6 +105,11 @@ def virtual_density(ints, mo_energy, nocc, ncore, c_os, c_ss, shift, occ, holes=
     Args:
         holes : amplitudes ((x, y), (i, a, j, b)) kept at zero (channel
             numbering, full indices; only (x, y) = (0, 1) is supported)
+        bch_order : 2 (default): E2 is the energy of the scaled amplitudes
+            through the second-order BCH term, (2 (ia|jb) - d_ijab t_ijab)
+            tbar[ia,jb] (= c (2 - c) E2(MP2) for scaling c and no level
+            shift); 1: the first-order energy (ia|jb) tbar[ia,jb]
+        density : False skips the density (E2 only, O(o^2 v^2) work)
 
     Returns:
         dvir : list of (v, v) arrays
@@ -128,7 +137,8 @@ def virtual_density(ints, mo_energy, nocc, ncore, c_os, c_ss, shift, occ, holes=
         for i in range(ncore[x], nocc[x]):
             g = _ovov_slice(ints, x, y, slice(i, i + 1), slice(None),
                             slice(ncore[y], nocc[y]), slice(None))[0]
-            t = g / (ex[i] - vx[:, None, None] + e_jb[None])
+            den = ex[i] - vx[:, None, None] + e_jb[None]
+            t = g / den
             if c != 1:
                 t *= c
             if (x, y) == (0, 1) and i in zero:
@@ -138,7 +148,14 @@ def virtual_density(ints, mo_energy, nocc, ncore, c_os, c_ss, shift, occ, holes=
                 tb = t - t.transpose(2, 1, 0)
             else:
                 tb = t
-            e2 += numpy.dot(g.ravel(), tb.ravel())
+            if bch_order == 2:
+                # (2 (ia|jb) - d_ijab t_ijab) tbar, d = e_i + e_j - e_a - e_b
+                # (unshifted; t = c (ia|jb) / (d - shift))
+                e2 += numpy.dot((2 * g - (den + shift) * t).ravel(), tb.ravel())
+            else:
+                e2 += numpy.dot(g.ravel(), tb.ravel())
+            if not density:
+                continue
             v1 = t.shape[0]
             lib.dot(t.reshape(v1, -1), tb.reshape(v1, -1).T, 1, dvir[x], 1)
             if second_pair:
@@ -172,12 +189,22 @@ def natural_orbitals(d):
     return w[idx], u[:, idx]
 
 
-def active_e2(blocks, ints_act, occ, nchan):
+def active_e2(blocks, ints_act, occ, nchan, mo_energy=None):
     '''E2 of active-space amplitude blocks (same convention as
-    :func:`virtual_density`).'''
+    :func:`virtual_density`).  With ``mo_energy`` (the orbital energies of
+    the amplitude denominators, channels of ``ints_act``) E2 is the
+    second-order BCH energy (``bch_order=2`` of :func:`virtual_density`),
+    otherwise the first-order energy.'''
     e2 = 0.
     for x, y, t, same_spin in blocks:
         g = ints_act.ovov(x, y)
+        if mo_energy is not None:
+            c, n = ints_act.ncore, ints_act.nocc
+            nv = ints_act.nva
+            ex, ey = mo_energy[x], mo_energy[y]
+            d = (ex[c[x]:n[x], None, None, None] - ex[n[x]:n[x] + nv[x], None, None]
+                 + ey[c[y]:n[y], None] - ey[n[y]:n[y] + nv[y]])
+            g = 2 * g - d * t
         e2 += _pair_energy(g, t, same_spin)
     if nchan == 1:
         return e2 * occ * .5

@@ -159,6 +159,20 @@ class OBMP2Base(lib.StreamObject):
             Add the second-order energy of the frozen virtuals,
             E2(all) - E2(active), to the correlation energy (default True).
             It does not change the orbitals.
+        fno_rebuild : int
+            Cycles between rebuilds of the natural virtuals.  1 (default):
+            every cycle (the full-space second-order density is recomputed
+            in each cycle).  k > 1: every k-th cycle.  0: only in the first
+            cycle.  Between rebuilds the kept natural virtuals (AO
+            coefficients) are projected onto the current virtual space, so a
+            cycle costs only the active-space work plus the integral
+            transformation; the frozen-virtual energy is then that of the
+            last rebuild and is recomputed once at the end of the iterations
+            (one full-space O(o^2 v^2) pass).  A projection that keeps less
+            than ``1 - fno_proj_tol`` of the kept space (smallest singular
+            value squared) triggers a rebuild.
+        fno_proj_tol : float
+            See ``fno_rebuild`` (default 1e-2).
 
     Saved results:
         converged : bool
@@ -196,13 +210,15 @@ class OBMP2Base(lib.StreamObject):
     fno_thresh = None
     fno_nvir = None
     fno_correct = True
+    fno_rebuild = 1
+    fno_proj_tol = 1e-2
 
     _keys = {'conv_tol', 'conv_tol_grad', 'max_cycle', 'bch_order', 'c_w', 'amplitudes', 'w_alg', 'c_thc',
              'c_os', 'c_ss',
              'level_shift', 'occupation', 'diis', 'diis_space', 'diis_start_cycle',
              'fock_shift', 'diis_start_grad', 'solver', 'gdm_trust', 'gdm_history',
              'laplace', 'laplace_nquad', 'laplace_naf', 'fno_thresh', 'fno_nvir',
-             'fno_correct', 'mol', 'max_memory', 'frozen', 'with_df',
+             'fno_correct', 'fno_rebuild', 'fno_proj_tol', 'mol', 'max_memory', 'frozen', 'with_df',
              'mo_energy', 'mo_coeff', 'mo_occ', 'converged', 'e_tot', 'e_corr', 'e_ref',
              'e_hf'}
 
@@ -240,6 +256,7 @@ class OBMP2Base(lib.StreamObject):
         self._thc = None
         self._t_last = None
         self._fno_nva = None
+        self._fno_cache = None
 
     # ---- spin handling: implemented by the restricted/unrestricted classes
     def _pack(self, chan):
@@ -411,6 +428,52 @@ class OBMP2Base(lib.StreamObject):
             out.append((p, w, u))
         return out
 
+    def _fno_project(self, mo_coeff, nocc):
+        '''Natural-virtual spaces of the last rebuild projected onto the
+        current virtual orbitals (as :meth:`_fno_spaces`), or None if they
+        have to be rebuilt (``fno_rebuild``, ``fno_proj_tol``).'''
+        cache = self._fno_cache
+        k = self.fno_rebuild
+        if cache is None or 'c_keep' not in cache or k == 1 or (k > 1 and cache['n_build'] >= k):
+            return None
+        if 's1e' not in cache:
+            cache['s1e'] = self.mol.intor_symmetric('int1e_ovlp')
+        s1e = cache['s1e']
+        out = []
+        for c, n, p, ck in zip(mo_coeff, nocc, cache['protect'], cache['c_keep']):
+            if c.shape[0] != ck.shape[0]:
+                return None
+            rest = numpy.setdiff1d(numpy.arange(c.shape[1] - n), p)
+            proj = c[:, n:][:, rest].T.dot(s1e).dot(ck)
+            u, sig, _ = numpy.linalg.svd(proj, full_matrices=True)
+            if ck.shape[1] and sig.min() ** 2 < 1. - self.fno_proj_tol:
+                logger.debug(self, 'FNO: projection kept %.4f of the natural virtuals; rebuild',
+                             sig.min() ** 2)
+                return None
+            out.append((p, numpy.zeros(len(rest)), u))
+        return out
+
+    def _fno_finish(self, mo_energy, mo_coeff, nocc, im):
+        '''Frozen-virtual energy at the final orbitals when the natural
+        virtuals were not rebuilt in the last cycle (``fno_rebuild != 1``):
+        one full-space E2 pass.  Updates and returns ``im``.'''
+        cache = self._fno_cache
+        if (im is None or cache is None or not self.fno_correct or self.fno_rebuild == 1
+                or cache.get('n_build', 1) <= 1 or 'e_act' not in cache):
+            return im
+        ints = self.ao2mo().update(mo_coeff, nocc)
+        _, e_full = active.virtual_density(
+            ints, mo_energy, nocc, self._ncore(nocc), self.c_os, self.c_ss, self.level_shift,
+            self._occ, list(self._zero_amplitudes()), self.bch_order, density=False)
+        e_fno = e_full - cache['e_act']
+        de = getattr(im, 'scale', 1.) * (e_fno - im.e_fno)
+        logger.info(self, 'FNO: frozen-virtual energy at the final orbitals %.10g '
+                    '(last rebuild %.10g)', e_fno, im.e_fno)
+        im.e_fno = cache['e_fno'] = e_fno
+        im.e_corr += de
+        im.e_tot += de
+        return im
+
     def _fno_count(self, spaces):
         '''Number of NOs kept per channel (fixed in the first cycle when
         ``fno_thresh`` is used).'''
@@ -436,11 +499,17 @@ class OBMP2Base(lib.StreamObject):
         rot = None
         e_full = 0.
         pos = [numpy.arange(v) for v in nvir]   # virtual index -> rotated position
+        cache = None
         if self._fno_on():
-            dvir, e_full = active.virtual_density(
-                ints, mo_energy, nocc, ncore, self.c_os, self.c_ss, self.level_shift,
-                self._occ, holes)
-            spaces = self._fno_spaces(dvir, nocc)
+            spaces = self._fno_project(mo_coeff, nocc)
+            if spaces is None:
+                dvir, e_full = active.virtual_density(
+                    ints, mo_energy, nocc, ncore, self.c_os, self.c_ss, self.level_shift,
+                    self._occ, holes, self.bch_order)
+                spaces = self._fno_spaces(dvir, nocc)
+                cache = {'n_build': 0}
+            else:
+                cache = self._fno_cache
             nkeep = self._fno_count(spaces)
             nva = [len(p) + k for (p, _, _), k in zip(spaces, nkeep)]
             rot, e_rot, c_rot, f_rot = [], [], [], []
@@ -458,6 +527,12 @@ class OBMP2Base(lib.StreamObject):
                 f[n:] = r.T.dot(f[n:])
                 f_rot.append(f)
             ints.update(c_rot, nocc)
+            cache['n_build'] += 1
+            if cache['n_build'] == 1:
+                cache['protect'] = [p for p, _, _ in spaces]
+                # kept natural virtuals (AO coefficients) for the projection
+                cache['c_keep'] = [c[:, n + len(p):n + len(p) + k] for c, n, (p, _, _), k
+                                   in zip(c_rot, nocc, spaces, nkeep)]
         else:
             nva, e_rot, f_rot = nvir, mo_energy, fock_hf
         blocks, ints_a = active.make_blocks(ints, e_rot, nocc, ncore, nva, self.c_os,
@@ -475,7 +550,14 @@ class OBMP2Base(lib.StreamObject):
         e_fno = 0.
         if rot is not None:
             if self.fno_correct:
-                e_fno = e_full - active.active_e2(blocks, ints_a, self._occ, nchan)
+                e_act = active.active_e2(blocks, ints_a, self._occ, nchan,
+                                         e_rot if self.bch_order == 2 else None)
+                if cache['n_build'] == 1:
+                    cache['e_fno'] = e_full - e_act
+                # the frozen-virtual energy of the last rebuild; see _fno_finish
+                cache['e_act'] = e_act
+                e_fno = cache['e_fno']
+            self._fno_cache = cache
             for s in range(nchan):
                 n, r = nocc[s], rot[s]
                 x = v[s].copy()
@@ -611,6 +693,7 @@ class OBMP2Base(lib.StreamObject):
         im = Intermediates()
         im.e_ref = e_ref
         im.e_corr = scale * e_c
+        im.scale = scale
         im.e_tot = e_ref + scale * e_c
         im.e_hf = e_hf
         im.dm_chan = dm_chan
@@ -645,6 +728,7 @@ class OBMP2Base(lib.StreamObject):
         if self.occupation not in occupation.SCHEMES:
             raise ValueError('occupation must be one of %s' % (occupation.SCHEMES,))
         self._fno_nva = None
+        self._fno_cache = None
         if self._fno_on() and type(self).build is not OBMP2Base.build and not self._fno_own:
             raise NotImplementedError('fno_thresh/fno_nvir are not available for %s.'
                                       % self.__class__.__name__)

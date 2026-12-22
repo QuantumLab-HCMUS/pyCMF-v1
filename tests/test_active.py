@@ -260,3 +260,53 @@ def test_o2bdh_fno_keeping_every_virtual_is_exact(mf_cache, kind):
     kw = dict(c_os=1.2, frozen=1, conv_tol=1e-10, verbose=0)
     e_ref = pycmf.O2BDH(mf, **kw).kernel()
     assert abs(pycmf.O2BDH(mf, fno_nvir=10**6, **kw).kernel() - e_ref) < 1e-8
+
+
+@pytest.mark.parametrize('kind,c_os,frozen', [('rhf', 1., 0), ('uhf', 1.2, 1), ('uhf', 1.7, 0),
+                                              ('rhf', 1.7, 1)])
+def test_fno_correction_is_exact_at_fixed_orbitals(mf_cache, kind, c_os, frozen):
+    '''At fixed orbitals the frozen-virtual energy equals the correlation
+    energy lost by the truncation, also for scaled amplitudes (the O2BMP2
+    energy is c (2 - c) E2(MP2) through the second-order BCH term).'''
+    mf = mf_cache('h2o', kind, df=True, basis='cc-pvdz')
+
+    def corr(**kw):
+        m = pycmf.O2BMP2(mf, c_os=c_os, frozen=frozen, verbose=0, **kw)
+        im = m.build(*_channels(m, mf))
+        return im.e_corr, im.e_fno
+    e_full, _ = corr()
+    e_nc, _ = corr(fno_thresh=1e-3, fno_correct=False)
+    e_c, e_fno = corr(fno_thresh=1e-3)
+    assert abs(e_full - e_nc) > 1e-3
+    assert abs(e_fno - (e_full - e_nc)) < 1e-10
+    assert abs(e_c - e_full) < 1e-10
+
+
+@pytest.mark.parametrize('kind', ['rhf', 'uhf'])
+def test_fno_rebuild_once(mf_cache, kind):
+    '''Natural virtuals built once and projected in later cycles: close to
+    the rebuild in every cycle; with every virtual kept, exact.'''
+    mf = mf_cache('h2o', kind, df=True, basis='cc-pvdz')
+    kw = dict(c_os=1.2, frozen=1, conv_tol=1e-10, verbose=0)
+    e_ref = pycmf.O2BMP2(mf, **kw).kernel()
+    m = pycmf.O2BMP2(mf, fno_nvir=10**6, fno_rebuild=0, **kw)
+    assert abs(m.kernel() - e_ref) < 1e-8
+    e1 = pycmf.O2BMP2(mf, fno_thresh=3e-4, **kw).kernel()
+    m = pycmf.O2BMP2(mf, fno_thresh=3e-4, fno_rebuild=0, **kw)
+    e0 = m.kernel()
+    assert m.converged and m._fno_cache['n_build'] > 3
+    assert abs(e0 - e1) < 3e-5
+    assert abs(e0 - e_ref) < 3e-4
+    # a projection tolerance of zero rebuilds in every cycle
+    m = pycmf.O2BMP2(mf, fno_thresh=3e-4, fno_rebuild=0, fno_proj_tol=0., **kw)
+    assert abs(m.kernel() - e1) < 1e-9
+
+
+def test_ro_fno_rebuild_once(hco):
+    e1 = _ro(hco, 'roobmp2', fno_thresh=1e-3).kernel()
+    m = _ro(hco, 'roobmp2', fno_thresh=1e-3, fno_rebuild=0)
+    e0 = m.kernel()
+    assert m.converged and m._fno_cache['n_build'] > 3
+    assert abs(e0 - e1) < 1e-4
+    assert abs(_ro(hco, 'roobmp2', fno_nvir=10**6, fno_rebuild=0).kernel()
+               - _ro(hco, 'roobmp2').kernel()) < 1e-8
