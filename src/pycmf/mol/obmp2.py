@@ -212,6 +212,11 @@ class OBMP2Base(lib.StreamObject):
     fno_correct = True
     fno_rebuild = 1
     fno_proj_tol = 1e-2
+    # set by OBDF for one build: active orbitals (per channel, full indices)
+    # whose amplitudes are also contracted separately (v[T_act]); with FNO
+    # their virtuals are kept unrotated in the active space
+    _split_cas = None
+    _split = None
 
     _keys = {'conv_tol', 'conv_tol_grad', 'max_cycle', 'bch_order', 'c_w', 'amplitudes', 'w_alg', 'c_thc',
              'c_os', 'c_ss',
@@ -420,6 +425,9 @@ class OBMP2Base(lib.StreamObject):
         for (x, y), (i, a, j, b) in self._zero_amplitudes():
             protect[x].add(a)
             protect[y].add(b)
+        if self._split_cas is not None:
+            for s, (act, n) in enumerate(zip(self._split_cas, nocc)):
+                protect[s].update(int(a) - n for a in act if a >= n)
         out = []
         for s, d in enumerate(dvir):
             p = numpy.array(sorted(protect[s]), dtype=int)
@@ -434,6 +442,8 @@ class OBMP2Base(lib.StreamObject):
         have to be rebuilt (``fno_rebuild``, ``fno_proj_tol``).'''
         cache = self._fno_cache
         k = self.fno_rebuild
+        if self._split_cas is not None:
+            return None
         if cache is None or 'c_keep' not in cache or k == 1 or (k > 1 and cache['n_build'] >= k):
             return None
         if 's1e' not in cache:
@@ -547,6 +557,23 @@ class OBMP2Base(lib.StreamObject):
                     t[j - ncore[y], pos[y][b], i - ncore[x], pos[x][a]] = 0.
         v, c0, rdm = active.correlation_potential(ints, blocks, f_rot, nocc, ncore, nva,
                                                   self.bch_order, weight=self._occ)
+        v_act = None
+        if self._split_cas is not None:
+            occ_act, vir_act = [], []
+            for s in range(nchan):
+                act = numpy.asarray(self._split_cas[s], dtype=int)
+                o = numpy.zeros(nocc[s], dtype=bool)
+                o[act[act < nocc[s]]] = True
+                if o[:ncore[s]].any():
+                    raise NotImplementedError('Active orbitals in the frozen core.')
+                vv = numpy.zeros(nva[s], dtype=bool)
+                vv[pos[s][act[act >= nocc[s]] - nocc[s]]] = True
+                occ_act.append(o[ncore[s]:])
+                vir_act.append(vv)
+            blocks_act = amplitudes.restrict_to_active(blocks, occ_act, vir_act)
+            v_act, c0_act, _ = active.correlation_potential(
+                ints, blocks_act, f_rot, nocc, ncore, nva, self.bch_order, weight=self._occ)
+            self._split = (v_act, c0_act)
         e_fno = 0.
         if rot is not None:
             if self.fno_correct:
@@ -560,10 +587,11 @@ class OBMP2Base(lib.StreamObject):
             self._fno_cache = cache
             for s in range(nchan):
                 n, r = nocc[s], rot[s]
-                x = v[s].copy()
-                x[:, n:] = x[:, n:].dot(r.T)
-                x[n:] = r.dot(x[n:])
-                v[s] = x
+                for w in (v,) if v_act is None else (v, v_act):
+                    x = w[s].copy()
+                    x[:, n:] = x[:, n:].dot(r.T)
+                    x[n:] = r.dot(x[n:])
+                    w[s] = x
                 if rdm is not None and rdm[1][s] is not None:
                     rdm[1][s] = r.dot(rdm[1][s]).dot(r.T)
         return v, c0, rdm, e_fno

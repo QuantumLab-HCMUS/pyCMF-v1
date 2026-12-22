@@ -160,20 +160,33 @@ class OBDF(lib.StreamObject):
         # the converged orbitals are used, but this one build is done with them
         laplace, mp.laplace = mp.laplace, False
         try:
-            im = mp.build(mo_energy, mo_coeff, nocc)
+            if not laplace and mp._active_path(nocc):
+                # active-space amplitudes (frozen natural virtuals): the build
+                # keeps the active virtuals unrotated and returns v[T_act]
+                mp._split_cas = act
+                try:
+                    im = mp.build(mo_energy, mo_coeff, nocc)
+                finally:
+                    mp._split_cas = None
+                (v_act, c0_act), mp._split = mp._split, None
+            else:
+                im = mp.build(mo_energy, mo_coeff, nocc)
+                v_act = None
         finally:
             mp.laplace = laplace
-        occ_act, vir_act = [], []
-        for s in range(nchan):
-            mask = numpy.zeros(mo_coeff[s].shape[1], dtype=bool)
-            mask[act[s]] = True
-            occ_act.append(mask[:nocc[s]])
-            vir_act.append(mask[nocc[s]:])
-        blocks_act = amplitudes.restrict_to_active(im.blocks, occ_act, vir_act)
-        v_act, c0_act, _ = bch.correlation_potential(
-            mp.ao2mo(), blocks_act, im.fock_hf, nocc, mp.bch_order, weight=mp._occ)
+        if v_act is None:
+            occ_act, vir_act = [], []
+            for s in range(nchan):
+                mask = numpy.zeros(mo_coeff[s].shape[1], dtype=bool)
+                mask[act[s]] = True
+                occ_act.append(mask[:nocc[s]])
+                vir_act.append(mask[nocc[s]:])
+            blocks_act = amplitudes.restrict_to_active(im.blocks, occ_act, vir_act)
+            v_act, c0_act, _ = bch.correlation_potential(
+                mp.ao2mo(), blocks_act, im.fock_hf, nocc, mp.bch_order, weight=mp._occ)
+            blocks_act = None
         v_ext = [v - va for v, va in zip(im.v, v_act)]
-        blocks_act = im.blocks = None
+        im.blocks = None
 
         # mean field of the core electrons
         h1e = hf.get_hcore()
@@ -181,7 +194,8 @@ class OBDF(lib.StreamObject):
                             for c, idx in zip(mo_coeff, core)])
         vhf_core = hf.get_veff(self.mol, dm_core)
         e_core = hf.energy_elec(dm_core, h1e, vhf_core)[0] + hf.energy_nuc()
-        e_core += im.c0 - c0_act
+        # the frozen-virtual energy (FNO) belongs to the external space
+        e_core += im.c0 - c0_act + getattr(im, 'e_fno', 0.)
         e_core += mp._occ * sum(v[idx, idx].sum() for v, idx in zip(v_ext, core))
 
         fock_core = mp._unpack(h1e + vhf_core)
@@ -213,6 +227,9 @@ class OBDF(lib.StreamObject):
             def trans(*mos):
                 return ao2mo.general(eri, mos, compact=False)
         n = self.ncas
+        if n == 0:
+            z = numpy.zeros((0, 0, 0, 0))
+            return z if len(mo_act) == 1 else (z, z, z)
         if len(mo_act) == 1:
             c = mo_act[0]
             return trans(c, c, c, c).reshape(n, n, n, n)
