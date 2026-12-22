@@ -173,6 +173,21 @@ class OBMP2Base(lib.StreamObject):
             value squared) triggers a rebuild.
         fno_proj_tol : float
             See ``fno_rebuild`` (default 1e-2).
+        fno_dv : bool
+            With ``fno_rebuild != 1``: in a rebuild cycle the potential is
+            also evaluated with all virtuals, and the difference
+            dv = v[T] - v[T_active] (AO representation) is added to the
+            Fock matrix of the following cycles, so the orbitals relax with
+            the frozen virtuals too.  It costs one full-space cycle per
+            rebuild.  The energy is not changed by dv (default False).
+        fno_final_full : bool
+            With ``fno_rebuild != 1``: the energy is evaluated once with all
+            virtuals at the final orbitals (one full-space cycle) instead of
+            the second-order frozen-virtual correction.  Together with
+            ``fno_dv`` the error against the full-space result drops from
+            mEh to a few uEh at fno_thresh 1e-3 (C2H6, C8H18/cc-pVDZ); the
+            full-space cycles need the full amplitudes in memory
+            (default False).
 
     Saved results:
         converged : bool
@@ -217,13 +232,16 @@ class OBMP2Base(lib.StreamObject):
     # their virtuals are kept unrotated in the active space
     _split_cas = None
     _split = None
+    fno_dv = False
+    fno_final_full = False
 
     _keys = {'conv_tol', 'conv_tol_grad', 'max_cycle', 'bch_order', 'c_w', 'amplitudes', 'w_alg', 'c_thc',
              'c_os', 'c_ss',
              'level_shift', 'occupation', 'diis', 'diis_space', 'diis_start_cycle',
              'fock_shift', 'diis_start_grad', 'solver', 'gdm_trust', 'gdm_history',
              'laplace', 'laplace_nquad', 'laplace_naf', 'fno_thresh', 'fno_nvir',
-             'fno_correct', 'fno_rebuild', 'fno_proj_tol', 'mol', 'max_memory', 'frozen', 'with_df',
+             'fno_correct', 'fno_rebuild', 'fno_proj_tol', 'fno_dv',
+             'fno_final_full', 'mol', 'max_memory', 'frozen', 'with_df',
              'mo_energy', 'mo_coeff', 'mo_occ', 'converged', 'e_tot', 'e_corr', 'e_ref',
              'e_hf'}
 
@@ -468,6 +486,20 @@ class OBMP2Base(lib.StreamObject):
         virtuals were not rebuilt in the last cycle (``fno_rebuild != 1``):
         one full-space E2 pass.  Updates and returns ``im``.'''
         cache = self._fno_cache
+        if (im is not None and cache is not None and self.fno_final_full
+                and self.fno_rebuild != 1):
+            th, nv = self.fno_thresh, self.fno_nvir
+            self.fno_thresh = self.fno_nvir = None
+            try:
+                im_f = self.build(mo_energy, mo_coeff, nocc)
+            finally:
+                self.fno_thresh, self.fno_nvir = th, nv
+            logger.info(self, 'FNO: full-space energy at the final orbitals %.12g '
+                        '(FNO %.12g)', im_f.e_tot, im.e_tot)
+            im.e_corr += im_f.e_tot - im.e_tot
+            im.e_tot = im_f.e_tot
+            im.e_fno = 0.
+            return im
         if (im is None or cache is None or not self.fno_correct or self.fno_rebuild == 1
                 or cache.get('n_build', 1) <= 1 or 'e_act' not in cache):
             return im
@@ -518,6 +550,21 @@ class OBMP2Base(lib.StreamObject):
                     self._occ, holes, self.bch_order)
                 spaces = self._fno_spaces(dvir, nocc)
                 cache = {'n_build': 0}
+                if self.fno_dv and self.fno_rebuild != 1 and getattr(self, '_split_cas', None) is None:
+                    blocks_f, _ = active.make_blocks(ints, mo_energy, nocc, ncore, nvir,
+                                                     self.c_os, self.c_ss, self.level_shift)
+                    for (x, y), (i, a, j, b) in holes:
+                        if i < ncore[x] or j < ncore[y]:
+                            continue
+                        for bx, by, t, _ in blocks_f:
+                            if (bx, by) == (x, y):
+                                t[i - ncore[x], a, j - ncore[y], b] = 0.
+                            elif (bx, by) == (y, x):
+                                t[j - ncore[y], b, i - ncore[x], a] = 0.
+                    cache['v_full'] = active.correlation_potential(
+                        ints, blocks_f, fock_hf, nocc, ncore, nvir, self.bch_order,
+                        weight=self._occ)[0]
+                    blocks_f = None
             else:
                 cache = self._fno_cache
             nkeep = self._fno_count(spaces)
@@ -536,7 +583,10 @@ class OBMP2Base(lib.StreamObject):
                 f[:, n:] = f[:, n:].dot(r)
                 f[n:] = r.T.dot(f[n:])
                 f_rot.append(f)
-            ints.update(c_rot, nocc)
+            if hasattr(ints, 'rotate_virtuals'):
+                ints.rotate_virtuals(c_rot, rot)
+            else:
+                ints.update(c_rot, nocc)
             cache['n_build'] += 1
             if cache['n_build'] == 1:
                 cache['protect'] = [p for p, _, _ in spaces]
@@ -577,8 +627,9 @@ class OBMP2Base(lib.StreamObject):
         e_fno = 0.
         if rot is not None:
             if self.fno_correct:
-                e_act = active.active_e2(blocks, ints_a, self._occ, nchan,
-                                         e_rot if self.bch_order == 2 else None)
+                e_act = active.active_e2_amp(blocks, e_rot, nocc, ncore, nva, self.c_os,
+                                             self.c_ss, self.level_shift, self._occ,
+                                             self.bch_order)
                 if cache['n_build'] == 1:
                     cache['e_fno'] = e_full - e_act
                 # the frozen-virtual energy of the last rebuild; see _fno_finish
@@ -594,6 +645,10 @@ class OBMP2Base(lib.StreamObject):
                     w[s] = x
                 if rdm is not None and rdm[1][s] is not None:
                     rdm[1][s] = r.dot(rdm[1][s]).dot(r.T)
+            if 'v_full' in cache:
+                s1e = self.mol.intor_symmetric('int1e_ovlp')
+                cache['dv_ao'] = [s1e.dot(c).dot(vf - vv).dot(c.T).dot(s1e)
+                                  for c, vf, vv in zip(mo_coeff, cache.pop('v_full'), v)]
         return v, c0, rdm, e_fno
 
     def _check_laplace(self):
@@ -710,6 +765,11 @@ class OBMP2Base(lib.StreamObject):
                 v = [a + self.c_w * b for a, b in zip(v, v_w)]
                 c0 += self.c_w * c0_w
         e_c = c0 + self._occ * sum(numpy.trace(x[:n, :n]) for x, n in zip(v, nocc)) + e_fno
+        cache = self._fno_cache
+        if (e_fno or self._fno_on()) and cache is not None and 'dv_ao' in cache \
+                and getattr(self, '_split_cas', None) is None:
+            # frozen-virtual part of the potential (fno_dv): orbitals only
+            v = [x + c.T.dot(d).dot(c) for x, c, d in zip(v, mo_coeff, cache['dv_ao'])]
 
         fock_ref_ao, e_ref, scale = self.get_reference(dm, h1e, vhf, fock_hf_ao, e_hf)
         fock_ao, fock_mo = [], []

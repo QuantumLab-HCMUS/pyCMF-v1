@@ -211,6 +211,28 @@ def active_e2(blocks, ints_act, occ, nchan, mo_energy=None):
     return e2 * .5
 
 
+def active_e2_amp(blocks, mo_energy, nocc, ncore, nva, c_os, c_ss, shift, occ,
+                  bch_order=2):
+    ''':func:`active_e2` from the amplitudes alone: t = c (ia|jb) / (d - shift)
+    gives (ia|jb) back, so no integral is formed (O(o^2 v^2) work).
+    ``mo_energy`` are the orbital energies of the denominators.'''
+    nchan = len(nocc)
+    e2 = 0.
+    for x, y, t, same_spin in blocks:
+        c = c_ss if same_spin else c_os
+        ex, ey = mo_energy[x], mo_energy[y]
+        d = (ex[ncore[x]:nocc[x], None, None, None] - ex[nocc[x]:nocc[x] + nva[x], None, None]
+             + ey[ncore[y]:nocc[y], None] - ey[nocc[y]:nocc[y] + nva[y]])
+        if bch_order == 2:
+            g = (2. / c * (d - shift) - d) * t
+        else:
+            g = (d - shift) / c * t
+        e2 += _pair_energy(g, t, same_spin)
+    if nchan == 1:
+        return e2 * occ * .5
+    return e2 * .5
+
+
 def no_rotation(e_vir, protect, nos, nkeep):
     '''Rotation of one channel's virtual space to
     [protected | kept NOs | frozen NOs].
@@ -275,16 +297,17 @@ def correlation_potential(ints, blocks, fock, nocc, ncore, nva, bch_order=2, wei
     plan = bch._plan(blocks)
     tsum = plan[1]
     if hasattr(ints, 'first_order_from_m'):
+        # m^Q_kl over the active occupied and virtual orbitals only
         ms = [None] * nchan
         for (x, y), tb in tsum.items():
             bx = _bov3(ints, x)[:, oact[x], :nva[x]]
             nq = bx.shape[0]
-            mx = lib.dot(bx.reshape(nq, -1), tb).reshape(nq, nocc_a[y], nva[y])
+            mx = lib.dot(bx.reshape(nq, -1), tb)
             if ms[y] is None:
-                ms[y] = numpy.zeros((nq, nocc[y], nmo[y] - nocc[y]))
-            ms[y][:, ncore[y]:, :nva[y]] += mx
-        ms = [None if m is None else m.reshape(m.shape[0], -1) for m in ms]
-        c0, c1 = ints.first_order_from_m(ms, weight)
+                ms[y] = mx
+            else:
+                ms[y] += mx
+        c0, c1 = ints.first_order_from_m(ms, weight, ncore, nva)
     else:
         full = {}
         for (x, y), tb in tsum.items():

@@ -310,3 +310,22 @@ def test_ro_fno_rebuild_once(hco):
     assert abs(e0 - e1) < 1e-4
     assert abs(_ro(hco, 'roobmp2', fno_nvir=10**6, fno_rebuild=0).kernel()
                - _ro(hco, 'roobmp2').kernel()) < 1e-8
+
+
+@pytest.mark.parametrize('kind', ['rhf', 'uhf'])
+def test_fno_dv_final_full(mf_cache, kind):
+    '''Natural virtuals built once, frozen-virtual potential in the Fock
+    matrix and the full-space energy at the final orbitals: uEh from the
+    full-space result at an aggressive threshold.'''
+    mf = mf_cache('h2o', kind, df=True, basis='cc-pvdz')
+    kw = dict(c_os=1.2, frozen=1, conv_tol=1e-10, verbose=0)
+    e_ref = pycmf.O2BMP2(mf, **kw).kernel()
+    fno = dict(fno_rebuild=0, fno_dv=True, fno_final_full=True)
+    m = pycmf.O2BMP2(mf, fno_nvir=10**6, **fno, **kw)
+    assert abs(m.kernel() - e_ref) < 1e-8
+    e_plain = pycmf.O2BMP2(mf, fno_thresh=1e-3, fno_rebuild=0, **kw).kernel()
+    m = pycmf.O2BMP2(mf, fno_thresh=1e-3, **fno, **kw)
+    e = m.kernel()
+    assert m.converged and m._fno_nva[0] < 15
+    assert abs(e - e_ref) < 2e-5
+    assert abs(e - e_ref) < .1 * abs(e_plain - e_ref)

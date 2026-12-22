@@ -164,6 +164,19 @@ class DFInts(_IntsBase):
             p0 = p1
         return self
 
+    def rotate_virtuals(self, mo_coeff, rot):
+        '''New orbitals that differ from the current ones by a rotation
+        ``rot[s]`` (v, v) of the virtual orbitals: B^Q_ia is rotated instead
+        of transformed again from the AO basis.'''
+        for s, r in enumerate(rot):
+            o, n = self.nocc[s], self.nmo[s]
+            if o == 0 or o == n:
+                continue
+            b = self._bov_arr[s]
+            self._bov_arr[s] = lib.dot(b.reshape(-1, n - o), r).reshape(b.shape)
+        self._set_orbitals(mo_coeff, self.nocc)
+        return self
+
     def _bov(self, s):
         return self._bov_arr[s]
 
@@ -194,26 +207,38 @@ class DFInts(_IntsBase):
             ms.append(m)
         return self.first_order_from_m(ms, weight)
 
-    def first_order_from_m(self, ms, weight=1.):
+    def first_order_from_m(self, ms, weight=1., ncore=None, nva=None):
         '''``first_order`` from m^Q_kl = sum_{x,ia} B^Q_ia tbar[ia,kl], given as
         one (naux, o*v) array (or None) per spin channel y.  Used by the
         Laplace path (:mod:`pycmf.mol.laplace`), which builds m without the
-        amplitudes.'''
+        amplitudes.
+
+        With ``ncore`` and ``nva`` (per channel), m holds only the active
+        occupied orbitals k >= ncore and the first nva virtual orbitals l
+        (naux, (o - ncore) * nva), and the work scales with the active
+        dimensions.'''
         c0 = 0.
         c1 = [numpy.zeros((n, n)) for n in self.nmo]
         for y, m in enumerate(ms):
             if m is None:
                 continue
-            no, nv = self.nocc[y], self.nmo[y] - self.nocc[y]
-            c0 -= weight * numpy.dot(self._bov(y).ravel(), m.ravel())
+            k0 = 0 if ncore is None else ncore[y]
+            nmo_v = self.nmo[y] - self.nocc[y]
+            no = self.nocc[y] - k0
+            nv = nmo_v if nva is None else nva[y]
+            bov = self._bov(y)
+            if k0 or nv != nmo_v:
+                bov = bov.reshape(-1, self.nocc[y], nmo_v)[:, k0:, :nv]
+            c0 -= weight * numpy.dot(bov.ravel(), m.ravel())
             # c1[p,k] += 2 sum_Ql B^Q_pl m^Q_kl and c1[p,l] -= 2 sum_Qk B^Q_kp m^Q_kl
             # through the AO basis: with X^Q = [C_v m^Q.T | -C_o m^Q] (nao, n),
             # c1 += 2 C^T sum_Q L^Q X^Q, one GEMM per chunk of L
             m = m.reshape(-1, no, nv)
             c = self.mo_coeff[y]
             nao = c.shape[0]
-            cv = numpy.ascontiguousarray(c[:, no:])
-            co = numpy.ascontiguousarray(c[:, :no])
+            n0 = self.nocc[y]
+            cv = numpy.ascontiguousarray(c[:, n0:n0 + nv])
+            co = numpy.ascontiguousarray(c[:, k0:n0])
             y_occ = numpy.zeros((nao, no))
             y_vir = numpy.zeros((nao, nv))
             mem = max(200., self.max_memory - lib.current_memory()[0]) * .5e6 / 8
@@ -229,8 +254,8 @@ class DFInts(_IntsBase):
                 lib.dot(low.T, x.reshape(nq * nao, nv), -1, y_vir, 1)
                 low = x = None
                 p0 = p1
-            y_ao = numpy.hstack((y_occ, y_vir))
-            c1[y] += 2 * lib.dot(c.T, y_ao)
+            c1[y][:, k0:n0] += 2 * lib.dot(c.T, y_occ)
+            c1[y][:, n0:n0 + nv] += 2 * lib.dot(c.T, y_vir)
         return c0, c1
 
 
