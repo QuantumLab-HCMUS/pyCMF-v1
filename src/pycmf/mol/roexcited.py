@@ -123,8 +123,8 @@ def es_kernel(mp, verbose=None):
     mo = numpy.asarray(mp.mo_coeff)
     dm = mf.make_rdm1(mo, mo_occ)
     focka, fockb = mf.get_hcore() + mf.get_veff(mp.mol, dm)
-    e_a = numpy.einsum('pi,pq,qi->i', coeff, focka, coeff)
-    e_b = numpy.einsum('pi,pq,qi->i', coeff, fockb, coeff)
+    e_a = numpy.einsum('pi,pi->i', coeff, focka.dot(coeff))
+    e_b = numpy.einsum('pi,pi->i', coeff, fockb.dot(coeff))
 
     occ_a = numpy.where(numpy.arange(nmo) < nocc[0], 1., 0.)
     occ_b = numpy.where(numpy.arange(nmo) < nocc[1], 1., 0.)
@@ -189,8 +189,8 @@ def es_kernel(mp, verbose=None):
                                   numpy.array(fz, dtype=int),
                                   vi[numpy.argsort(e_eff[vi], kind='stable')]])
         u = u[:, order]
-        e_a = numpy.einsum('pi,pq,qi->i', u, fa, u)
-        e_b = numpy.einsum('pi,pq,qi->i', u, fb, u)
+        e_a = numpy.einsum('pi,pi->i', u, fa.dot(u))
+        e_b = numpy.einsum('pi,pi->i', u, fb.dot(u))
         coeff = coeff.dot(u)
         mp.min_proj = min(p_cl[cl].min(), p_op[op].min() if nopen else 1.)
 
@@ -375,7 +375,7 @@ class ROSSOBMP2(lib.StreamObject):
         for d in self.dets:
             dm = [C @ numpy.diag(o) @ C.T for o in self.occ[d]]
             f = hf.get_hcore() + hf.get_veff(self.mol, numpy.array(dm))
-            out[d] = [numpy.einsum('pi,pq,qi->i', C, fs, C) for fs in f]
+            out[d] = [numpy.einsum('pi,pi->i', C, fs.dot(C)) for fs in f]
         return out
 
     def evaluate(self, C, eps, with_im=False):
@@ -484,7 +484,7 @@ class ROSSOBMP2(lib.StreamObject):
             u = u[:, newidx]
             C = C @ u
             for d in self.dets:
-                eps[d] = [numpy.einsum('pi,pq,qi->i', u, res[d][1][s], u) for s in range(2)]
+                eps[d] = [numpy.einsum('pi,pi->i', u, res[d][1][s].dot(u)) for s in range(2)]
         if not self.converged:
             log.warn('ROSS not converged in %d cycles', self.max_cycle)
         self.C, self.eps, self.e_tot = C, eps, e_s

@@ -70,8 +70,8 @@ def kernel(mp, verbose=None):
         mo = numpy.asarray(mp.mo_coeff)
         dm = mf.make_rdm1(mo, mo_occ)
         focka, fockb = mf.get_hcore() + mf.get_veff(mp.mol, dm)
-        e_a = numpy.einsum('pi,pq,qi->i', mo, focka, mo)
-        e_b = numpy.einsum('pi,pq,qi->i', mo, fockb, mo)
+        e_a = numpy.einsum('pi,pi->i', mo, focka.dot(mo))
+        e_b = numpy.einsum('pi,pi->i', mo, fockb.dot(mo))
     e_a, e_b = numpy.asarray(e_a)[idx], numpy.asarray(e_b)[idx]
 
     occ_a = numpy.where(numpy.arange(nmo) < nocc[0], 1., 0.)
@@ -124,10 +124,10 @@ def kernel(mp, verbose=None):
             f0 = adiis.update(w.dot(f_eff).dot(w.T), xerr=err)
             f_eff = w.T.dot(f0).dot(w)
         e_eff, u = scipy.linalg.eigh(f_eff)
-        order = _fill_occ(e_eff, numpy.einsum('pi,pq,qi->i', u, fa, u), ncore, nopen)
+        order = _fill_occ(e_eff, numpy.einsum('pi,pi->i', u, fa.dot(u)), ncore, nopen)
         u = u[:, order]
-        e_a = numpy.einsum('pi,pq,qi->i', u, fa, u)
-        e_b = numpy.einsum('pi,pq,qi->i', u, fb, u)
+        e_a = numpy.einsum('pi,pi->i', u, fa.dot(u))
+        e_b = numpy.einsum('pi,pi->i', u, fb.dot(u))
         coeff = coeff.dot(u)
 
     im = mp._fno_finish([e_a, e_b], [coeff, coeff], nocc, im)

@@ -149,8 +149,8 @@ def select_active(mp, target, nocc_act, nvir_act, vir_target=None, minao='minao'
     nv = list(nvir_act) if numpy.ndim(nvir_act) else [nvir_act] * nch
     for e, c, n, n_o, n_v in zip(mo_energy, mo_coeff, nocc, no, nv):
         nocc_act, nvir_act = n_o, n_v
-        w = numpy.einsum('pi,pq,qi->i', c, proj, c)
-        w[n:] = numpy.einsum('pi,pq,qi->i', c[:, n:], proj_v, c[:, n:])
+        w = numpy.einsum('pi,pi->i', c, proj.dot(c))
+        w[n:] = numpy.einsum('pi,pi->i', c[:, n:], proj_v.dot(c[:, n:]))
         occ = numpy.argsort(-w[:n])[:nocc_act]
         vir_ok = numpy.where(e[n:] < _SHIFTED)[0]
         vir = n + vir_ok[numpy.argsort(-w[n:][vir_ok])[:nvir_act]]
