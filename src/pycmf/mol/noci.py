@@ -272,10 +272,17 @@ def _excited_branch(mf_gs, task, method, kwargs, accept_grad):
 def _branch_worker(payload):
     '''Rebuild the reference in a worker process and run one branch.'''
     from pyscf import gto
-    (mol_json, verbose, mo, conv, method, kwargs, accept_grad, task) = payload
+    (mol_json, verbose, mo, conv, method, kwargs, accept_grad, task, df) = payload
     mol = gto.loads(mol_json)
     mol.verbose = verbose
     mf = scf.UHF(mol)
+    if df is not None:
+        # the same density fitting as the reference; a DF tensor on disk is
+        # read, not built again
+        auxbasis, cderi = df
+        mf = mf.density_fit(auxbasis=auxbasis)
+        if cderi is not None:
+            mf.with_df._cderi = cderi
     mf.mo_coeff, mf.mo_occ, mf.mo_energy = mo
     mf.conv_tol, mf.max_cycle = conv
     mf.converged = True
@@ -325,9 +332,14 @@ def _parallel_branches(mf_gs, tasks, method, kwargs, accept_grad, nproc):
     common = (mf.mol.dumps(), min(mf.mol.verbose, logger.WARN), mo,
               (mf.conv_tol, mf.max_cycle), method, kwargs, accept_grad)
     cmd = [sys.executable, '-c', 'from pycmf.mol.noci import _worker_main; _worker_main()']
+    df = None
+    with_df = getattr(mf, 'with_df', None)
+    if with_df is not None:
+        cderi = with_df._cderi if isinstance(with_df._cderi, str) else None
+        df = (with_df.auxbasis, cderi)
 
     def run(task):
-        proc = subprocess.run(cmd, input=pickle.dumps(common + (task,)), env=env,
+        proc = subprocess.run(cmd, input=pickle.dumps(common + (task, df)), env=env,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if proc.returncode != 0:
             raise RuntimeError('make_basis worker for %s failed:\n%s'
@@ -625,10 +637,10 @@ class _IncoreERI:
         # (ps|rq) as a matrix over (pq),(rs)
         self.exch = numpy.ascontiguousarray(eri.transpose(0, 3, 2, 1)).reshape(nao * nao, nao * nao)
 
-    def same_spin(self, q):
-        '''J[i,j] = (Q_i|Q_j), K[i,j] = exchange, Q_i[p,q] = r_i[p] l_i[q].'''
-        x = q.reshape(q.shape[0], -1)
-        return x.dot(self.coul).dot(x.T), x.dot(self.exch).dot(x.T)
+    def same_spin(self, a, b):
+        '''(A|B) and the exchange sum_{pqrs} A[p,q] B[r,s] (ps|rq).'''
+        a, b = a.ravel(), b.ravel()
+        return float(a.dot(self.coul).dot(b)), float(a.dot(self.exch).dot(b))
 
     def cross(self, pa, pb):
         return float(pa.ravel().dot(self.coul).dot(pb.ravel()))
@@ -640,10 +652,9 @@ class _DirectJK:
     def __init__(self, mol):
         self.mol = mol
 
-    def same_spin(self, q):
-        qt = q.transpose(0, 2, 1)
-        vj, vk = scf.hf.get_jk(self.mol, qt, hermi=0)
-        return (numpy.einsum('ipq,jpq->ij', q, vj), numpy.einsum('ipq,jpq->ij', q, vk))
+    def same_spin(self, a, b):
+        vj, vk = scf.hf.get_jk(self.mol, b.T, hermi=0)
+        return float(numpy.einsum('pq,pq->', a, vj)), float(numpy.einsum('pq,pq->', a, vk))
 
     def cross(self, pa, pb):
         vj = scf.hf.get_jk(self.mol, pb.T, hermi=0, with_k=False)[0]
@@ -661,11 +672,53 @@ def _spin_terms(cl, cr, s1e, eri):
     p = (r * w1).dot(l.T)
     e2 = 0.
     if n > 1:
-        w2 = phase * transition.cofactor_weights(sigma, 2)
-        q = numpy.einsum('pi,qi->ipq', r, l)
-        j, k = eri.same_spin(q)
-        e2 = .5 * float(numpy.sum(w2 * (j - k)))
+        e2 = phase * _same_spin_energy(sigma, l, r, eri)
     return phase * float(numpy.prod(sigma)), p, e2
+
+
+def _same_spin_energy(sigma, l, r, eri, small=1e-3):
+    '''1/2 sum_{i != j} w_ij [(Q_i|Q_j) - (Q_i|Q_j)_x], Q_i = r_i l_i^T and
+    w_ij = prod_{k != i,j} sigma_k (generalized Slater-Condon rules).
+
+    For the singular values in K (sigma >= small) the weights factorize,
+    w_ij = prod_Z * prod_K / (sigma_i sigma_j), and the i = j terms vanish
+    (Coulomb = exchange for a rank-one Q_i), so that the K-K part is one
+    Coulomb and one exchange contraction of M = sum_{i in K} Q_i / sigma_i.
+    The few small singular values Z (zero for orthogonal determinants) enter
+    through the K-Z and Z-Z pairs, without dividing by them.  Cost: 1 + |Z| +
+    |Z|(|Z|-1)/2 contractions instead of n.
+    '''
+    zset = numpy.flatnonzero(abs(sigma) < small)
+    kset = numpy.flatnonzero(abs(sigma) >= small)
+    p_k = float(numpy.prod(sigma[kset]))
+
+    def p_z(*skip):
+        return float(numpy.prod([sigma[z] for z in zset if z not in skip]))
+
+    def q(i):
+        return numpy.outer(r[:, i], l[:, i])
+
+    e = 0.
+    if len(kset) > 1:
+        m = (r[:, kset] / sigma[kset]).dot(l[:, kset].T)
+        f = p_z() * p_k
+        if f != 0.:
+            j, k = eri.same_spin(m, m)
+            e += .5 * f * (j - k)
+    if len(zset) and len(kset):
+        m = (r[:, kset] / sigma[kset]).dot(l[:, kset].T)
+        for z in zset:
+            f = p_z(z) * p_k
+            if f != 0.:
+                j, k = eri.same_spin(q(z), m)
+                e += f * (j - k)
+    for a, z1 in enumerate(zset):
+        for z2 in zset[a + 1:]:
+            f = p_z(z1, z2) * p_k
+            if f != 0.:
+                j, k = eri.same_spin(q(z1), q(z2))
+                e += f * (j - k)
+    return e
 
 
 def _pair(left, right, s1e, hcore, eri, r, e_nuc, dip_nuc, ms, nbeta):

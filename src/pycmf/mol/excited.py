@@ -52,6 +52,19 @@ def _uhf(mf):
     return scf.addons.convert_to_uhf(mf)
 
 
+def _new_uhf(mf_gs, mol):
+    '''A UHF object for ``mol`` with the integrals of ``mf_gs``: with density
+    fitting, the DF object (and its tensor) of the reference is shared, so
+    that the excited determinants see the same Hamiltonian as the ground
+    state and the DF tensor is not built again (it does not depend on Ms).'''
+    mf = scf.UHF(mol)
+    with_df = getattr(mf_gs, 'with_df', None)
+    if with_df is not None:
+        mf = mf.density_fit()
+        mf.with_df = with_df
+    return mf
+
+
 def mom_excitation(mf_gs, hole, particle, spin=0, conv_tol=None, max_cycle=None):
     '''MOM-UHF solution with one electron of ``spin`` (0 alpha, 1 beta) moved
     from orbital ``hole`` to orbital ``particle`` of ``mf_gs``.
@@ -72,7 +85,7 @@ def mom_excitation(mf_gs, hole, particle, spin=0, conv_tol=None, max_cycle=None)
                          '(spin %d: occ[%d] = %g, occ[%d] = %g)'
                          % (spin, hole, occ[spin, hole], particle, occ[spin, particle]))
     occ[spin, hole], occ[spin, particle] = 0, 1
-    mf = scf.addons.mom_occ(scf.UHF(mf_gs.mol), mo_coeff, occ)
+    mf = scf.addons.mom_occ(_new_uhf(mf_gs, mf_gs.mol), mo_coeff, occ)
     mf.conv_tol = mf_gs.conv_tol if conv_tol is None else conv_tol
     mf.max_cycle = mf_gs.max_cycle if max_cycle is None else max_cycle
     mf.verbose = mf_gs.verbose
@@ -105,7 +118,7 @@ def mom_triplet(mf_gs, hole, particle, conv_tol=None, max_cycle=None):
     mol = mf_gs.mol.copy()
     mol.spin = mf_gs.mol.spin + 2
     mol.build(False, False)
-    mf = scf.addons.mom_occ(scf.UHF(mol), mo_coeff, occ)
+    mf = scf.addons.mom_occ(_new_uhf(mf_gs, mol), mo_coeff, occ)
     mf.conv_tol = mf_gs.conv_tol if conv_tol is None else conv_tol
     mf.max_cycle = mf_gs.max_cycle if max_cycle is None else max_cycle
     mf.verbose = mf_gs.verbose
@@ -334,7 +347,7 @@ def mom_configuration(mf_gs, moves, conv_tol=None, max_cycle=None):
         mol = mol.copy()
         mol.spin = mf_gs.mol.spin + dspin
         mol.build(False, False)
-    mf = scf.addons.mom_occ(scf.UHF(mol), mo_coeff, occ)
+    mf = scf.addons.mom_occ(_new_uhf(mf_gs, mol), mo_coeff, occ)
     mf.conv_tol = mf_gs.conv_tol if conv_tol is None else conv_tol
     mf.max_cycle = mf_gs.max_cycle if max_cycle is None else max_cycle
     mf.verbose = mf_gs.verbose

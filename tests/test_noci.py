@@ -239,3 +239,46 @@ def test_default_model_is_spin_adapted(small):
 def test_spin_partners():
     labels = ['GS', 'h4_p5_a', 'h4_p5_b', 'h3_p6_a', 'h4_p6_b', 'h4_p6_a', 'x']
     assert sorted(noci.spin_partners(labels)) == [(1, 2), (5, 4)]
+
+
+def test_density_fitting_is_kept():
+    '''Excited determinants of a DF reference use the same DF object, and
+    the worker processes rebuild the same density fitting.'''
+    mol = gto.M(atom='O 0 0 0; H 0 .76 .58; H 0 -.76 .58', basis='6-31g', verbose=0)
+    mf = scf.RHF(mol).density_fit().run()
+    es = excited.mom_excitation(mf, 4, 5, 0)
+    assert es.with_df is mf.with_df
+    assert excited.mom_triplet(mf, 4, 5).with_df is mf.with_df
+    from pycmf.mol.obmp2 import OBMP2
+    kw = dict(conv_tol=1e-9)
+    lab1, st1 = noci.make_basis(mf, [(4, 5)], method=OBMP2, **kw)
+    lab2, st2 = noci.make_basis(mf, [(4, 5)], method=OBMP2, nproc=2, **kw)
+    assert lab1 == lab2
+    for a, b in zip(st1[1:], st2[1:]):
+        assert abs(a.e_tot - b.e_tot) < 1e-8
+
+
+def test_same_spin_energy_factorized():
+    '''The one-density form of the same-spin repulsion equals the double sum
+    over corresponding-orbital pairs, also with zero singular values.'''
+    mol = gto.M(atom='O 0 0 0; H 0 .76 .58; H 0 -.76 .58', basis='6-31g', verbose=0)
+    s1e = mol.intor_symmetric('int1e_ovlp')
+    eri = noci._IncoreERI(mol)
+    rng = numpy.random.RandomState(1)
+    a = rng.rand(mol.nao, mol.nao)
+    import scipy.linalg
+    c = scipy.linalg.eigh(a + a.T, s1e)[1]
+    cl = c[:, :5]
+    for cr in (c[:, :5] + .1 * rng.rand(mol.nao, 5), numpy.hstack([c[:, :4], c[:, 6:7]]),
+               numpy.hstack([c[:, :3], c[:, 6:8]]), numpy.hstack([c[:, :2], c[:, 6:9]])):
+        ph, sig, lo, ro = transition.corresponding_orbitals(cl, cr, s1e)
+        w2 = transition.cofactor_weights(sig, 2)
+        ref = 0.
+        for i in range(5):
+            for j in range(5):
+                if i != j:
+                    jj, kk = eri.same_spin(numpy.outer(ro[:, i], lo[:, i]),
+                                           numpy.outer(ro[:, j], lo[:, j]))
+                    ref += .5 * w2[i, j] * (jj - kk)
+        assert abs(noci._same_spin_energy(sig, lo, ro, eri) - ref) < 1e-12
+        assert abs(noci._same_spin_energy(sig, lo, ro, noci._DirectJK(mol)) - ref) < 1e-11
