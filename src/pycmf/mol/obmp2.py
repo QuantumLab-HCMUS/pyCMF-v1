@@ -115,12 +115,26 @@ class OBMP2Base(lib.StreamObject):
             'diis' (default): self-consistent loop with DIIS.  'gdm':
             geometric direct minimization (:mod:`pycmf.core.gdm`), only for
             methods whose energy is variational in the orbitals (OO-DH).
+            'sgm' (experimental): Newton-Krylov solution of the correlated
+            Fock equations with a line search on |R|^2
+            (:mod:`pycmf.core.sgm`); keeps the occupied space of the start,
+            for excited determinants that DIIS with MOM/IMOM does not
+            converge.  About 5-20 builds per Newton step.
+        sgm_inner, sgm_trust, sgm_fd, sgm_floor :
+            Krylov vectors per Newton step (30), largest rotation per step
+            (0.5), finite-difference step (1e-5) and smallest gap of the
+            preconditioner (0.05 Eh) of ``solver='sgm'``.
         gdm_trust, gdm_history :
             Maximum step (norm of the rotation) and L-BFGS memory of GDM.
         diis_start_grad : float or None
             DIIS starts only once |f_ov| has dropped below this value (and
             from cycle ``diis_start_cycle``); it stays on afterwards.  None
             (default): no condition on |f_ov|.
+        with_solvent : :class:`pycmf.mol.solvation.SSPCM` or None
+            State-specific continuum solvation (experimental): the reaction
+            field of the determinant density in every Fock matrix; modes
+            'equilibrium', 'nonequilibrium' (vertical transitions) and
+            'frozen'.  The mean field must be a vacuum one.
         fock_shift : float
             Level shift (Hartree) of the virtual orbitals in the orbital
             update, applied in the cycles without DIIS extrapolation (not
@@ -145,6 +159,14 @@ class OBMP2Base(lib.StreamObject):
             auxiliary functions used in the Laplace factors (e.g. 1e-5:
             72% of the basis and 2e-7 Ha for six waters/cc-pVDZ).  None (the
             default) keeps the whole auxiliary basis.
+        laplace_split : bool or None
+            ``laplace=True`` for non-Aufbau determinants: the amplitudes with a
+            "special" orbital (a virtual below the highest occupied, such as
+            a core hole, or an occupied above the lowest remaining virtual)
+            are built explicitly and the quadrature covers the others, which
+            all have negative denominators (:func:`pycmf.mol.laplace.special_pairs`).
+            None (default): only when the smallest |D| is below 0.01 Eh;
+            needed for denominators of either sign.  Unrestricted only.
         fno_thresh : float or None
             Frozen natural orbitals of the virtual space (amplitude path):
             keep the virtual natural orbitals of the second-order density
@@ -217,11 +239,18 @@ class OBMP2Base(lib.StreamObject):
     solver = 'diis'
     gdm_trust = 0.5
     gdm_history = 20
+    sgm_inner = 30
+    sgm_trust = .5
+    sgm_fd = 1e-5
+    sgm_floor = .05
     # whether the energy is stationary in the orbitals (needed by solver='gdm')
     _variational = False
     laplace = False
     laplace_nquad = 8
+    # state-specific continuum solvation (pycmf.mol.solvation.SSPCM)
+    with_solvent = None
     laplace_naf = None
+    laplace_split = None
     fno_thresh = None
     fno_nvir = None
     fno_correct = True
@@ -239,7 +268,9 @@ class OBMP2Base(lib.StreamObject):
              'c_os', 'c_ss',
              'level_shift', 'occupation', 'diis', 'diis_space', 'diis_start_cycle',
              'fock_shift', 'diis_start_grad', 'solver', 'gdm_trust', 'gdm_history',
-             'laplace', 'laplace_nquad', 'laplace_naf', 'fno_thresh', 'fno_nvir',
+             'sgm_inner', 'sgm_trust', 'sgm_fd', 'sgm_floor',
+             'laplace', 'laplace_nquad', 'laplace_naf', 'laplace_split', 'with_solvent',
+             'fno_thresh', 'fno_nvir',
              'fno_correct', 'fno_rebuild', 'fno_proj_tol', 'fno_dv',
              'fno_final_full', 'mol', 'max_memory', 'frozen', 'with_df',
              'mo_energy', 'mo_coeff', 'mo_occ', 'converged', 'e_tot', 'e_corr', 'e_ref',
@@ -729,6 +760,15 @@ class OBMP2Base(lib.StreamObject):
         h1e = hf.get_hcore()
         dm_chan = self._make_dm(mo_coeff, nocc)
         dm = self._pack(dm_chan)
+        e_sol_shift = 0.
+        if self.with_solvent is not None:
+            # the reaction field acts as a one-body operator in every Fock
+            # matrix (reference and amplitude equations); its energy is
+            # e_sol, not the expectation value tr(gamma v_sol)
+            e_sol, v_sol = self.with_solvent.kernel(dm)
+            h1e = h1e + v_sol
+            dm_tot = dm[0] + dm[1] if numpy.ndim(dm) == 3 else dm
+            e_sol_shift = e_sol - numpy.einsum('ij,ji->', dm_tot, v_sol).real
         vhf = self._get_hf_veff(hf, dm)
         e_hf = hf.energy_elec(dm, h1e, vhf)[0] + hf.energy_nuc()
         fock_hf_ao = self._unpack(h1e + vhf)
@@ -747,7 +787,7 @@ class OBMP2Base(lib.StreamObject):
             v, c0, rdm = laplace.correlation_potential(
                 ints, mo_energy, nocc, fock_hf, self.c_os, self.level_shift,
                 self.bch_order, self._occ, self._ncore(nocc), self.laplace_nquad,
-                self.verbose, self._laplace_quad, self.laplace_naf)
+                self.verbose, self._laplace_quad, self.laplace_naf, self.laplace_split)
         else:
             if self._uses_w():
                 residuals, w_potential = self._w_engine(ints, mo_coeff, nocc)
@@ -772,6 +812,8 @@ class OBMP2Base(lib.StreamObject):
             v = [x + c.T.dot(d).dot(c) for x, c, d in zip(v, mo_coeff, cache['dv_ao'])]
 
         fock_ref_ao, e_ref, scale = self.get_reference(dm, h1e, vhf, fock_hf_ao, e_hf)
+        e_ref += e_sol_shift
+        e_hf += e_sol_shift
         fock_ao, fock_mo = [], []
         for s, c in enumerate(mo_coeff):
             sc = s1e.dot(c)
@@ -832,8 +874,15 @@ class OBMP2Base(lib.StreamObject):
         elif self.solver == 'diis':
             self.converged, self.e_tot, mo_energy, mo_coeff, im = scf_loop.kernel(
                 self, mo_energy, mo_coeff, nocc)
+        elif self.solver == 'sgm':
+            if self._fno_on():
+                raise NotImplementedError("solver='sgm' is not available with frozen natural "
+                                          'virtuals.')
+            from pycmf.core import sgm
+            self.converged, self.e_tot, mo_energy, mo_coeff, im = sgm.kernel(
+                self, mo_energy, mo_coeff, nocc)
         else:
-            raise ValueError("solver must be 'diis' or 'gdm'")
+            raise ValueError("solver must be 'diis', 'gdm' or 'sgm'")
         self.e_ref = im.e_ref
         if self.e_hf is not None:
             self.e_corr = self.e_tot - self.e_hf

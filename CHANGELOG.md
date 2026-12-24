@@ -40,6 +40,38 @@ Rewrite of the molecular methods on a common core, prepared for publication.
   channels (`excited.mom_configuration`, `double_configurations`, `select_core_channels`,
   `select_ct_channels`; `make_basis(configurations=..., include_gs=...)`).
 
+### Added (excited states: SGM solver, state-specific PCM, Laplace for non-Aufbau states)
+* `solver='sgm'` (OBMP2 family, experimental; `pycmf.core.sgm`): Newton-Krylov solution of the
+  correlated Fock equations R = (Fbar_pq, Fbar_pp - e_p) = 0 with a backtracking line search on
+  1/2 |R|^2, the square-gradient idea of Hait and Head-Gordon (JCTC 16, 1699 (2020)) for
+  equations that are not the gradient of an energy.  J v by forward differences (one build per
+  Krylov vector), right-preconditioned GMRES with the diagonal model e_p - e_q.  The occupied
+  space of the start is kept; no MOM/IMOM reassignment.  Same energies as DIIS to 1e-11 Ha
+  (R/U OBMP2, OBDH, valence, Rydberg and O1s-hole determinants of H2O); 2-3 times the time of
+  DIIS where DIIS converges.  It needs a start close to the solution and does not repair a
+  wrong starting determinant.  H2S 1A2 (n->3p)/aug-cc-pVTZ of QUEST, broken-symmetry
+  UOBMP2: from the MOM-UHF start DIIS does not converge and SGM converges to a
+  state at 9.9 eV; from a start built from the converged triplet (alpha loses, beta gains the
+  hole orbital) DIIS/IMOM converges (Yamaguchi 6.26 eV, TBE 6.18) while SGM wanders to
+  13.7 eV.  Use it as a finisher near convergence, not as a robust start.
+* `pycmf.mol.solvation.SSPCM` (experimental): state-specific PCM (C-PCM, IEF-PCM, COSMO,
+  SS(V)PE of PySCF) for all `OBMP2Base` methods, `mp.with_solvent = SSPCM(mol, ...)`.  The
+  reaction field of the determinant density is a one-body operator in every Fock matrix,
+  including that of the amplitude equations.  Modes: `equilibrium`; `nonequilibrium` (vertical
+  transitions: slow charges frozen at the reference state, fast charges with eps_optical,
+  Marcus/Pekar partition); `frozen` plus `ptss()` (perturbative state-specific).  Checked: HF
+  and hybrid limits equal PySCF's RHF/RKS-PCM to 1e-14 Ha; v_sol is the derivative of the
+  solvation energy (finite differences, 1e-13); non-equilibrium = equilibrium at the reference
+  density and for eps_optical = eps.
+* Laplace-DF (`laplace=True`) for non-Aufbau determinants with denominators of either sign
+  (core holes): `laplace_split` (default: automatic when min |D| < 0.01 Eh).  The amplitudes
+  that contain a "special" orbital (virtual below the highest occupied, or occupied above the
+  lowest virtual, whichever touches fewer pairs; `laplace.special_pairs`) are built explicitly
+  and enter the factorised contractions as extra points of weight 1; the quadrature covers the
+  other pairs, which all have negative denominators.  Exact: H2O O1s->LUMO, HOMO->LUMO with the
+  amplitude path to 2e-10 Ha (BCH 1 and 2, natural auxiliary functions, frozen core).
+  Unrestricted references only.
+
 ### Fixed (frozen natural virtuals, OBMP2 family)
 * The frozen-virtual energy (`fno_correct=True`) used c E2(MP2) for amplitudes scaled by c.
   Through the second-order BCH term the OBMP2 functional gives c (2 - c) E2(MP2), so for

@@ -103,6 +103,27 @@ are reordered occupied-first internally. At `verbose >= 5` the number of
 electrons that left the reference occupied space is printed every cycle, which
 shows a collapse to another state.
 
+Experimental helpers for excited states (see [status.md](status.md)):
+
+```python
+ex = pycmf.O2BMP2(mf_ex, c_os=1.2).set(solver='sgm').run()     # Newton-Krylov on |R|^2
+ex = pycmf.O2BMP2(mf_ex, c_os=1.2, occupation='imom').density_fit()
+ex.laplace = True                       # core holes too: explicit split of the special pairs
+
+from pycmf.mol import solvation
+sol = solvation.SSPCM(mol, method='IEF-PCM', solvent='water')
+gs = pycmf.O2BMP2(mf_gs, c_os=1.2); gs.with_solvent = sol; gs.run()       # equilibrium
+ex = pycmf.O2BMP2(mf_ex, c_os=1.2, occupation='imom')
+ex.with_solvent = sol.nonequilibrium(gs.make_rdm1()); ex.run()           # vertical absorption
+omega = ex.e_tot - gs.e_tot
+```
+
+`solver='sgm'` keeps the occupied space of the start and converges to the
+nearest solution; it needs a start close to it and does not correct a wrong
+starting determinant (use it as a finisher, e.g. from the orbitals of a DIIS
+run that stalls). It costs 2-3 times DIIS when DIIS converges. The solvent acts through the determinant
+density; the mean field must be a vacuum one.
+
 ## Downfolding
 
 ```python

@@ -287,8 +287,90 @@ def os_energy(with_df, mo_energy, mo_coeff, nocc, nquad=10, verbose=None):
     return e
 
 
+def special_pairs(mo_energy, nocc, ncore=None):
+    """Occupied-virtual pairs that contain a "special" orbital, per channel.
+
+    For a non-Aufbau determinant some e_i - e_a are positive.  Either the
+    virtual orbitals below the highest correlated occupied orbital (e.g. a
+    core hole) or the occupied orbitals above the lowest virtual orbital
+    (e.g. a Rydberg particle) are made special, whichever choice touches
+    fewer pairs.  Without them every e_i - e_a is negative, so the Laplace
+    transform of the other denominators exists.  Frozen core orbitals are
+    never special.
+
+    Returns:
+        one boolean (nocc, nvir) mask per channel
+    """
+    if ncore is None:
+        ncore = [0] * len(nocc)
+    out = []
+    for e, o, nc in zip(mo_energy, nocc, ncore):
+        eo, ev = e[nc:o], e[o:]
+        mask = numpy.zeros((o, e.size - o), dtype=bool)
+        if eo.size and ev.size and eo.max() > ev.min():
+            sv = ev < eo.max()
+            so = eo > ev.min()
+            if sv.sum() * eo.size <= so.sum() * ev.size:
+                mask[nc:, sv] = True
+            else:
+                mask[nc:][so] = True
+        out.append(mask)
+    return out
+
+
+def _explicit_points(b, eia, special, ncore, c_os, shift, naux):
+    '''The amplitudes t[ia,jb] = c_os (ia|jb)/(e_ia + e_jb - shift) that touch
+    a special pair, as extra factor pairs t = sum_g F^0_g F^1_g^T (weight 1)
+    padded to ``naux`` rows: group A, rows special in channel 0 (all columns);
+    group B, columns special in channel 1 with rows not special in channel 0.
+
+    Returns:
+        [points of channel 0, points of channel 1], each a list of
+        (naux, o*v) arrays
+    '''
+    ov = [m.size for m in special]
+    bf = [x.reshape(x.shape[0], -1) for x in b]
+    sp = [numpy.flatnonzero(m.ravel()) for m in special]
+    act = []
+    for s, m in enumerate(special):
+        a = numpy.ones(m.shape, dtype=bool)
+        a[:ncore[s]] = False
+        act.append(a.ravel())
+    e = [x.ravel() for x in eia]
+    pts = [[], []]
+
+    def add(rows0, rows1):
+        # rows0, rows1: (r, ov0), (r, ov1) factor rows of one group
+        for r0 in range(0, rows0.shape[0], naux):
+            r1 = min(r0 + naux, rows0.shape[0])
+            for s, rows in ((0, rows0), (1, rows1)):
+                f = numpy.zeros((naux, ov[s]))
+                f[:r1 - r0] = rows[r0:r1]
+                pts[s].append(f)
+
+    # group A: rows (ia) special in channel 0
+    if sp[0].size:
+        g = lib.dot(bf[0][:, sp[0]].T, bf[1])
+        t = c_os * g / (e[0][sp[0], None] + e[1][None] - shift)
+        t[:, ~act[1]] = 0.
+        sel = numpy.zeros((sp[0].size, ov[0]))
+        sel[numpy.arange(sp[0].size), sp[0]] = 1.
+        add(sel, t)
+    # group B: columns (jb) special in channel 1, rows normal in channel 0
+    if sp[1].size:
+        g = lib.dot(bf[1][:, sp[1]].T, bf[0])
+        t = c_os * g / (e[1][sp[1], None] + e[0][None] - shift)
+        t[:, ~act[0]] = 0.
+        t[:, sp[0]] = 0.
+        sel = numpy.zeros((sp[1].size, ov[1]))
+        sel[numpy.arange(sp[1].size), sp[1]] = 1.
+        add(t, sel)
+    return pts
+
+
 def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order=2,
-                          weight=1., ncore=None, nquad=8, verbose=None, quad=None, naf=None):
+                          weight=1., ncore=None, nquad=8, verbose=None, quad=None, naf=None,
+                          split=None, split_gap=1e-2):
     '''O2BMP2 correlation potential (c_ss = 0) without the amplitudes.
 
     Same result as :func:`pycmf.mol.bch.correlation_potential` for the
@@ -314,6 +396,11 @@ def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order
             (:func:`cached_quadrature`)
         naf : threshold of the natural auxiliary functions used in the
             factors (:func:`natural_aux`); None keeps the whole basis
+        split : treat the pairs with special orbitals (:func:`special_pairs`)
+            with explicit amplitudes; None (default): only when the smallest
+            |D| is below ``split_gap`` (non-Aufbau states with a non-negative
+            denominator, e.g. core holes).  Exact: the explicit amplitudes
+            enter the same factorised contractions as extra points.
 
     Returns:
         v, c0, rdm  as :func:`pycmf.mol.bch.correlation_potential`
@@ -337,7 +424,27 @@ def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order
 
     eia = [e[:o, None] - e[None, o:] for e, o in zip(mo_energy, nocc)]
     emin = min(-(eia[x].max() + eia[y].max()) for x, y in pairs) + shift
-    emax = max(-(eia[x].min() + eia[y].min()) for x, y in pairs) + shift
+    special = None
+    if split or (split is None and emin < split_gap):
+        special = special_pairs(mo_energy, nocc, ncore)
+        if not any(m.any() for m in special):
+            special = None
+    if special is not None:
+        if nchan == 1:
+            raise NotImplementedError('Laplace with non-negative denominators needs an '
+                                      'unrestricted reference.')
+        # the quadrature only has to cover the pairs without special orbitals
+        hi = [numpy.where(m, -numpy.inf, e).max() for e, m in zip(eia, special)]
+        lo = [numpy.where(m, numpy.inf, e).min() for e, m in zip(eia, special)]
+        emin = min(-(hi[x] + hi[y]) for x, y in pairs) + shift
+        emax = max(-(lo[x] + lo[y]) for x, y in pairs) + shift
+        log.debug('Laplace: %s special occupied-virtual pairs treated explicitly; '
+                  'quadrature on [%.3g, %.3g]', [int(m.sum()) for m in special], emin, emax)
+    else:
+        emax = max(-(eia[x].min() + eia[y].min()) for x, y in pairs) + shift
+    if emin <= 0:
+        raise ValueError('The Laplace quadrature needs a positive gap '
+                         '(min |D| = %.3g after the split).' % emin)
     tq, wq, err = cached_quadrature(quad, emin, emax, nquad, log)
     sq = -c_os * wq * numpy.exp(-shift * tq)
     naux = ints._bov(0).shape[0]
@@ -350,10 +457,16 @@ def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order
         naux = b[0].shape[0]
         log.debug('Laplace: %d of %d natural auxiliary functions (threshold %g)',
                   naux, naux_full, naf)
+    extra = None
+    if special is not None:
+        # exact integrals (full auxiliary basis), padded to the factor rank
+        extra = _explicit_points(bfull, eia, special, ncore, c_os, shift, naux)
     ex = []
     for s in range(nchan):
         x = numpy.exp(eia[s][None] * tq[:, None, None])
         x[:, :ncore[s]] = 0.
+        if special is not None:
+            x[:, special[s]] = 0.
         # products of these factors would underflow to subnormal numbers,
         # which slow BLAS down by orders of magnitude
         x[x < 1e-50] = 0.
@@ -373,8 +486,15 @@ def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order
     else:
         qblk = int(min(nquad, max(1, mem * .5 / (naux * (4 * ovmax + 2 * naux)))))
 
+    # explicit amplitudes (special pairs) enter as extra points of weight 1
+    nextra = 0 if extra is None else len(extra[0])
+    npt = nquad + nextra
+
     def facs(s, q0, q1):
-        # factors of points q0..q1 stacked as ((q1 - q0) * naux, o*v)
+        # factors of points q0..q1 stacked as ((q1 - q0) * naux, o*v);
+        # an extra point is always alone in its batch
+        if q0 >= nquad:
+            return extra[s][q0 - nquad]
         if stored is not None:
             return stored[s][q0 * naux:q1 * naux]
         return (b[s][None] * ex[s][q0:q1, None]).reshape((q1 - q0) * naux, -1)
@@ -382,10 +502,15 @@ def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order
     def fac(s, q):
         return facs(s, q, q + 1)
 
+    def weight_of(q):
+        return sq[q] if q < nquad else 1.
+
     def batches():
         for q0 in range(0, nquad, qblk):
             q1 = min(q0 + qblk, nquad)
             yield q0, q1, numpy.repeat(sq[q0:q1], naux)
+        for q in range(nquad, npt):
+            yield q, q + 1, numpy.ones(naux)
 
     # first order: m^Q_kl = sum_ia B^Q_ia t[ia,kl] and f_ia t[ia,jb]
     m = [None] * nchan
@@ -429,7 +554,8 @@ def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order
         ox, vx, oy, vy = nocc[x], nvir[x], nocc[y], nvir[y]
         foo = fock[x][:ox, :ox]
         fvv = fock[x][ox:, ox:]
-        for p in range(nquad):
+        for p in range(npt):
+            sp = weight_of(p)
             lp = fac(x, p).reshape(naux, ox, vx)
             rp = fac(y, p)
             lv = numpy.matmul(lp, fvv.T)
@@ -446,16 +572,16 @@ def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order
                 sr *= sw[:, None]
                 lib.dot(sr.T, lq, 1., yl, 1.)
                 sd = sr = lq = rq = None
-            c0 -= weight * sq[p] * numpy.dot(yr.ravel(), rp.ravel())
+            c0 -= weight * sp * numpy.dot(yr.ravel(), rp.ravel())
             yr = yr.reshape(naux, oy, vy)
             rp = rp.reshape(naux, oy, vy)
-            c1[y][:oy, :oy] += sq[p] * lib.einsum('Qjb,Qkb->jk', yr, rp)
-            c1[y][oy:, oy:] -= sq[p] * lib.einsum('Qjb,Qjd->bd', yr, rp)
+            c1[y][:oy, :oy] += sp * lib.einsum('Qjb,Qkb->jk', yr, rp)
+            c1[y][oy:, oy:] -= sp * lib.einsum('Qjb,Qjd->bd', yr, rp)
             yl = yl.reshape(naux, ox, vx)
-            c1[x][:ox, :ox] += sq[p] * lib.einsum('Qia,Qka->ik', yl, lv)
-            c1[x][ox:, ox:] += sq[p] * lib.einsum('Qia,Qic->ac', yl, lo)
-            r_occ[x] += sq[p] * lib.einsum('Qia,Qka->ik', yl, lp)
-            r_vir[x] += sq[p] * lib.einsum('Qia,Qic->ac', yl, lp)
+            c1[x][:ox, :ox] += sp * lib.einsum('Qia,Qka->ik', yl, lv)
+            c1[x][ox:, ox:] += sp * lib.einsum('Qia,Qic->ac', yl, lo)
+            r_occ[x] += sp * lib.einsum('Qia,Qka->ik', yl, lp)
+            r_vir[x] += sp * lib.einsum('Qia,Qic->ac', yl, lp)
 
     for s in range(nchan):
         o = nocc[s]

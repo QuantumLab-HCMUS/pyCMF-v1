@@ -170,6 +170,8 @@ class ROOBMP2(UOBMP2):
     def kernel(self):
         if self.occupation != 'aufbau':
             raise NotImplementedError('State following is not available for ROOBMP2.')
+        if self.solver == 'sgm':
+            raise NotImplementedError("solver='sgm' is not available for ROOBMP2 (own loop).")
         self._fno_nva = None
         self.dump_flags()
         (self.converged, self.e_tot, self.mo_energy, self.mo_coeff, self.mo_occ,
