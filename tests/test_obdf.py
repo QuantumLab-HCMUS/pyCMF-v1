@@ -1,3 +1,4 @@
+import numpy
 import pytest
 from pyscf import fci, scf
 from pyscf.tools import fcidump
@@ -103,3 +104,20 @@ def test_input_checks(lih, mf_cache):
         pycmf.OBDF(pycmf.OBMP2(mf_cache('h2o', 'rhf')), 2, 2)
     with pytest.raises(NotImplementedError):
         pycmf.OBDF(pycmf.OBDH(mf_cache('h2o', 'rhf', df=True)).run(), 2, 2)
+
+
+@pytest.mark.parametrize('spin', [0, 2])
+def test_sliced_active_potential(spin):
+    '''v[T_act] from the sliced active amplitudes equals the masked
+    full-space evaluation.'''
+    from pyscf import gto
+    from pycmf.downfold.obdf import OBDF
+    mol = gto.M(atom='N 0 0 0; N 0 0 1.25', basis='6-31g', spin=spin, verbose=0)
+    mf = (scf.RHF(mol) if spin == 0 else scf.UHF(mol)).density_fit().run()
+    mp = pycmf.OBMP2(mf).run()
+    a = OBDF(mp, 8, 10).build()
+    b = OBDF(mp, 8, 10)
+    b._active_potential = lambda *args: (None, None)
+    b.build()
+    assert abs(a.e_core - b.e_core) < 1e-10
+    assert abs(numpy.asarray(a.h1eff) - numpy.asarray(b.h1eff)).max() < 1e-10

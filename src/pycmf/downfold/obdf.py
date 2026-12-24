@@ -175,6 +175,8 @@ class OBDF(lib.StreamObject):
         finally:
             mp.laplace = laplace
         if v_act is None:
+            v_act, c0_act = self._active_potential(im, act, nocc, mo_coeff)
+        if v_act is None:
             occ_act, vir_act = [], []
             for s in range(nchan):
                 mask = numpy.zeros(mo_coeff[s].shape[1], dtype=bool)
@@ -213,6 +215,34 @@ class OBDF(lib.StreamObject):
         log.info('E_core = %.15g', e_core)
         log.timer('OBDF Hamiltonian', *cput0)
         return self
+
+    def _active_potential(self, im, act, nocc, mo_coeff):
+        '''v[T_act] from the amplitudes sliced to the active orbitals, when
+        these are the highest occupied and the lowest virtual orbitals of
+        every channel (the default active space): the cost is that of the
+        active amplitudes, not a second full-space potential.  Returns
+        (None, None) for other active spaces.'''
+        mp = self.mp
+        ncore_a, nva = [], []
+        for a, n, c in zip(act, nocc, mo_coeff):
+            no = int(numpy.count_nonzero(a < n))
+            nv = len(a) - no
+            if not numpy.array_equal(numpy.sort(a), numpy.arange(n - no, n + nv)):
+                return None, None
+            ncore_a.append(n - no)
+            nva.append(nv)
+        from pycmf.mol import active
+        blocks = []
+        for b in im.blocks:
+            x, y, t, same_spin = b[0], b[1], b[2], b[3]
+            if t.shape[0] != nocc[x] or t.shape[2] != nocc[y]:
+                return None, None
+            blocks.append((x, y, numpy.ascontiguousarray(
+                t[ncore_a[x]:, :nva[x], ncore_a[y]:, :nva[y]]), same_spin))
+        v_act, c0_act, _ = active.correlation_potential(
+            mp.ao2mo(), blocks, im.fock_hf, nocc, ncore_a, nva, mp.bch_order,
+            weight=mp._occ)
+        return v_act, c0_act
 
     def _ao2mo(self, mo_act):
         mp = self.mp
