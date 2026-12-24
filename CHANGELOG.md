@@ -9,6 +9,37 @@ and this project adheres to Semantic Versioning.
 
 Rewrite of the molecular methods on a common core, prepared for publication.
 
+### Changed (speed and memory, 24/12/2026)
+* OBMP2 family: the amplitudes of the previous cycle are released before the next build;
+  restricted c_ss = c_os shares one array for the same- and opposite-spin blocks; the
+  second-order BCH term works in chunks of the first occupied index (200 MB temporaries)
+  instead of full-size Fock-transformed copies; the DF first-order term reads the AO
+  three-index tensor once for both spin channels.  Energies unchanged to 1e-10 Eh;
+  C4H10/cc-pVDZ DF peak 350 -> 280 MB (RHF), 395 -> 339 MB (UHF).
+* OBDF: v[T_act] of the default active space from the sliced active amplitudes (one
+  full-space potential per build instead of two).
+* OO-DH: the naux v^2 B_vv factors are no longer stored (AO-driven contraction).
+* NOCI: the same-spin two-electron term of a determinant pair from one density
+  M = sum_i Q_i / sigma_i (n_occ-fold fewer J/K builds); small and zero singular values
+  are treated without division.
+* FNO: active-space first-order term, rotated DF factors, `fno_dv`, `fno_final_full`.
+
+### Fixed (24/12/2026)
+* MOM-UHF determinants (`excited.mom_excitation`, `mom_triplet`, `mom_configuration`) and
+  the `make_basis` workers dropped the density fitting of the reference: a DF ground state
+  was combined with exact-integral excited states.  They now share the DF object.
+* `roexcited.build_roobdf`, `build_ross_obdf`: core potential and (tu|vw) from exact AO
+  integrals and hcore without ECP, also on DF runs.  They now use the integrals of the
+  dressing (DF closed-shell RO-OBDF = OBDF to 1e-12 Eh).
+* KOBDF: the active-space potential follows the little-group rule of the full potential
+  when the frozen set or the active window cuts a degenerate level.
+* CI: the Python 3.9 job runs on ubuntu-24.04.
+
+### Added (NOCI configurations)
+* Multi-configuration NOCI bases: doubles, Ms = 1 triplets, core and charge-transfer
+  channels (`excited.mom_configuration`, `double_configurations`, `select_core_channels`,
+  `select_ct_channels`; `make_basis(configurations=..., include_gs=...)`).
+
 ### Fixed (frozen natural virtuals, OBMP2 family)
 * The frozen-virtual energy (`fno_correct=True`) used c E2(MP2) for amplitudes scaled by c.
   Through the second-order BCH term the OBMP2 functional gives c (2 - c) E2(MP2), so for
