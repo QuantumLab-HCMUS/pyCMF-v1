@@ -555,6 +555,26 @@ def _vext_full(mp, act):
     return v_ext, im.c0 - c0_act
 
 
+def _core_and_h2(mp, C, core, act):
+    '''Bare one-electron Hamiltonian (with ECP), HF potential of the doubly
+    occupied core and (tu|vw) of the active orbitals, from the integrals of
+    the OBMP2 object (density fitting when the dressing uses it).'''
+    hf = mp.get_hf()
+    mol = mp.mol
+    h1e = hf.get_hcore()
+    dmc = 2 * C[:, core] @ C[:, core].T
+    vj, vk = hf.get_jk(mol, dmc)
+    vhf = vj - .5 * vk
+    Ca = C[:, act]
+    n = len(act)
+    if mp.with_df is not None:
+        h2 = mp.with_df.ao2mo((Ca,) * 4, compact=False).reshape((n,) * 4)
+    else:
+        eri = getattr(mp._scf, '_eri', None)
+        h2 = ao2mo.restore(1, ao2mo.full(mol if eri is None else eri, Ca), n)
+    return h1e, dmc, vhf, h2
+
+
 def build_roobdf(mp, ncas, ncore_cas, shift=True):
     '''RO-OBDF Hamiltonian of a converged OBMP2 (closed shell), ROOBMP2 or
     ESROOBMP2 object.  Orbital order of mp: [closed | open | virtual].  Core =
@@ -573,10 +593,7 @@ def build_roobdf(mp, ncas, ncore_cas, shift=True):
         raise ValueError('The active space must contain all open orbitals.')
     v_ext, dc0 = _vext_full(mp, act)
     vbar = sum(v_ext) / len(v_ext) if len(v_ext) == 2 else v_ext[0]
-    h1e = mol.intor('int1e_kin') + mol.intor('int1e_nuc')
-    dmc = 2 * C[:, core] @ C[:, core].T
-    vj, vk = scf.hf.get_jk(mol, dmc)
-    vhf = vj - .5 * vk
+    h1e, dmc, vhf, h2 = _core_and_h2(mp, C, core, act)
     e_core = numpy.einsum('ij,ji->', dmc, h1e + .5 * vhf) + mol.energy_nuc() + dc0
     e_core += 2 * numpy.trace(vbar[numpy.ix_(core, core)])
     opn = numpy.arange(nclosed, nocc[0])
@@ -588,7 +605,7 @@ def build_roobdf(mp, ncas, ncore_cas, shift=True):
     H.delta = delta
     Ca = C[:, act]
     H.h1 = Ca.T @ (h1e + vhf) @ Ca + vbar[numpy.ix_(act, act)]
-    H.h2 = ao2mo.restore(1, ao2mo.full(mol, Ca), ncas)
+    H.h2 = h2
     H.ncas = ncas
     H.mo_act = Ca
     occ = numpy.zeros(ncas)
@@ -634,10 +651,7 @@ def build_ross_obdf(r, ncas, ncore_cas):
     core = numpy.arange(ncore_cas)
     act = numpy.concatenate([numpy.arange(ncore_cas, c), [p, q],
                              numpy.arange(q + 1, q + 1 + nvir_act)]).astype(int)
-    h1e = mol.intor('int1e_kin') + mol.intor('int1e_nuc')
-    dmc = 2 * C[:, core] @ C[:, core].T
-    vj, vk = scf.hf.get_jk(mol, dmc)
-    vhf = vj - .5 * vk
+    h1e, dmc, vhf, h2 = _core_and_h2(r.mp, C, core, act)
     e_hf_core = numpy.einsum('ij,ji->', dmc, h1e + .5 * vhf) + mol.energy_nuc()
     Ca = C[:, act]
     fcore = Ca.T @ (h1e + vhf) @ Ca
@@ -652,7 +666,7 @@ def build_ross_obdf(r, ncas, ncore_cas):
         h1 = h1 + _W[d] * (fcore + vbar[numpy.ix_(act, act)])
     H = ActiveHam()
     H.e_core, H.h1, H.ncas = e_core, h1, ncas
-    H.h2 = ao2mo.restore(1, ao2mo.full(mol, Ca), ncas)
+    H.h2 = h2
     H.mo_act = Ca
     occ = numpy.zeros(ncas)
     occ[:c - ncore_cas] = 2

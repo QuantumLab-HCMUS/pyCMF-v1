@@ -177,3 +177,16 @@ def test_lccd(water):
     amp = r.mp._t_last[0][0, 1]
     c = r.ncore
     assert amp[c, 0, c, 0] == 0. and abs(amp).max() < .1
+
+
+def test_roobdf_density_fitting_matches_obdf():
+    '''With density fitting the RO-OBDF Hamiltonian uses the integrals of the
+    dressing: closed shell, it is the OBDF Hamiltonian.'''
+    from pycmf.downfold.obdf import OBDF
+    mol = gto.M(atom=WATER, basis='cc-pvdz', verbose=0)
+    mf = scf.RHF(mol).density_fit().run(conv_tol=1e-11)
+    g = pycmf.OBMP2(mf).run()
+    e_ro = solve_cas(build_roobdf(g, 6, 2), 0, nroots=1)[0][0]
+    e = OBDF(g, 6, 6).kernel()
+    e = e[0] if isinstance(e, tuple) else e
+    assert abs(e_ro - e) < 1e-9
