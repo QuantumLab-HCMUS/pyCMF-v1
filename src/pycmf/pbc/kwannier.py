@@ -177,7 +177,8 @@ def k_to_r_one_body(op_k, V_k, kpts, R_phys, lattice_bohr):
     Args:
         op_k : (nk, n, n) operator in Bloch eigenstates (e.g. Fock matrix)
         V_k : (nk, n, n) rotation from Bloch to Wannier
-        kpts : (nk, 3) k-points in fractional coordinates
+        kpts : (nk, 3) Cartesian k-points in 1/Bohr (as ``cell.make_kpts``);
+            the phase is exp(i k.R) with R in Bohr
         R_phys : list of (R1, R2, R3) in direct lattice vector units
         lattice_bohr : (3, 3) lattice vectors in Bohr
 
@@ -201,7 +202,7 @@ def k_to_r_two_body(h2_k, V_k, kpts, kconserv, R_phys, lattice_bohr):
     Args:
         h2_k : (nk, nk, nk, n, n, n, n) active two-electron integrals
         V_k : (nk, n, n) Wannier rotation
-        kpts : (nk, 3) fractional k-points
+        kpts : (nk, 3) Cartesian k-points (1/Bohr), as in k_to_r_one_body
         kconserv : (nk, nk, nk) momentum conservation array
         R_phys, lattice_bohr : as in k_to_r_one_body
 

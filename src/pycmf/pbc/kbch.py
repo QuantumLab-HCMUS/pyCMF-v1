@@ -418,17 +418,19 @@ def _singles_term(c1, ints, sym, y1_ibz, e_o, e_v, occ, vir, coef, shift, exchan
     my_ki = mpi.split(range(nk))
     out = []
     for i_ibz, kj in enumerate(sym.ibz2bz):
-        row_j = ints.row(kj)
+        # only the blocks (ki,ki), (kj,kj), (ki,kj), (kj,ki) are used: read
+        # them one by one instead of whole rows (out-of-core and single
+        # precision rows convert every block of a row)
+        l_jj = ints.ov(kj, kj)
         acc = numpy.zeros((len(occ[kj]), len(vir[kj])), dtype=numpy.complex128)
         for ki in my_ki:
-            row_i = ints.row(ki)
-            g = _ovov(row_i[ki], row_j[kj], 1. / nk)
+            g = _ovov(ints.ov(ki, ki), l_jj, 1. / nk)
             if g.size == 0:
                 continue
             e = _denominator(e_o[ki][:, None] - e_v[ki], e_o[kj][:, None] - e_v[kj], shift)
             tb = a1 * (g / e)
             if exchange:
-                gx = _ovov(row_i[kj], row_j[ki], 1. / nk)
+                gx = _ovov(ints.ov(ki, kj), ints.ov(kj, ki), 1. / nk)
                 tb -= b1 * (gx.transpose(0, 3, 2, 1) / e)
             no_i, nv_a, no_j, nv_b = tb.shape
             # tb is conj(tbar) here

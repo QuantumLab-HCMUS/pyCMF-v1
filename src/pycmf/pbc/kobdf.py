@@ -201,11 +201,13 @@ class KOBDF(lib.StreamObject):
             raise ValueError('The active bands hold %d electrons, not nelecas = %d.'
                              % (2 * numpy.count_nonzero(act0 < nocc0), self.nelecas))
         core0 = numpy.setdiff1d(numpy.arange(nocc0), act0)
+        self._act_cuts_level = False
         for k, e in enumerate(mo_energy):
             inact = numpy.setdiff1d(numpy.arange(e.size), act0)
             if len(inact) and len(act0) and abs(e[act0, None] - e[inact]).min() < 1e-6:
                 log.warn('KOBDF: an active band is degenerate with an inactive one at '
                          'k-point %d: the active space is not uniquely defined.', k)
+                self._act_cuts_level = True
                 break
         nk = len(nocc)
         return [core0] * nk, [act0] * nk
@@ -242,7 +244,9 @@ class KOBDF(lib.StreamObject):
         s1e = mp._overlap()
         v_act, c0_act, _ = kbch.correlation_potential(
             ints, sym, mp._kconserv(), e_bz, mo_bz, s1e, im.fock_hf, occ_act, vir_act,
-            mp.c_os, mp.c_ss, mp.level_shift, mp.bch_order, log)
+            mp.c_os, mp.c_ss, mp.level_shift, mp.bch_order, log,
+            little_group=(mp.little_group and not mp._cache.get('frozen_cuts_level', False)
+                          and not getattr(self, '_act_cuts_level', False)))
         v_ext = sym.expand_matrix([v - va for v, va in zip(im.v, v_act)])
         ints._rows = {}
         ints._h5 = None
