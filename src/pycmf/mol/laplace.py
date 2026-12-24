@@ -126,6 +126,22 @@ def _quad_remez(t, w, r, k, maxiter=20):
     return best
 
 
+# number of least-squares starts tried before the exchange is given up
+_QUAD_NSTART = 8
+
+
+def _quad_equioscillates(t, w, r, k, rtol=1e-2):
+    '''Whether the error has 2k+1 alternating extrema of equal size (the
+    minimax solution has been reached).'''
+    if not (w > 0).all():
+        return False
+    xa, emax = _quad_extrema(t, w, r, k)
+    if len(xa) != 2 * k + 1:
+        return False
+    e = abs(_quad_resid(t, w, xa))
+    return e.min() >= (1 - rtol) * emax
+
+
 def laplace_quadrature(xmin, xmax, n):
     '''Exponents t and weights w with sum_k w_k exp(-x t_k) ~ 1/x on [xmin, xmax].
 
@@ -133,10 +149,13 @@ def laplace_quadrature(xmin, xmax, n):
     norm.  The fit is done on [1, R], R = xmax/xmin, and scaled.  First the
     exponents are fitted by least squares with the weights eliminated
     (variable projection, the weights being the linear least-squares
-    solution for given exponents), starting from the best of a few
-    logarithmically spaced (trapezoid-rule) sets of exponents; then a Remez
-    exchange moves the result to the minimax solution, in which the error
-    equioscillates at 2n+1 points.  For R = 42 the max relative error with
+    solution for given exponents), starting from logarithmically spaced
+    (trapezoid-rule) sets of exponents; then a Remez exchange moves the
+    result to the minimax solution, in which the error equioscillates at
+    2n+1 points.  The exchange converges only from a least-squares fit that
+    already alternates often enough, which depends on R and on rounding, so
+    up to ``_QUAD_NSTART`` starts (best first) are tried until the error
+    equioscillates.  For R = 42 the max relative error with
     6, 8 and 10 points is 9e-5, 2e-6 and 5e-8 (the former plain least-squares
     fit: 2e-4, 3e-5 and 8e-6).  Without positive weights or when the
     exchange fails, the least-squares result is kept.
@@ -147,29 +166,40 @@ def laplace_quadrature(xmin, xmax, n):
     if xmin <= 0:
         raise ValueError('The Laplace quadrature needs a positive gap.')
     r = max(xmax / xmin, 1. + 1e-8)
-    x = numpy.exp(numpy.linspace(0, numpy.log(r), 60 * n + 100))
 
-    def resid(lt):
-        t = numpy.exp(numpy.clip(lt, -60., 60.))
-        return _quad_resid(t, _quad_weights(t, x), x)
+    def fit(rr):
+        '''Least squares from the best few trapezoid starts, then Remez.'''
+        xx = numpy.exp(numpy.linspace(0, numpy.log(rr), 60 * n + 100))
 
-    start = None
-    for a in (.02, .05, .1, .2, .4):
-        for b in (1., 2., 4., 8., 16.):
-            lt = numpy.linspace(numpy.log(a / r), numpy.log(b), n)
-            e = abs(resid(lt)).max()
-            if start is None or e < start[0]:
-                start = (e, lt)
-    lt = least_squares(resid, start[1], method='lm', xtol=1e-15, ftol=1e-15, gtol=1e-15,
-                       max_nfev=300 * n).x
-    t = numpy.exp(numpy.clip(lt, -60., 60.))
-    w = _quad_weights(t, x)
-    xf = numpy.exp(numpy.linspace(0, numpy.log(r), 4000))
-    best = (abs(_quad_resid(t, w, xf)).max(), t, w)
-    if (w > 0).all():
-        rem = _quad_remez(t, w, r, n)
-        if rem is not None and rem[0] < best[0]:
-            best = rem
+        def res(lt):
+            tt = numpy.exp(numpy.clip(lt, -60., 60.))
+            return _quad_resid(tt, _quad_weights(tt, xx), xx)
+
+        starts = []
+        for a in (.02, .05, .1, .2, .4):
+            for b in (1., 2., 4., 8., 16.):
+                lt = numpy.linspace(numpy.log(a / rr), numpy.log(b), n)
+                starts.append((abs(res(lt)).max(), lt))
+        starts.sort(key=lambda z: z[0])
+        xf = numpy.exp(numpy.linspace(0, numpy.log(rr), 4000))
+        out = None
+        for _, lt0 in starts[:_QUAD_NSTART]:
+            lt = least_squares(res, lt0, method='lm', xtol=1e-15, ftol=1e-15, gtol=1e-15,
+                               max_nfev=300 * n).x
+            tt = numpy.exp(numpy.clip(lt, -60., 60.))
+            ww = _quad_weights(tt, xx)
+            cand = (abs(_quad_resid(tt, ww, xf)).max(), tt, ww)
+            if (ww > 0).all():
+                rem = _quad_remez(tt, ww, rr, n)
+                if rem is not None and rem[0] < cand[0]:
+                    cand = rem
+            if out is None or cand[0] < out[0]:
+                out = cand
+            if _quad_equioscillates(out[1], out[2], rr, n):
+                break
+        return out
+
+    best = fit(r)
     err, t, w = best
     order = numpy.argsort(t)
     return t[order] / xmin, w[order] / xmin, err
