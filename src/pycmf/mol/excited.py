@@ -241,3 +241,268 @@ def ziegler(mf_gs, channels, method=None, gs=None, **kwargs):
                      '(<S^2> = %.3f)', hole, particle, rec['spin_square_triplet'])
         records.append(rec)
     return gs, records
+
+
+# ---------------------------------------------------------------------------
+# General configurations: doubles, spin flips, core holes, charge transfer
+# ---------------------------------------------------------------------------
+
+_SPIN = {'a': 0, 'b': 1, 0: 0, 1: 1}
+
+
+def _moves(moves):
+    '''Normalize ``moves`` to a tuple of (hole, hole_spin, particle, particle_spin).
+
+    Each move is (hole, particle, spin) for a same-spin excitation or
+    (hole, hole_spin, particle, particle_spin); spins are 0/1 or 'a'/'b'.'''
+    out = []
+    for m in moves:
+        if len(m) == 3:
+            h, p, s = m
+            hs = ps = s
+        elif len(m) == 4:
+            h, hs, p, ps = m
+        else:
+            raise ValueError('A move is (hole, particle, spin) or '
+                             '(hole, hole_spin, particle, particle_spin): %r' % (m,))
+        if hs not in _SPIN or ps not in _SPIN:
+            raise ValueError('Spin must be 0, 1, "a" or "b": %r' % (m,))
+        out.append((int(h), _SPIN[hs], int(p), _SPIN[ps]))
+    if not out:
+        raise ValueError('No moves given.')
+    return tuple(out)
+
+
+def configuration_label(moves):
+    '''Label of a configuration.  A single same-spin excitation keeps the label
+    of :func:`channel_label` (``h4_p5_a``); any other configuration is labelled
+    by its holes and particles with their spins, e.g. ``h4a_h4b_p5a_p5b`` for
+    the closed-shell double 4^2 -> 5^2 and ``h4b_p5a`` for the Ms = 1 triplet.'''
+    mv = _moves(moves)
+    if len(mv) == 1 and mv[0][1] == mv[0][3]:
+        return channel_label(mv[0][0], mv[0][2], mv[0][1])
+    holes = sorted((h, hs) for h, hs, _, _ in mv)
+    parts = sorted((p, ps) for _, _, p, ps in mv)
+    return '_'.join(['h%d%s' % (h, 'ab'[s]) for h, s in holes]
+                    + ['p%d%s' % (p, 'ab'[s]) for p, s in parts])
+
+
+def configuration_occupation(mf_gs, moves):
+    '''Occupation numbers (2, nmo) of ``mf_gs`` after the ``moves`` and the
+    change of 2 Ms.  Raises ValueError if a hole is empty or a particle is
+    already occupied at the time of its move.'''
+    mf_gs = _uhf(mf_gs)
+    occ = numpy.array(mf_gs.mo_occ, copy=True)
+    nmo = occ.shape[1]
+    dspin = 0
+    for h, hs, p, ps in _moves(moves):
+        if not (0 <= h < nmo and 0 <= p < nmo):
+            raise ValueError('Orbital index outside 0..%d' % (nmo - 1))
+        if occ[hs, h] < .5:
+            raise ValueError('hole %d (spin %d) is empty' % (h, hs))
+        occ[hs, h] = 0
+        if occ[ps, p] > .5:
+            raise ValueError('particle %d (spin %d) is already occupied' % (p, ps))
+        occ[ps, p] = 1
+        dspin += (1 - 2 * ps) - (1 - 2 * hs)
+    return occ, dspin
+
+
+def mom_configuration(mf_gs, moves, conv_tol=None, max_cycle=None):
+    '''MOM-UHF solution of an arbitrary configuration of ``mf_gs``.
+
+    Generalizes :func:`mom_excitation` (one same-spin move) and
+    :func:`mom_triplet` (one beta -> alpha move) to several moves, e.g. the
+    closed-shell double excitation i^2 -> a^2::
+
+        mom_configuration(mf_gs, [(i, a, 0), (i, a, 1)])
+
+    Args:
+        mf_gs : converged HF of the reference (RHF or UHF); not modified
+        moves : list of (hole, particle, spin) or
+            (hole, hole_spin, particle, particle_spin); applied in order,
+            spins 0/1 or 'a'/'b'
+    Returns:
+        the MOM-UHF object; its molecule is a copy of ``mf_gs.mol`` with the
+        new spin when Ms changes.  A warning is printed if it did not converge.
+    '''
+    mf_gs = _uhf(mf_gs)
+    mo_coeff = numpy.asarray(mf_gs.mo_coeff)
+    occ, dspin = configuration_occupation(mf_gs, moves)
+    mol = mf_gs.mol
+    if dspin:
+        mol = mol.copy()
+        mol.spin = mf_gs.mol.spin + dspin
+        mol.build(False, False)
+    mf = scf.addons.mom_occ(scf.UHF(mol), mo_coeff, occ)
+    mf.conv_tol = mf_gs.conv_tol if conv_tol is None else conv_tol
+    mf.max_cycle = mf_gs.max_cycle if max_cycle is None else max_cycle
+    mf.verbose = mf_gs.verbose
+    mf.kernel(mf.make_rdm1(mo_coeff, occ))
+    if not mf.converged:
+        logger.warn(mf, 'MOM-UHF for %s not converged', configuration_label(moves))
+    return mf
+
+
+def single_configurations(channels, spins=(0, 1)):
+    '''Same-spin single excitations of ``channels`` (from :func:`select_channels`)
+    as configurations (label, moves); labels as :func:`channel_label`.'''
+    return [(channel_label(int(c[0]), int(c[1]), s), ((int(c[0]), s, int(c[1]), s),))
+            for c in channels for s in spins]
+
+
+def triplet_configurations(channels):
+    '''Ms = 1 triplets (beta electron of the hole -> alpha particle) of
+    ``channels`` as configurations (label, moves).  All have Ms = 1: they form
+    a NOCI basis of their own, without the ground state.'''
+    out = []
+    for c in channels:
+        mv = ((int(c[0]), 1, int(c[1]), 0),)
+        out.append((configuration_label(mv), mv))
+    return out
+
+
+def double_configurations(mf_gs, channels, open_shell=False):
+    '''Double excitations of a closed-shell reference built from ``channels``.
+
+    Every channel i -> a gives the closed-shell double i^2 -> a^2 (one
+    determinant, a singlet).  With ``open_shell=True`` every pair of channels
+    (i -> a, j -> b) with i != j and a != b also gives the four Ms = 0
+    determinants (i->a alpha, j->b beta), (i->a beta, j->b alpha),
+    (i->b alpha, j->a beta), (i->b beta, j->a alpha); NOCI combines them into
+    the singlets, triplets and quintet of the open-shell double.  Pairs that
+    share a hole or a particle give the doubles i^2 -> a b and i j -> a^2 (two
+    determinants each).
+
+    Args:
+        mf_gs : closed-shell HF of the reference (for the orbital energies)
+        channels : list of (hole, particle) or (hole, particle, gap)
+    Returns:
+        list of (label, moves, gap): gap = sum of HF orbital gaps (Hartree);
+        sorted by gap.  Duplicates are removed.
+    '''
+    mf = _uhf(mf_gs)
+    e = numpy.asarray(mf.mo_energy).mean(axis=0)
+    chans = [(int(c[0]), int(c[1])) for c in channels]
+    configs = {}
+
+    def add(mv):
+        lab = configuration_label(mv)
+        if lab not in configs:
+            gap = sum(e[p] - e[h] for h, _, p, _ in _moves(mv))
+            configs[lab] = (lab, _moves(mv), float(gap))
+
+    for i, a in chans:
+        add([(i, a, 0), (i, a, 1)])
+    if open_shell:
+        for n, (i, a) in enumerate(chans):
+            for j, b in chans[n + 1:]:
+                if (i, a) == (j, b):
+                    continue
+                if i == j and a == b:
+                    continue
+                if i == j:      # i^2 -> a b
+                    add([(i, a, 0), (i, b, 1)])
+                    add([(i, b, 0), (i, a, 1)])
+                elif a == b:    # i j -> a^2
+                    add([(i, a, 0), (j, a, 1)])
+                    add([(j, a, 0), (i, a, 1)])
+                else:
+                    add([(i, a, 0), (j, b, 1)])
+                    add([(i, a, 1), (j, b, 0)])
+                    add([(i, b, 0), (j, a, 1)])
+                    add([(i, b, 1), (j, a, 0)])
+    return sorted(configs.values(), key=lambda c: (c[2], c[0]))
+
+
+def _ao_weights(mol, coeff, atoms):
+    '''Lowdin weight of each column of ``coeff`` on the AOs of ``atoms``.'''
+    import scipy.linalg
+    s = mol.intor_symmetric('int1e_ovlp')
+    x = scipy.linalg.sqrtm(s).real.dot(coeff)
+    idx = [i for i, lab in enumerate(mol.ao_labels(fmt=False)) if lab[0] in set(atoms)]
+    return numpy.einsum('pi,pi->i', x[idx], x[idx])
+
+
+def _atom_ids(mol, atoms):
+    '''Atom indices from indices or element symbols (all atoms of that element).'''
+    out = []
+    for a in atoms:
+        if isinstance(a, str):
+            ids = [k for k in range(mol.natm) if mol.atom_pure_symbol(k).lower() == a.lower()]
+            if not ids:
+                raise ValueError('No atom %r in the molecule' % a)
+            out.extend(ids)
+        else:
+            out.append(int(a))
+    return sorted(set(out))
+
+
+def select_core_channels(mf_gs, atoms, nvirt=8, ncore_per_atom=1, min_weight=.9):
+    '''Core excitations (XAS channels): core hole on ``atoms`` -> low virtuals.
+
+    The core orbitals of each atom are the ``ncore_per_atom`` lowest occupied
+    orbitals with Lowdin weight >= ``min_weight`` on that atom (1s for
+    ncore_per_atom = 1; for symmetry-equivalent atoms the canonical core
+    orbitals are delocalized and are then taken from the combined weight).
+
+    MOM keeps the hole at the HF level; the correlated re-optimization uses
+    IMOM in :func:`pycmf.mol.noci.make_basis`.  The valence excitations are
+    left out (core-valence separation): a NOCI basis of the ground state and
+    these channels gives the core-excited states and their transition moments
+    from the ground state.
+
+    Returns:
+        list of (hole, particle, gap in Hartree) sorted by gap, as
+        :func:`select_channels`
+    '''
+    mf = _uhf(mf_gs)
+    mol = mf.mol
+    e = numpy.asarray(mf.mo_energy)
+    occ = numpy.asarray(mf.mo_occ)
+    occidx = numpy.where(numpy.all(occ > .5, axis=0))[0]
+    viridx = numpy.where(numpy.all(occ < .5, axis=0))[0]
+    ids = _atom_ids(mol, atoms)
+    c = numpy.asarray(mf.mo_coeff)[0]
+    w = _ao_weights(mol, c[:, occidx], ids)
+    core = [int(i) for i, wi in zip(occidx, w) if wi >= min_weight]
+    core = sorted(core, key=lambda i: e[0, i])[:ncore_per_atom * len(ids)]
+    if not core:
+        raise ValueError('No occupied orbital with weight >= %g on atoms %s'
+                         % (min_weight, ids))
+    chans = [(i, int(a), float(numpy.mean(e[:, a] - e[:, i])))
+             for i in core for a in viridx[:nvirt]]
+    chans.sort(key=lambda ch: (ch[2], ch[0], ch[1]))
+    return chans
+
+
+def select_ct_channels(mf_gs, donor, acceptor, nchannels=None, min_weight=.8,
+                       both_directions=False):
+    '''Charge-transfer single excitations: hole on ``donor``, particle on
+    ``acceptor``.
+
+    ``donor`` and ``acceptor`` are lists of atom indices or element symbols.
+    A channel i -> a is kept if the Lowdin weight of i on the donor and of a
+    on the acceptor are both >= ``min_weight``.  With ``both_directions`` the
+    acceptor -> donor channels are added.  Ordered by the HF orbital gap as
+    :func:`select_channels`.
+
+    Returns:
+        list of (hole, particle, gap in Hartree)
+    '''
+    mf = _uhf(mf_gs)
+    mol = mf.mol
+    d, a = _atom_ids(mol, donor), _atom_ids(mol, acceptor)
+    if set(d) & set(a):
+        raise ValueError('donor and acceptor share atoms %s' % sorted(set(d) & set(a)))
+    c = numpy.asarray(mf.mo_coeff)[0]
+    wd, wa = _ao_weights(mol, c, d), _ao_weights(mol, c, a)
+    keep = []
+    for h, p, gap in select_channels(mf_gs):
+        if wd[h] >= min_weight and wa[p] >= min_weight:
+            keep.append((h, p, gap))
+        elif both_directions and wa[h] >= min_weight and wd[p] >= min_weight:
+            keep.append((h, p, gap))
+    if nchannels is not None:
+        keep = keep[:nchannels]
+    return keep

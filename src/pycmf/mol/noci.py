@@ -121,7 +121,7 @@ class Determinant:
 
 
 def make_basis(mf_gs, channels, method=None, spins=(0, 1), skip_unconverged=True,
-               accept_grad=1e-5, nproc=1, **kwargs):
+               accept_grad=1e-5, nproc=1, configurations=None, include_gs=True, **kwargs):
     '''Ground state and state-specific excited states for NOCI.
 
     Args:
@@ -152,6 +152,17 @@ def make_basis(mf_gs, channels, method=None, spins=(0, 1), skip_unconverged=True
             excited states are returned as :class:`Determinant` objects (the
             ground state stays a pyCMF object), and ``method`` and ``kwargs``
             must be picklable (a class or ``functools.partial`` of one).
+        configurations : extra configurations (label, moves) or
+            (label, moves, gap), e.g. from
+            :func:`pycmf.mol.excited.double_configurations` or
+            :func:`pycmf.mol.excited.triplet_configurations`; ``moves`` as in
+            :func:`pycmf.mol.excited.mom_configuration`.  They follow the
+            single excitations of ``channels`` (pass ``channels=[]`` for
+            configurations only).  All determinants of one NOCI must have
+            the same Ms.
+        include_gs : put the correlated ground state first (default).  Use
+            False for a basis with another Ms than the reference, such as
+            Ms = 1 triplets; the ground state is then not computed.
         kwargs : attributes of the correlated objects.  The defaults here are
             tighter than those of the methods: ``conv_tol=1e-10``,
             ``conv_tol_grad=1e-7``, ``max_cycle=1000``.  The diagonal of the
@@ -174,17 +185,22 @@ def make_basis(mf_gs, channels, method=None, spins=(0, 1), skip_unconverged=True
         from pycmf.mol.obmp2 import OBMP2 as method
     kwargs = dict(dict(conv_tol=1e-10, conv_tol_grad=1e-7, max_cycle=1000), **kwargs)
     log = logger.new_logger(mf_gs)
-    gs = method(mf_gs, **kwargs).run()
-    if not gs.converged:
-        raise RuntimeError('The ground state did not converge.')
-    tasks = [(ch[0], ch[1], spin) for ch in channels for spin in spins]
+    labels, states = [], []
+    if include_gs:
+        gs = method(mf_gs, **kwargs).run()
+        if not gs.converged:
+            raise RuntimeError('The ground state did not converge.')
+        labels, states = ['GS'], [gs]
+    tasks = excited.single_configurations(channels, spins)
+    tasks += [(c[0], excited._moves(c[1])) for c in (configurations or [])]
+    if len({t[0] for t in tasks}) != len(tasks):
+        raise ValueError('Duplicate configuration labels.')
     if nproc is None or nproc <= 1 or len(tasks) <= 1:
-        results = [_excited_branch(mf_gs, h, p, s, method, kwargs, accept_grad)
-                   for h, p, s in tasks]
+        results = [_excited_branch(mf_gs, task, method, kwargs, accept_grad)
+                   for task in tasks]
     else:
         results = _parallel_branches(mf_gs, tasks, method, kwargs, accept_grad, nproc)
 
-    labels, states = ['GS'], [gs]
     report = make_basis.report = []
     failed = make_basis.failed = []
     for state, rec in results:
@@ -213,14 +229,19 @@ def make_basis(mf_gs, channels, method=None, spins=(0, 1), skip_unconverged=True
     return labels, states
 
 
-def _excited_branch(mf_gs, hole, particle, spin, method, kwargs, accept_grad):
-    '''One state-specific excited state; returns (state or None, record).'''
+def _excited_branch(mf_gs, task, method, kwargs, accept_grad):
+    '''One state-specific excited state of the configuration task = (label,
+    moves); returns (state or None, record).'''
     from pycmf.core import occupation
-    label = excited.channel_label(hole, particle, spin)
+    label, moves = task
     rec = dict(label=label, status='failed', e_tot=numpy.nan, grad=numpy.nan, lost=None,
                mom_converged=False, error='')
     try:
-        mf_es = excited.mom_excitation(mf_gs, hole, particle, spin)
+        if len(moves) == 1 and moves[0][1] == moves[0][3]:
+            hole, spin, particle, _ = moves[0]
+            mf_es = excited.mom_excitation(mf_gs, hole, particle, spin)
+        else:
+            mf_es = excited.mom_configuration(mf_gs, moves)
         rec['mom_converged'] = bool(mf_es.converged)
         es = method(mf_es, occupation='imom', **kwargs).run()
     except (ValueError, numpy.linalg.LinAlgError, FloatingPointError) as err:
@@ -258,7 +279,7 @@ def _branch_worker(payload):
     mf.mo_coeff, mf.mo_occ, mf.mo_energy = mo
     mf.conv_tol, mf.max_cycle = conv
     mf.converged = True
-    state, rec = _excited_branch(mf, *task, method, kwargs, accept_grad)
+    state, rec = _excited_branch(mf, task, method, kwargs, accept_grad)
     if state is not None:
         state = Determinant.from_state(state, rec['label'])
         state.converged = rec['status'] == 'converged'
@@ -310,7 +331,7 @@ def _parallel_branches(mf_gs, tasks, method, kwargs, accept_grad, nproc):
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if proc.returncode != 0:
             raise RuntimeError('make_basis worker for %s failed:\n%s'
-                               % (excited.channel_label(*task),
+                               % (task[0],
                                   proc.stderr.decode(errors='replace')[-2000:]))
         return pickle.loads(proc.stdout)
 

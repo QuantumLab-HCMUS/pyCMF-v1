@@ -11,6 +11,8 @@ from pycmf.mol import excited, noci
 from pycmf.properties import transition
 from fci_reference import FCISpace
 
+TASK_4_5_A = ('h4_p5_a', ((4, 0, 5, 0),))
+
 pytestmark = pytest.mark.filterwarnings('ignore::pycmf.core.status.ExperimentalWarning')
 
 H2O_CC3 = '''O 0.0000000000 0.0000000000 -0.0699025580
@@ -197,11 +199,11 @@ def test_make_basis_accept_grad(small):
     from pycmf.mol.obmp2 import OBMP2
     mol, mf, labels, states = small
     kw = dict(conv_tol=1e-10, conv_tol_grad=1e-12, max_cycle=4)
-    es, rec = noci._excited_branch(mf, 4, 5, 0, OBMP2, kw, None)
+    es, rec = noci._excited_branch(mf, TASK_4_5_A, OBMP2, kw, None)
     assert rec['status'] == 'not converged' and 0 < rec['grad'] < 1e-2
-    es, rec = noci._excited_branch(mf, 4, 5, 0, OBMP2, kw, 2 * rec['grad'])
+    es, rec = noci._excited_branch(mf, TASK_4_5_A, OBMP2, kw, 2 * rec['grad'])
     assert rec['status'] == 'loose'
-    es, rec = noci._excited_branch(mf, 4, 5, 0, OBMP2, kw, .5 * rec['grad'])
+    es, rec = noci._excited_branch(mf, TASK_4_5_A, OBMP2, kw, .5 * rec['grad'])
     assert rec['status'] == 'not converged'
 
 
