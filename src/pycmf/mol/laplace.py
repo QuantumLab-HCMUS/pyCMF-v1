@@ -495,8 +495,9 @@ def os_lagrangian(b, mo_energy, nocc, c_os=1., nquad=10, verbose=None, quad=None
     is a single sum over the points: O(n_q N_aux^2 o v + n_q N_aux o v (o + v)).
 
     Args:
-        b : per spin, a dict of density-fitted factors 'oo', 'ov', 'vv' of
-            shape (naux, p, q) (:class:`pycmf.mol.oodh._Blocks`)
+        b : per spin, a dict of density-fitted factors 'oo', 'ov' of shape
+            (naux, p, q) and 'vv' or the function 'vv_dot' (y -> sum_Qa
+            B^Q_ca y^Q_ka) (:class:`pycmf.mol.oodh._Blocks`)
         mo_energy : semicanonical orbital energies per spin
         nocc : occupied orbitals per spin
         verbose : a :class:`pyscf.lib.logger.Logger` or a verbosity level
@@ -515,8 +516,7 @@ def os_lagrangian(b, mo_energy, nocc, c_os=1., nquad=10, verbose=None, quad=None
         ncore = [0, 0]
     b_all, nocc_all = b, list(nocc)
     if any(ncore):
-        b = [{'ov': x['ov'][:, c:], 'oo': x['oo'][:, c:, c:], 'vv': x['vv']}
-             for x, c in zip(b, ncore)]
+        b = [dict(x, ov=x['ov'][:, c:], oo=x['oo'][:, c:, c:]) for x, c in zip(b, ncore)]
         mo_energy = [e[c:] for e, c in zip(mo_energy, ncore)]
         nocc = [n - c for n, c in zip(nocc, ncore)]
     if isinstance(verbose, logger.Logger):
@@ -568,8 +568,12 @@ def os_lagrangian(b, mo_energy, nocc, c_os=1., nquad=10, verbose=None, quad=None
     for s in range(2):
         no, nv = eo[s].size, ev[s].size
         # w1[c,k] = 2 sum_Qa B_Q,ca Y_Q,ka ;  w2[c,k] = 2 sum_Qi B_Q,ik Y_Q,ic
-        w1 = lib.dot(b[s]['vv'].transpose(1, 0, 2).reshape(nv, -1),
-                     y[s].transpose(0, 2, 1).reshape(-1, no))
+        if 'vv' in b[s]:
+            w1 = lib.dot(b[s]['vv'].transpose(1, 0, 2).reshape(nv, -1),
+                         y[s].transpose(0, 2, 1).reshape(-1, no))
+        else:
+            # through the AO integrals, without the naux v^2 factors
+            w1 = b[s]['vv_dot'](y[s])
         w2 = lib.dot(y[s].transpose(2, 0, 1).reshape(nv, -1), b[s]['oo'].reshape(-1, no))
         w[s][:] = 2 * c_os * (w1 - w2)
     if extra is not None:

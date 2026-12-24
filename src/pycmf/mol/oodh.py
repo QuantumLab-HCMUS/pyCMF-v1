@@ -63,6 +63,8 @@ without the amplitudes, in O(n_q N_aux^2 o v) operations; the gradient is
 the exact one of the Laplace energy.
 '''
 
+import functools
+
 import numpy
 import scipy.linalg
 from pyscf import ao2mo, dft, gto, lib, scf
@@ -87,26 +89,59 @@ class _Blocks:
             self._b = self._df_factors()
 
     def _df_factors(self):
+        '''B_oo and B_ov per spin; the vv factors (naux v^2, the largest) are
+        not stored: B_vv Y products go through the AO integrals
+        (:meth:`vv_dot`), and :meth:`get` builds them only on request.'''
         nao = self.mol.nao
         out = [{} for _ in self.orbs]
-        chunks = {s: {k: [] for k in ('oo', 'ov', 'vv')} for s in range(len(self.orbs))}
+        chunks = {s: {k: [] for k in ('oo', 'ov')} for s in range(len(self.orbs))}
         for lpq in self.with_df.loop():
             lpq = lib.unpack_tril(lpq).reshape(-1, nao, nao)
             for s, (co, cv) in enumerate(self.orbs):
                 half_o = lib.einsum('Lpq,qi->Lpi', lpq, co)
-                half_v = lib.einsum('Lpq,qa->Lpa', lpq, cv)
                 chunks[s]['oo'].append(lib.einsum('pi,Lpj->Lij', co, half_o))
-                chunks[s]['ov'].append(lib.einsum('pi,Lpa->Lia', co, half_v))
-                chunks[s]['vv'].append(lib.einsum('pa,Lpb->Lab', cv, half_v))
+                chunks[s]['ov'].append(lib.einsum('Lpi,pa->Lia', half_o, cv))
         for s in range(len(self.orbs)):
             for k, v in chunks[s].items():
                 out[s][k] = numpy.concatenate(v, axis=0)
+            out[s]['vv_dot'] = functools.partial(self.vv_dot, s)
         return out
+
+    def _vv(self, s):
+        if 'vv' not in self._b[s]:
+            nao = self.mol.nao
+            cv = self.orbs[s][1]
+            self._b[s]['vv'] = numpy.concatenate(
+                [lib.einsum('pa,Lpq,qb->Lab', cv, lib.unpack_tril(lpq).reshape(-1, nao, nao), cv)
+                 for lpq in self.with_df.loop()], axis=0)
+        return self._b[s]['vv']
+
+    def vv_dot(self, s, y, cols=None):
+        '''sum_{Q,a} B^Q_{c,a} Y^Q_{k,a} -> [c, k] for all virtuals c of spin s;
+        y has shape (naux, k, a), the a running over the virtuals ``cols``
+        (all if None).  O(naux nao^2 k) through the AO integrals, without
+        the naux v^2 factors.'''
+        nao = self.mol.nao
+        cv = self.orbs[s][1]
+        cva = cv if cols is None else cv[:, cols]
+        nk = y.shape[1]
+        z = numpy.zeros((nao, nk))
+        q0 = 0
+        for lpq in self.with_df.loop():
+            nq = lpq.shape[0]
+            lpq = lib.unpack_tril(lpq).reshape(nq, nao, nao)
+            # X^Q_{nu,k} = sum_a C[nu,a] Y^Q_{k,a}
+            x = lib.einsum('na,Qka->Qnk', cva, y[q0:q0 + nq])
+            z += lib.dot(lpq.transpose(1, 0, 2).reshape(nao, -1), x.reshape(-1, nk))
+            q0 += nq
+        return cv.T.dot(z)
 
     def get(self, s, pq, t, rs):
         '''(pq|rs), pq of spin s and rs of spin t, e.g. get(0, 'vv', 1, 'ov').'''
         if self._b is not None:
-            return lib.einsum('Lpq,Lrs->pqrs', self._b[s][pq], self._b[t][rs])
+            bs = self._vv(s) if pq == 'vv' else self._b[s][pq]
+            bt = self._vv(t) if rs == 'vv' else self._b[t][rs]
+            return lib.einsum('Lpq,Lrs->pqrs', bs, bt)
         sel = {'o': 0, 'v': 1}
         cs = [self.orbs[s][sel[pq[0]]], self.orbs[s][sel[pq[1]]],
               self.orbs[t][sel[rs[0]]], self.orbs[t][sel[rs[1]]]]
@@ -212,7 +247,7 @@ def mp2_lagrangian(ints, mo_energy, nocc, c_os=1., c_ss=1., ncore=None, nva=None
             y = (c_ss * lib.einsum('kjab,Qjb->Qka', tss, b['ov'][:, act[s], kv[s]])
                  + c_os * lib.einsum('kjab,Qjb->Qka', tos, bo['ov'][:, act[o], kv[o]]))
             # sum_jab t_kjab <cj||ab> = 2 sum_Qa B_Q,ca Y_Q,ka
-            w1 = 2 * lib.einsum('Qca,Qka->ck', b['vv'][:, :, kv[s]], y)
+            w1 = 2 * ints.vv_dot(s, y, kv[s])
             # sum_ijb t_ijcb <ij||kb> = 2 sum_Qi B_Q,ik Y_Q,ic
             w2 = 2 * lib.einsum('Qik,Qic->ck', b['oo'][:, act[s], :], y)
             gc = 2 * lib.einsum('Qcb,Qjb->cj', b['ov'][:, :c, kv[s]], y)
