@@ -19,7 +19,6 @@ Embedding of the one-body correlated methods in DFT.  EXPERIMENTAL.
 from pycmf.embed.cl import concentric_localization, shell_sizes
 from pycmf.embed.partition import atom_aos, spade_partition
 from pycmf.embed.projection import EmbeddedOBMP2, EmbeddedOBDH
-from pycmf.embed.multilayer import EmbeddedOBDF, Multilayer, select_active
 
-__all__ = ['EmbeddedOBMP2', 'EmbeddedOBDH', 'EmbeddedOBDF', 'Multilayer', 'select_active',
+__all__ = ['EmbeddedOBMP2', 'EmbeddedOBDH',
            'spade_partition', 'atom_aos', 'concentric_localization', 'shell_sizes']
