@@ -13,7 +13,7 @@
 # limitations under the License.
 
 '''
-Amplitudes that make the second-order energy functional stationary.
+Amplitudes that make the second-order energy functional stationary.  EXPERIMENTAL.
 
 The expectation value of the OBMP2+W Hamiltonian for a fixed determinant,
 

@@ -26,6 +26,10 @@ with respect to 0.2.
 | SGM solver (`solver='sgm'`) | `core/sgm.py` | same solutions as DIIS to 1e-11 Ha (R/U OBMP2, OBDH; valence, Rydberg, O1s-hole determinants of H2O) | **experimental**: J v by finite differences (one build per Krylov vector), 2-3x DIIS time; real orbitals; not for RO-OBMP2, ES-RO/ROSS (own loops) or FNO; needs a start near the solution (it can wander from a far start: H2S 1A2, see CHANGELOG) |
 | state-specific PCM | `mol/solvation.py` | HF and hybrid limits = PySCF RHF/RKS-PCM (1e-14 Ha); v_sol = dE/dgamma (FD); non-equilibrium identities | **experimental**: reaction field of the determinant density only (no amplitude/relaxed density); no benchmark against experiment |
 | Laplace split for non-Aufbau determinants | `mol/laplace.py` (`laplace_split`) | amplitude path to 2e-10 Ha (O1s hole, HOMO->LUMO; BCH 1/2, NAF, frozen core) | unrestricted only; OO-DH Laplace (`os_lagrangian`) not split |
+| OBMP2+W, OBLCCD (`c_w`, `amplitudes='lccd'`) | `mol/bch_w.py`, `bch_wthc.py`, `lccd.py` | see CHANGELOG | **experimental**: unpublished, no benchmark; OBMP2 only |
+| IP in the 1h + 2h1p space | `mol/ip.py` | see CHANGELOG | **experimental**: unpublished, no benchmark |
+| NOCI of first-order correlated states | `mol/noci_pt/` | matrix elements against FCI-space references | **experimental**: unpublished, research code |
+| electronic g-tensor, CP-OBMP2 | `properties/gtensor.py`, `cpobmp2.py` | UHF: ORCA 4.1 (2 ppm); HF-limit interchange theorem; CP-ROHF = complex ROHF finite field | **experimental**: level (B) only (no response of the correlation potential or amplitudes) |
 | k-point OBDF | `pbc/kobdf.py` | four-index KROBDF of the group (branch `thai`, 67a4494) to 1e-8 Ha; molecular OBDF at the Γ point; complete and empty active space; sum rule | **experimental**: rewritten on the integrals of KOBMP2 (see [kpoints.md](kpoints.md)); closed shell; the Wannier90, band and DOS tools of the branch are not ported |
 
 "0.2 energies" means total energies of the previous implementation

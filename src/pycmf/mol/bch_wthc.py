@@ -13,7 +13,7 @@
 # limitations under the License.
 
 '''
-1/2 [[W, A], A]_1 and the W part of the amplitude equations in O(N^5).
+1/2 [[W, A], A]_1 and the W part of the amplitude equations in O(N^5).  EXPERIMENTAL.
 
 Same quantities as :mod:`pycmf.mol.bch_w` (equations there).  The Coulomb ring is
 contracted with the density-fitting factors B, the ladders and the exchange

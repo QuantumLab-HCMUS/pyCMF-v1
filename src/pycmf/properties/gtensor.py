@@ -13,7 +13,7 @@
 # limitations under the License.
 
 r'''
-Electronic g-tensor from OBMP2 orbitals and orbital energies.
+Electronic g-tensor from OBMP2 orbitals and orbital energies.  EXPERIMENTAL.
 
 The g-tensor is computed following the Breit-Pauli second-order theory
 of Neese [JCP 115, 11080 (2001); JCP 122, 034107 (2005)]:
