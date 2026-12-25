@@ -114,6 +114,39 @@ Các nhiệm vụ dưới đây được sắp theo thứ tự ưu tiên. Mỗi 
   \item \textbf{Cố định pha orbital suy biến.} Đối với N$_2$, kiểm tra xem kết quả có ổn định khi chọn pha của cặp π theo trục $x$, $y$ không. \emph{Hoàn thành khi:} hai lần chạy với cùng cấu hình cho cùng kết quả.
 \end{enumerate}
 
+\section{Hướng dẫn sinh viên: lấy code và chạy lại kết quả}
+Code nằm trong nhánh \texttt{feature/spa-spin-rotation} của repo \texttt{pyCMF-v1}, thư mục \texttt{examples/qcsolver/spa\_spin/}. Đây là bản prototype, không nằm trong \texttt{src/pycmf}.
+
+\subsection{Lấy code và cài đặt}
+\begin{verbatim}
+git clone https://github.com/QuantumLab-HCMUS/pyCMF-v1.git
+cd pyCMF-v1
+git switch feature/spa-spin-rotation
+python3 -m venv .venv && source .venv/bin/activate
+pip install --upgrade pip
+pip install -e ".[qc,test]" matplotlib
+cd examples/qcsolver/spa_spin
+\end{verbatim}
+Nếu đã clone từ trước: \texttt{git fetch origin \&\& git switch feature/spa-spin-rotation}.
+
+\subsection{Chạy}
+Nên chạy nền và ghi log ra file, vì mỗi điểm N$_2$ mất vài phút:
+\begin{verbatim}
+python3 -u spin_check.py > spin_check.log 2>&1 &
+python3 -u run_n2.py > n2_run.log 2>&1 &
+python3 -u fci_singlet_check.py > fci_singlet_check.log 2>&1
+\end{verbatim}
+Các file chính: \texttt{spa\_spin\_rot.py} (ansatz và tối ưu), \texttt{spin\_check.py} (⟨S$^2$⟩ và chiếu S = 0), \texttt{fci\_singlet\_check.py} (kiểm tra tham chiếu singlet), \texttt{check\_h4\_r1.py} (độ ổn định tối ưu), \texttt{run\_n2.py} (N$_2$ R = 1,75 và 2,40 Å). Chi tiết có trong \texttt{README.md} cùng thư mục.
+
+\subsection{Khi đưa vào báo cáo}
+\begin{enumerate}
+  \item Ghi phiên bản code: \texttt{git rev-parse --short HEAD} và tên nhánh.
+  \item Ghi lệnh đã chạy và giữ file log riêng cho mỗi lần chạy.
+  \item Với mọi số liệu xoay riêng spin, luôn kèm ⟨S$^2$⟩ và trọng số S = 0.
+  \item Ghi rõ tích phân là CAS trần, chưa phải OBDF.
+  \item Không sửa \texttt{src/pycmf}. Nếu cần thay đổi thư viện, báo người hướng dẫn.
+\end{enumerate}
+
 \section{Tiêu chí để xem kết quả là có giá trị}
 Một kết quả chỉ nên đưa vào báo cáo cuối khi thỏa mãn đồng thời:
 \begin{enumerate}
