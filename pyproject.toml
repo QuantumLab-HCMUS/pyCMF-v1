@@ -28,7 +28,8 @@ dependencies = [
 [project.optional-dependencies]
 test = ["pytest>=7"]
 mpi = ["mpi4py>=3.1"]
-dev = ["pytest>=7", "ruff>=0.5", "pre-commit>=3.6.0"]
+geomopt = ["geometric"]
+dev = ["pytest>=7", "ruff>=0.5", "pre-commit>=3.6.0", "geometric"]
 
 [project.urls]
 Homepage = "https://github.com/QuantumLab-HCMUS/pyCMF-v1"
