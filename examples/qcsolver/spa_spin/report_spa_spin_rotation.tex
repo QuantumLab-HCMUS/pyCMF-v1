@@ -81,7 +81,7 @@ N$_2$, R = 2,40 Å & SPA, chỉ θ & 108,6 & 0 & 1 \\
 \bottomrule
 \end{tabular}
 \end{center}
-Các giá trị "đã chiếu S = 0" là năng lượng của trạng thái đã chiếu, không tối ưu lại trong không gian singlet. Trọng số S = 0 ở N$_2$ R = 2,40 Å là 27\%, nghĩa là chỉ khoảng một phần tư các phép đo rơi vào không gian singlet; chi phí shots của việc chiếu tăng khoảng $1/0{,}27 \approx 3{,}7$ lần.
+Các giá trị "đã chiếu S = 0" là năng lượng của trạng thái đã chiếu lên singlet, chuẩn hóa sau khi chiếu. Đây là một cận biến phân hợp lệ cho năng lượng singlet (chiếu sau biến phân), không phải kết quả tối ưu lại trong không gian singlet. Trọng số S = 0 ở N$_2$ R = 2,40 Å là 27\%, nghĩa là chỉ khoảng một phần tư các phép đo rơi vào không gian singlet; chi phí shots của việc chiếu tăng khoảng $1/0{,}27 \approx 3{,}7$ lần.
 
 \subsection{Quan sát}
 \begin{enumerate}
@@ -105,7 +105,7 @@ Các giá trị "đã chiếu S = 0" là năng lượng của trạng thái đã
 Các nhiệm vụ dưới đây được sắp theo thứ tự ưu tiên. Mỗi nhiệm vụ ghi điều kiện để coi là hoàn thành.
 
 \begin{enumerate}
-  \item \textbf{Tối ưu trong không gian singlet.} Thêm số hạng phạt $\lambda\langle S^2\rangle$ vào hàm mục tiêu, hoặc thiết kế phép xoay bảo toàn spin. So sánh với chiếu sau biến phân. \emph{Hoàn thành khi:} có bảng năng lượng singlet tối ưu cho cả H$_4$ và N$_2$ tại các điểm đã dùng, cùng với giá trị $\langle S^2\rangle$ sau tối ưu.
+  \item \textbf{Tối ưu trong không gian singlet.} Cho đến khi hoàn thành nhiệm vụ này, con số N$_2$ R = 2,40 Å không được coi là kết quả chính thức. Thêm số hạng phạt $\lambda\langle S^2\rangle$ vào hàm mục tiêu, hoặc thiết kế phép xoay bảo toàn spin. So sánh với chiếu sau biến phân. \emph{Hoàn thành khi:} có bảng năng lượng singlet tối ưu cho cả H$_4$ và N$_2$ tại các điểm đã dùng, cùng với giá trị $\langle S^2\rangle$ sau tối ưu.
   \item \textbf{Kiểm tra bộ tối ưu.} Thay gradient sai phân hữu hạn bằng gradient giải tích, và kiểm tra lại H$_4$ R = 1,0 Å. \emph{Hoàn thành khi:} sai khác giữa hai cách tính nhỏ hơn 0,01 mHa.
   \item \textbf{Chuyển sang tích phân OBDF.} Dùng \texttt{pycmf.qcsolver.spa} để lấy tích phân OBDF và so với bảng SPA-OO của báo cáo chính. \emph{Hoàn thành khi:} các cột SPA-OO trùng với bảng tham chiếu trong phạm vi 0,01 mHa.
   \item \textbf{Mở rộng hệ.} Chạy H$_6$ kéo giãn và N$_2$ với bộ cơ sở lớn hơn (cc-pVDZ), so với DMRG hoặc HCI nếu có. \emph{Hoàn thành khi:} có đường cong sai số theo khoảng cách cho ít nhất hai hệ mới.
@@ -115,28 +115,29 @@ Các nhiệm vụ dưới đây được sắp theo thứ tự ưu tiên. Mỗi 
 \end{enumerate}
 
 \section{Hướng dẫn sinh viên: lấy code và chạy lại kết quả}
-Code nằm trong nhánh \texttt{feature/spa-spin-rotation} của repo \texttt{pyCMF-v1}, thư mục \texttt{examples/qcsolver/spa\_spin/}. Đây là bản prototype, không nằm trong \texttt{src/pycmf}.
+Code nằm trong nhánh \texttt{feature/spa-spin} của repo \texttt{pyCMF-v1}, thư mục \texttt{examples/qcsolver/spa\_spin/}. Đây là bản prototype, không nằm trong \texttt{src/pycmf}.
 
 \subsection{Lấy code và cài đặt}
 \begin{verbatim}
 git clone https://github.com/QuantumLab-HCMUS/pyCMF-v1.git
 cd pyCMF-v1
-git switch feature/spa-spin-rotation
+git switch feature/spa-spin
 python3 -m venv .venv && source .venv/bin/activate
 pip install --upgrade pip
 pip install -e ".[qc,test]" matplotlib
 cd examples/qcsolver/spa_spin
 \end{verbatim}
-Nếu đã clone từ trước: \texttt{git fetch origin \&\& git switch feature/spa-spin-rotation}.
+Nếu đã clone từ trước: \texttt{git fetch origin \&\& git switch feature/spa-spin}.
 
 \subsection{Chạy}
 Nên chạy nền và ghi log ra file, vì mỗi điểm N$_2$ mất vài phút:
 \begin{verbatim}
-python3 -u spin_check.py > spin_check.log 2>&1 &
-python3 -u run_n2.py > n2_run.log 2>&1 &
-python3 -u fci_singlet_check.py > fci_singlet_check.log 2>&1
+mkdir -p runs/$(date +%Y%m%d_%H%M) && cd runs/$(date +%Y%m%d_%H%M)
+python3 -u ../../spin_check.py > spin_check.log 2>&1 &
+python3 -u ../../run_n2.py > n2_run.log 2>&1 &
+python3 -u ../../fci_singlet_check.py > fci_singlet_check.log 2>&1
 \end{verbatim}
-Các file chính: \texttt{spa\_spin\_rot.py} (ansatz và tối ưu), \texttt{spin\_check.py} (⟨S$^2$⟩ và chiếu S = 0), \texttt{fci\_singlet\_check.py} (kiểm tra tham chiếu singlet), \texttt{check\_h4\_r1.py} (độ ổn định tối ưu), \texttt{run\_n2.py} (N$_2$ R = 1,75 và 2,40 Å). Chi tiết có trong \texttt{README.md} cùng thư mục.
+Mỗi lần chạy nên có thư mục \texttt{runs/} riêng để log không bị ghi đè, và ghi \texttt{git rev-parse --short HEAD} vào đầu log. Các file chính: \texttt{spa\_spin\_rot.py} (ansatz và tối ưu), \texttt{spin\_check.py} (⟨S$^2$⟩ và chiếu S = 0), \texttt{fci\_singlet\_check.py} (kiểm tra tham chiếu singlet), \texttt{check\_h4\_r1.py} (độ ổn định tối ưu), \texttt{run\_n2.py} (N$_2$ R = 1,75 và 2,40 Å). Chi tiết có trong \texttt{README.md} cùng thư mục.
 
 \subsection{Khi đưa vào báo cáo}
 \begin{enumerate}
