@@ -1,0 +1,126 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,booktabs,array}
+\usepackage[colorlinks=true,linkcolor=blue!50!black]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+
+\title{Mở rộng ansatz SPA bằng phép xoay orbital riêng cho từng spin:\\kết quả ban đầu và hướng phát triển}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Mục tiêu}
+Ansatz SPA (separable pair approximation) chỉ chứa các cấu hình có mọi orbital hoặc chiếm đôi hoặc trống, tức là không gian seniority-0 (Ω = 0). Khi nhiều liên kết đứt cùng lúc, hàm sóng thật cần các cấu hình có electron độc thân, và SPA không mô tả được chúng. Mục tiêu của thí nghiệm này là kiểm tra xem một phép xoay orbital riêng cho từng spin, đặt sau lớp SPA, có đưa được các cấu hình Ω > 0 vào và giảm sai số ở vùng kéo giãn hay không.
+
+Các câu hỏi cần trả lời:
+\begin{enumerate}
+  \item Xoay riêng cho spin $\alpha$ và $\beta$ có giảm sai số so với SPA chỉ tối ưu góc, và so với xoay chung cho cả hai spin (tương đương SPA-OO) không?
+  \item Lợi ích đó có còn khi trạng thái được chiếu lên singlet, hay chỉ đến từ việc phá đối xứng spin?
+  \item Cái giá phải trả (chi phí shots, số CNOT) là bao nhiêu?
+\end{enumerate}
+
+\section{Phương pháp}
+\subsection{Hệ và không gian hoạt động}
+Các hệ là H$_4$ chuỗi thẳng (CAS(4,4), R = 1,0; 2,0; 3,0 Å) và N$_2$ (CAS(6,6), R = 1,10; 1,75; 2,40 Å), cùng bộ cơ sở 6-31G. Tích phân là tích phân CAS trần trên orbital RHF, chưa dùng Hamiltonian OBDF. Mọi phép so sánh dùng cùng tích phân.
+
+\subsection{Các ansatz}
+Ký hiệu $|\mathrm{SPA}(\theta)\rangle = \prod_k (\cos\tfrac{\theta_k}{2}\,b_{i_k}^\dagger + \sin\tfrac{\theta_k}{2}\,b_{a_k}^\dagger)|\mathrm{vac}\rangle$, với $b_p^\dagger = a_{p\alpha}^\dagger a_{p\beta}^\dagger$. Ghép cặp $(i_k, a_k)$ được chọn bằng cách thử mọi phép gán và lấy năng lượng SPA cổ điển thấp nhất.
+
+\begin{enumerate}
+  \item \textbf{SPA, chỉ θ:} orbital RHF cố định, tối ưu θ.
+  \item \textbf{Xoay chung spin:} $|\psi\rangle = e^{G}|\mathrm{SPA}(\theta)\rangle$ với $G = \sum_{\sigma}\sum_{pq}K_{pq}\,a_{p\sigma}^\dagger a_{q\sigma}$ và $K$ phản đối xứng. Ansatz này tương đương SPA-OO, vì pha chung cho hai spin giữ nguyên cấu trúc cặp trong orbital đã xoay.
+  \item \textbf{Xoay riêng spin:} $K^\alpha \neq K^\beta$. Đây là phần mở rộng được thử: nó có thể đưa cấu hình Ω > 0 vào trạng thái, nhưng phá đối xứng spin.
+\end{enumerate}
+Tối ưu dùng BFGS với gradient sai phân hữu hạn; với mỗi kiểu xoay có 4 đến 12 điểm khởi đầu, lấy kết quả thấp nhất.
+
+\subsection{Đại lượng đo}
+\begin{itemize}
+  \item Sai số $E - E_{\mathrm{FCI}}$ trong cùng không gian hoạt động, với $E_{\mathrm{FCI}}$ là cực tiểu trong sector singlet. Đã kiểm tra: cực tiểu trên toàn bộ sector N = 6 và cực tiểu trong S = 0 trùng nhau đến 0,000 mHa ở cả bốn điểm kiểm tra, nên tham chiếu là singlet cơ bản.
+  \item Trọng số Ω > 0: phần xác suất nằm ngoài các cấu hình mà mọi orbital không gian hoặc chiếm đôi hoặc trống.
+  \item $\langle S^2\rangle$ của trạng thái tối ưu, và năng lượng sau khi chiếu lên không gian S = 0 (chiếu sau biến phân, không tối ưu lại).
+\end{itemize}
+
+\section{Kết quả}
+\subsection{Sai số so với FCI singlet}
+\begin{center}
+\begin{tabular}{llrrr}
+\toprule
+Hệ & Ansatz & $E-E_{\mathrm{FCI}}$ (mHa) & $\langle S^2\rangle$ & Trọng số S = 0 \\
+\midrule
+H$_4$, R = 1,0 Å & SPA, chỉ θ & 14,7 & 0 & 1 \\
+ & Xoay chung spin & 10,4 & 0 & 1 \\
+ & Xoay riêng spin & 10,4 & 0 & 1 \\
+\addlinespace
+H$_4$, R = 2,0 Å & SPA, chỉ θ & 117,9 & 0 & 1 \\
+ & Xoay chung spin & 36,7 & 0 & 1 \\
+ & Xoay riêng spin, chưa chiếu & 7,0 & 0,22 & 0,89 \\
+ & Xoay riêng spin, đã chiếu S = 0 & 4,4 & 0 & 1 \\
+\addlinespace
+H$_4$, R = 3,0 Å & SPA, chỉ θ & 222,0 & 0 & 1 \\
+ & Xoay chung spin & 0,78 & 0 & 1 \\
+ & Xoay riêng spin, chưa chiếu & 0,54 & 0,44 & 0,80 \\
+ & Xoay riêng spin, đã chiếu S = 0 & 0,24 & 0 & 1 \\
+\addlinespace
+N$_2$, R = 1,10 Å & SPA, chỉ θ & 52,5 & 0 & 1 \\
+ & Xoay chung spin & 27,9 & 0 & 1 \\
+ & Xoay riêng spin & 27,9 & 0 & 1 \\
+\addlinespace
+N$_2$, R = 1,75 Å & SPA, chỉ θ & 107,6 & 0 & 1 \\
+ & Xoay chung spin & 51,4 & 0 & 1 \\
+ & Xoay riêng spin, chưa chiếu & 37,4 & 1,27 & 0,51 \\
+ & Xoay riêng spin, đã chiếu S = 0 & 26,7 & 0 & 1 \\
+\addlinespace
+N$_2$, R = 2,40 Å & SPA, chỉ θ & 108,6 & 0 & 1 \\
+ & Xoay chung spin & 81,3 & 0 & 1 \\
+ & Xoay riêng spin, chưa chiếu & 2,5 & 2,74 & 0,27 \\
+ & Xoay riêng spin, đã chiếu S = 0 & 0,41 & 0 & 1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Các giá trị "đã chiếu S = 0" là năng lượng của trạng thái đã chiếu, không tối ưu lại trong không gian singlet. Trọng số S = 0 ở N$_2$ R = 2,40 Å là 27\%, nghĩa là chỉ khoảng một phần tư các phép đo rơi vào không gian singlet; chi phí shots của việc chiếu tăng khoảng $1/0{,}27 \approx 3{,}7$ lần.
+
+\subsection{Quan sát}
+\begin{enumerate}
+  \item Ở H$_4$ R = 1,0 Å, mọi khởi đầu (24 lần chạy) đều hội tụ về 10,4 mHa, trừ một điểm 13,7 mHa. Đây là một cực tiểu ổn định của ansatz, không phải lỗi của bộ tối ưu. Trọng số Ω > 0 chỉ 0,9\%, nên xoay riêng spin không có lợi.
+  \item Ở vùng kéo giãn (H$_4$ R = 2,0 và 3,0 Å; N$_2$ R = 1,75 Å), xoay riêng spin cho sai số nhỏ hơn xoay chung spin, kể cả sau khi chiếu lên singlet. Điều này cho thấy lợi ích không chỉ đến từ phá đối xứng spin.
+  \item Xoay riêng spin làm trạng thái tối ưu lệch khỏi singlet, với $\langle S^2\rangle$ từ 0,22 đến 2,74. Ở N$_2$ R = 2,40 Å, trạng thái tối ưu gần như là triplet hoặc spin cao hơn, chỉ 27\% nằm trong singlet.
+  \item Xoay chung spin (tương đương SPA-OO) không phá đối xứng spin và chỉ giảm sai số một phần ở vùng kéo giãn (N$_2$ R = 2,40 Å: 81,3 mHa).
+\end{enumerate}
+
+\section{Hạn chế}
+\begin{itemize}
+  \item \textbf{Chưa tối ưu trong không gian singlet.} Các số "đã chiếu" là cận biến phân của trạng thái đã tối ưu cho năng lượng không ràng buộc. Tối ưu thật sự trong S = 0 có thể cho kết quả thấp hơn, và chưa được thực hiện.
+  \item \textbf{Tích phân trần, không phải OBDF.} Kết quả không so trực tiếp được với báo cáo SPA-OO đã có trong \texttt{pyCMF}.
+  \item \textbf{Hệ rất nhỏ.} Chỉ có H$_4$ và N$_2$ trong bộ cơ sở 6-31G, không gian hoạt động tối đa 6 orbital.
+  \item \textbf{Chi phí mạch chưa được tính.} Xoay riêng spin là một unitary tổng quát trên không gian Fock, không phải lớp phép xoay cặp đơn giản; số CNOT cần thiết chưa xác định.
+  \item \textbf{Độ chính xác của gradient.} Log tối ưu có cảnh báo mất độ chính xác (BFGS với gradient sai phân hữu hạn). Các con số nên được kiểm tra lại bằng gradient giải tích trước khi đưa vào báo cáo cuối.
+  \item \textbf{Cấu trúc orbital.} Với N$_2$, orbital π suy biến làm kết quả phụ thuộc vào cách chọn cơ sở ban đầu; chưa cố định pha.
+\end{itemize}
+
+\section{Hướng phát triển cho sinh viên}
+Các nhiệm vụ dưới đây được sắp theo thứ tự ưu tiên. Mỗi nhiệm vụ ghi điều kiện để coi là hoàn thành.
+
+\begin{enumerate}
+  \item \textbf{Tối ưu trong không gian singlet.} Thêm số hạng phạt $\lambda\langle S^2\rangle$ vào hàm mục tiêu, hoặc thiết kế phép xoay bảo toàn spin. So sánh với chiếu sau biến phân. \emph{Hoàn thành khi:} có bảng năng lượng singlet tối ưu cho cả H$_4$ và N$_2$ tại các điểm đã dùng, cùng với giá trị $\langle S^2\rangle$ sau tối ưu.
+  \item \textbf{Kiểm tra bộ tối ưu.} Thay gradient sai phân hữu hạn bằng gradient giải tích, và kiểm tra lại H$_4$ R = 1,0 Å. \emph{Hoàn thành khi:} sai khác giữa hai cách tính nhỏ hơn 0,01 mHa.
+  \item \textbf{Chuyển sang tích phân OBDF.} Dùng \texttt{pycmf.qcsolver.spa} để lấy tích phân OBDF và so với bảng SPA-OO của báo cáo chính. \emph{Hoàn thành khi:} các cột SPA-OO trùng với bảng tham chiếu trong phạm vi 0,01 mHa.
+  \item \textbf{Mở rộng hệ.} Chạy H$_6$ kéo giãn và N$_2$ với bộ cơ sở lớn hơn (cc-pVDZ), so với DMRG hoặc HCI nếu có. \emph{Hoàn thành khi:} có đường cong sai số theo khoảng cách cho ít nhất hai hệ mới.
+  \item \textbf{Chi phí mạch.} Ước lượng số CNOT và số nhóm đo cần để thực hiện phép xoay riêng spin, và so với SPA-OO ở cùng sai số. \emph{Hoàn thành khi:} có bảng sai số theo số CNOT cho hai ansatz.
+  \item \textbf{Chi phí shots.} Với trọng số singlet thấp (N$_2$ R = 2,40 Å), đo số shots cần thiết để đạt sai số hóa học, và so với chi phí của chiếu. \emph{Hoàn thành khi:} có số shots tối thiểu cho mỗi phương án.
+  \item \textbf{Cố định pha orbital suy biến.} Đối với N$_2$, kiểm tra xem kết quả có ổn định khi chọn pha của cặp π theo trục $x$, $y$ không. \emph{Hoàn thành khi:} hai lần chạy với cùng cấu hình cho cùng kết quả.
+\end{enumerate}
+
+\section{Tiêu chí để xem kết quả là có giá trị}
+Một kết quả chỉ nên đưa vào báo cáo cuối khi thỏa mãn đồng thời:
+\begin{enumerate}
+  \item năng lượng được tối ưu trong không gian singlet hoặc được ghi rõ là chiếu sau biến phân;
+  \item so sánh với SPA-OO được thực hiện với cùng tích phân và cùng không gian hoạt động;
+  \item chi phí mạch và shots được báo cáo cùng với sai số;
+  \item các cảnh báo về độ chính xác của bộ tối ưu đã được kiểm tra.
+\end{enumerate}
+
+\end{document}
