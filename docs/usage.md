@@ -150,6 +150,24 @@ mp.ip_koopmans(); mp.ea_koopmans()
 mp.get_fock(); mp.get_vcorr()                  # correlated Fock matrix, correlation potential (MO)
 ```
 
+## Gradients and geometry optimisation
+
+```python
+mp = pycmf.OBMP2(mf).density_fit().run()       # also O2BMP2, OBDH, O2BDH; R or U
+de = mp.nuc_grad_method().kernel()             # (natm, 3), Eh/Bohr
+from pyscf.geomopt.geometric_solver import optimize
+mol_eq = optimize(mp)                          # needs geomeTRIC (pip install geometric)
+```
+
+OBMP2 is not variational: the gradient is that of the Lagrangian of the conditions
+fbar_pq = 0 (p != q) and fbar_pp = eps_p, with multipliers from one linear (Z-vector)
+equation solved by GMRES.  The correlation part needs density fitting; the mean field
+uses exact integrals.  Not available: frozen core, FNO, `laplace=True`, solvation,
+RO references, range-separated or meta-GGA functionals.  The double hybrids have no
+grid response (as PySCF's default DFT gradient); use a fine grid for tight optimisations.
+The gradient costs about ten times one OBMP2 cycle plus a HF gradient, and needs a few
+full-size amplitude arrays.
+
 ## Experimental methods
 
 ```python

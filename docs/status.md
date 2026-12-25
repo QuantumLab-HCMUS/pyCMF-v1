@@ -8,7 +8,7 @@ with respect to 0.2.
 
 | Method | Module | Checked against | Open points |
 | --- | --- | --- | --- |
-| OBMP2 (R, U; exact and DF integrals) | `mol/obmp2.py` | MP2 at the first cycle (also frozen-core MP2 with `frozen=n`); 0.2 energies to 1e-10 Ha; Γ-point KOBMP2 (also frozen core) | no analytic gradients |
+| OBMP2 (R, U; exact and DF integrals) | `mol/obmp2.py` | MP2 at the first cycle (also frozen-core MP2 with `frozen=n`); 0.2 energies to 1e-10 Ha; Γ-point KOBMP2 (also frozen core) | analytic nuclear gradient (R/U, DF correlation part, also O2BMP2/OBDH/O2BDH): finite differences to 1e-9 Eh/Bohr; no frozen core, FNO or Laplace path in the gradient |
 | O2BMP2 | `mol/obmp2.py` | 0.2 energies (amplitude scaling) | default: amplitude path; `laplace=True` (opt-in, experimental, DF only): O(N⁴) Laplace-DF correlation potential in the self-consistent loop; prefactor 4 n_q² N_aux², 2.7 times slower than the amplitudes for 12 waters/cc-pVDZ (1.8 times with `laplace_naf=1e-5`; see `mol/laplace.py`); no recommended `c_os` |
 | state-specific (MOM, IMOM) | `core/occupation.py` | 0.2 energies | open-shell singlets are spin-mixed determinants |
 | OBDF | `downfold/obdf.py` | FCI and OBMP2 limits; 0.2 energies | FCIDUMP for restricted references only |

@@ -9,6 +9,19 @@ and this project adheres to Semantic Versioning.
 
 Rewrite of the molecular methods on a common core, prepared for publication.
 
+### Added (analytic gradients, 25/12/2026)
+* `nuc_grad_method()` (`pycmf.grad.Gradients`): analytic nuclear gradient of R/U OBMP2,
+  O2BMP2, OBDH and O2BDH with density fitting in the correlation part.  Lagrangian of the
+  non-variational equations (fbar diagonal, its diagonal equal to the orbital energies of the
+  amplitudes), Z-vector equations by GMRES; the derivatives of the correlation potential with
+  respect to the DF tensor, the HF Fock matrix and the orbital energies are the hand-written
+  adjoint of the BCH working equations (no automatic differentiation).  `as_scanner()` for the
+  PySCF geometry optimisers.  Checked: adjoint against automatic differentiation (1e-14),
+  gradient against finite differences (1e-9 Eh/Bohr; double hybrids on a fixed grid), HF and
+  hybrid-DFT limits against PySCF (1e-8).  Example `examples/09-gradient.py`, tests
+  `tests/test_grad.py`.
+* `OBMP2Base.reset(mol)` drops the cached integrals and intermediates.
+
 ### Changed (speed and memory, 24/12/2026)
 * OBMP2 family: the amplitudes of the previous cycle are released before the next build;
   restricted c_ss = c_os shares one array for the same- and opposite-spin blocks; the

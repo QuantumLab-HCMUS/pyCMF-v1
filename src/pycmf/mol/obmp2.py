@@ -387,6 +387,24 @@ class OBMP2Base(lib.StreamObject):
         self._ints = None
         return self
 
+    def reset(self, mol=None):
+        '''Drop the cached integrals and intermediates (and move to ``mol``).'''
+        if mol is not None:
+            self.mol = mol
+        self._ints = self._hf = self._last = self._thc = None
+        self._t_last = self._fno_nva = self._fno_cache = None
+        self._laplace_quad = {}
+        self._ks = self._jk = None
+        return self
+
+    def nuc_grad_method(self):
+        '''Analytic nuclear gradient (:class:`pycmf.grad.Gradients`; R/U OBMP2, O2BMP2,
+        OBDH, O2BDH with density fitting).'''
+        from pycmf.grad.obmp2 import Gradients
+        return Gradients(self)
+
+    Gradients = nuc_grad_method
+
     def get_hf(self):
         '''Hartree-Fock object used to build the HF Fock matrix (the input
         mean field itself unless it is a Kohn-Sham object).'''

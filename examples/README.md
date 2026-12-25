@@ -9,6 +9,7 @@
 | `05-obdh.py` | OBDH and O2BDH, double hybrids by name or by parameters, open shells |
 | `06-properties.py` | densities, dipole moment, ⟨S²⟩ and hyperfine couplings of CN |
 | `07-frozen_fno.py` | frozen core and frozen natural virtuals (FNO) for OBMP2, O2BMP2, OBDH and O2BDH, restricted and unrestricted: CH₂ singlet–triplet gap |
+| `09-gradient.py` | analytic gradient of O2BMP2 against a finite difference; geometry optimisation with OBMP2 and OBDH (needs geomeTRIC) |
 | `experimental/oodh_frozen_fno.py` | SOS-OOMP2 with frozen core (amplitude and Laplace paths) and FNO (amplitude path) |
 | `qcsolver/` | OBDF + SPA / SPA-OO (natural, localized or optimised orbitals) on a simulated quantum computer, ideal and noisy (needs `pip install -e .[qc]` and matplotlib) |
 | `experimental/ro_excited.py` | spin-pure excited states with RO orbitals: ROSS singlet, ES-RO triplet, closed-shell double, RO-OBDF, ROSS-OBDH (experimental) |
