@@ -14,7 +14,7 @@
 
 '''
 Ionization potentials in the space of one-hole and two-hole-one-particle
-configurations of the OBMP2 determinant.
+configurations of the OBMP2 determinant.  EXPERIMENTAL.
 
 The orbital energies of OBMP2 contain the loss of pair correlation on ionization
 (the 2p1h part of the second-order self-energy) but not the relaxation of the

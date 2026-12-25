@@ -13,7 +13,7 @@
 # limitations under the License.
 
 '''
-Double commutator of the fluctuation potential, 1/2 [[W, A], A]_1.
+Double commutator of the fluctuation potential, 1/2 [[W, A], A]_1.  EXPERIMENTAL.
 
 OBMP2 keeps only the Fock operator in the second commutator of the BCH
 expansion.  With H = F + W (both normal ordered with respect to the current
