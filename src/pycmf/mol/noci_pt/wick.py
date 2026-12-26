@@ -33,8 +33,10 @@ Zero-overlap pairs (M singular, typically by spatial symmetry) are handled exact
 continuation.  Rotate the bra occupied orbitals to the left singular vectors of M (A -> A U, which
 multiplies the bra by det U = +-1) and perturb only the m columns with (near-)zero singular value,
 A U -> A U + lam E.  The matrix element is multilinear in the columns, hence a polynomial of degree
-<= m in lam; its value at lam = 0 is the mean of its values at K = m + 1 points on a circle |lam| = r,
-where all M(lam) are invertible and well conditioned.  Only the bra determinant is perturbed;
+<= m in lam.  Its value at lam = 0 follows from K = m + 1 nodes where all M(lam) are invertible
+and well conditioned: by default real nodes lam = r (1, -1, 2, -2, ...) with Lagrange weights at 0
+(real arithmetic), or the mean over K points on the circle |lam| = r
+(wick_pair.interpolation_nodes).  Only the bra determinant is perturbed;
 the operator slots keep their orbitals.  All transposes are plain transposes
 (bilinear, no complex conjugation), so the formulas
 are analytic in lam.
@@ -285,13 +287,106 @@ class PairFrame:
         return m
 
 
+_DRESS_IN = 'abcd'
+_DRESS_OUT = 'efgh'
+
+
+@lru_cache(maxsize=None)
+def _split_operator(term):
+    """Split an operator term into (signature, dressing expr, remaining tensors, remaining
+    contractions, remaining expr); None for terms without an operator.
+
+    Every operator index is contracted with exactly one G matrix: with another operator index
+    (internal) or with an amplitude / other slot index (external).  The operator contracted with
+    all its G matrices (the "dressed" operator D, one axis per external contraction) depends only
+    on the signature (internal, external), and one D is shared by many terms of a pair (H^QQ: 386
+    terms, 65 distinct D).  D is built once per pair frame; the term is then the smaller einsum of
+    D with the amplitudes and the remaining G matrices.
+    """
+    opn = [(n, l) for n, l in term.tensors if n in ('op1', 'op2')]
+    if not opn:
+        return None
+    name, L = opn[0]
+    internal, external, rest_contr = [], [], []
+    for k, ls in term.contr:
+        a, b = ls
+        if a in L and b in L:
+            internal.append((k, L.index(a), L.index(b)))
+        elif a in L:
+            external.append((k, 0, L.index(a), b))
+        elif b in L:
+            external.append((k, 1, L.index(b), a))
+        else:
+            rest_contr.append((k, ls))
+    internal.sort()
+    external.sort()
+    ins = [_DRESS_IN[: len(L)]]
+    for _, i, j in internal:
+        ins.append(_DRESS_IN[i] + _DRESS_IN[j])
+    for n, (_, side, i, _) in enumerate(external):
+        ins.append(_DRESS_IN[i] + _DRESS_OUT[n] if side == 0 else _DRESS_OUT[n] + _DRESS_IN[i])
+    dress_expr = ','.join(ins) + '->' + _DRESS_OUT[: len(external)]
+    sig = (name, tuple(internal), tuple((k, s, i) for k, s, i, _ in external))
+    d_letters = ''.join(p for *_, p in external)
+    rest_t = tuple((n, l) for n, l in term.tensors if n not in ('op1', 'op2'))
+    ins = [l for _, l in rest_t] + [d_letters] + [l for _, l in rest_contr]
+    return sig, dress_expr, rest_t, tuple(rest_contr), ','.join(ins) + '->'
+
+
 class Evaluator:
-    """Evaluates compiled terms for a pair with cached einsum contraction paths."""
+    """Evaluates compiled terms for a pair with cached einsum contraction paths.
+
+    Given a `tag` that names the operator tensor ('h', 'eri', 'dip0', ...), operator terms go
+    through dressed operators cached on the frame (_split_operator).  Without a tag, every term
+    is one einsum over all its tensors (the reference route, kept for checking).
+    """
 
     def __init__(self):
         self.paths = {}
 
-    def value(self, terms, frame, op_tensor=None):
+    def _einsum(self, expr, ops):
+        key = (expr, tuple(o.shape for o in ops))
+        path = self.paths.get(key)
+        if path is None:
+            path = np.einsum_path(expr, *ops, optimize='optimal' if len(ops) <= 6 else 'greedy')[0]
+            self.paths[key] = path
+        return np.einsum(expr, *ops, optimize=path)
+
+    def _dressed(self, frame, tag, op_tensor, sig, expr):
+        cache = frame.__dict__.setdefault('_dress', {})
+        d = cache.get((tag, sig))
+        if d is None:
+            ops = [op_tensor] + [frame.g(k) for k, *_ in sig[1]] + [frame.g(k) for k, *_ in sig[2]]
+            d = self._einsum(expr, ops)
+            cache[(tag, sig)] = d
+        return d
+
+    def value(self, terms, frame, op_tensor=None, tag=None):
+        if tag is None:
+            return self._value_direct(terms, frame, op_tensor)
+        bra, ket = frame.bra, frame.ket
+        tot = 0.0
+        for t in terms:
+            split = _split_operator(t)
+            if split is None:
+                tot = tot + self._value_direct((t,), frame)
+                continue
+            sig, dexpr, rest_t, rest_c, rexpr = split
+            ops, skip = [], False
+            for name, _ in rest_t:
+                arr = (bra if name[0] == 'tI' else ket).tensors.get(name[1:])
+                if arr is None:
+                    skip = True
+                    break
+                ops.append(arr)
+            if skip:
+                continue
+            ops.append(self._dressed(frame, tag, op_tensor, sig, dexpr))
+            ops += [frame.g(k) for k, _ in rest_c]
+            tot = tot + t.coef * self._einsum(rexpr, ops)
+        return tot
+
+    def _value_direct(self, terms, frame, op_tensor=None):
         bra, ket = frame.bra, frame.ket
         tot = 0.0
         for t in terms:

@@ -1,3 +1,8 @@
 H2O: pt2 6 min, full 40 min
 NH3: pt2 9 min, full 53 min
 CH2O: pt2 61 min, full 223 min
+
+26/12/2026, after the dressed-operator cache and real interpolation nodes (2 threads, CH2O/VDZ O2B,
+per pair, all blocks S/H/M incl. QQ): zero-overlap pairs m=1 2.0-3.1 s -> 0.6 s, m=2 4.9-5.0 s ->
+0.9-1.3 s; nonzero-overlap pairs 0.57 s -> 0.29 s.  Same matrices (max |diff| 1e-13 Eh vs the
+original route).  Whole-molecule timings above have not been rerun.

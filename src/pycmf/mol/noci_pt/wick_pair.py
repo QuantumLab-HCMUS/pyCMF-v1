@@ -7,7 +7,7 @@ For two state functions I, J (amplitudes.StateFunction) and X in {S, H, M}:
 
 H includes the nuclear repulsion (E_nuc * S); M is the *electronic* dipole operator -r (origin 0),
 as in the FCI oracle.  All blocks are evaluated by the generalized Wick engine (wick.py) for every
-pair, including zero-overlap pairs (analytic continuation on a circle, see wick.py).
+pair, including zero-overlap pairs (analytic continuation in lam, see wick.py).
 
 Two independent routes are kept for teaching and checking:
   * thouless_frame / overlap_first_order: the closed formula S^{PQ} = S_IJ [sum t z z + 1/2 sum tbar z z]
@@ -106,25 +106,52 @@ def _evaluate(sys, frame, orders, ops):
             out[('S', o)] = s_val
         if 'H' in ops:
             out[('H', o)] = (
-                sys.ev.value(wick.compile_terms(bt, 'op1', kt), frame, sys.h)
-                + sys.ev.value(wick.compile_terms(bt, 'op2', kt), frame, sys.eri)
+                sys.ev.value(wick.compile_terms(bt, 'op1', kt), frame, sys.h, 'h')
+                + sys.ev.value(wick.compile_terms(bt, 'op2', kt), frame, sys.eri, 'eri')
                 + sys.enuc * s_val
             )
         if 'M' in ops:
             t1 = wick.compile_terms(bt, 'op1', kt)
-            out[('M', o)] = np.array([sys.ev.value(t1, frame, d) for d in sys.dip])
+            out[('M', o)] = np.array([sys.ev.value(t1, frame, d, f'dip{x}') for x, d in enumerate(sys.dip)])
     return out
 
 
+def interpolation_nodes(m, radius=1.0, nodes='real'):
+    """K = m + 1 nodes lam_k and weights w_k with p(0) = sum_k w_k p(lam_k) for deg p <= m.
+
+    'real': lam = radius * (1, -1, 2, -2, 3, ...), Lagrange weights at 0 (real arithmetic, about
+    3x cheaper than complex).  |lam| >= radius > zero_tol keeps every perturbed singular value
+    sv_k + lam away from zero.  'circle': K points on |lam| = radius, weights 1/K (the original
+    route, kept for checking).
+    """
+    K = m + 1
+    if nodes == 'circle':
+        lam = radius * np.exp(2j * np.pi * (np.arange(K) + 0.5) / K)
+        return lam, np.full(K, 1.0 / K)
+    if nodes != 'real':
+        raise ValueError(nodes)
+    x = np.array([(k // 2 + 1) * (1 if k % 2 == 0 else -1) for k in range(K)], dtype=float)
+    w = np.array([np.prod([-x[j] / (x[k] - x[j]) for j in range(K) if j != k]) for k in range(K)])
+    return radius * x, w
+
+
 def pair_elements(
-    sys, bra, ket, orders=('PP', 'PQ', 'QP', 'QQ'), ops=('S', 'H', 'M'), zero_tol=1e-2, radius=1.0
+    sys,
+    bra,
+    ket,
+    orders=('PP', 'PQ', 'QP', 'QQ'),
+    ops=('S', 'H', 'M'),
+    zero_tol=1e-2,
+    radius=1.0,
+    nodes='real',
 ):
     """Blocks {(X, order): value} for the pair (bra I, ket J); M values are 3-vectors.
 
     Pairs whose occupied overlap matrix M = U diag(sv) W^T has singular values below zero_tol are
     evaluated by analytic continuation (wick.py): A -> A U + lam E, with E nonzero only in the m
     singular columns, E[:, k] = B w_k, so that those singular values become sv_k + lam.  The result
-    is a polynomial of degree m in lam: mean over K = m + 1 points on |lam| = radius.
+    is a polynomial of degree m in lam, evaluated at K = m + 1 nodes and interpolated to lam = 0
+    (interpolation_nodes: real nodes by default, or the circle).
     """
     sing = _singular_columns(sys, bra, ket, zero_tol)
     if not any(x is not None for x in sing):
@@ -141,13 +168,11 @@ def pair_elements(
         E[:, idx] = ket.coeff[s][:, : ket.nocc[s]] @ w[:, idx]  # M(lam)[idx] = (sv + lam) w^T
         pert.append((u, E))
         m += len(idx)
-    K = m + 1
     acc = {}
-    for k in range(K):
-        lam = radius * np.exp(2j * np.pi * (k + 0.5) / K)
+    for lam, wk in zip(*interpolation_nodes(m, radius, nodes)):
         fr = wick.PairFrame(sys, bra, ket, lam, pert)
         for key, v in _evaluate(sys, fr, orders, ops).items():
-            acc[key] = acc.get(key, 0) + fr.det * v / K
+            acc[key] = acc.get(key, 0) + wk * fr.det * v
     return {k: np.real(v) for k, v in acc.items()}
 
 

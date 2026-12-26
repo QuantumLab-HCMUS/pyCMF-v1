@@ -140,3 +140,34 @@ def test_term_merging_is_exact():
     assert len(merged) < len(raw) / 5
     ev = wick.Evaluator()
     assert abs(ev.value(raw, fr, sys_.eri) - ev.value(merged, fr, sys_.eri)) < 1e-12
+
+
+def test_real_nodes_and_dressing_match_reference_route():
+    """Default route (real interpolation nodes, dressed operators cached per pair) equals the
+    reference route (circle nodes, one einsum per term) for nonzero and zero-overlap pairs
+    (m = 1, m = 2, and singular in both spins)."""
+    rng = np.random.default_rng(7)
+    mol = gto.M(**SYSTEMS['LiH/6-31G'], verbose=0)
+    st = _states(mol, rng, 1.2, 0.0)
+    sys_ = wick_pair.System(mol)
+
+    class Direct(wick.Evaluator):
+        def value(self, terms, frame, op_tensor=None, tag=None):
+            return super().value(terms, frame, op_tensor, None)
+
+    ref_sys = wick_pair.System(mol)
+    ref_sys.ev = Direct()
+    for j in range(len(st)):
+        new = wick_pair.pair_elements(sys_, st[0], st[j])
+        ref = wick_pair.pair_elements(ref_sys, st[0], st[j], nodes='circle')
+        for k in ref:
+            assert np.allclose(new[k], ref[k], atol=1e-11, rtol=0), (j, k)
+
+
+@pytest.mark.parametrize('m', [1, 2, 3, 4])
+def test_interpolation_nodes_reproduce_polynomials(m):
+    lam, w = wick_pair.interpolation_nodes(m)
+    assert np.isrealobj(lam) and min(abs(lam)) >= 1.0
+    for deg in range(m + 1):
+        coef = np.arange(1.0, deg + 2)
+        assert abs(sum(wk * np.polyval(coef, x) for x, wk in zip(lam, w)) - coef[-1]) < 1e-12
