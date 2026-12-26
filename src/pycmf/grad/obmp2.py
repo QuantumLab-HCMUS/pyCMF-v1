@@ -379,6 +379,28 @@ class _Correlation:
         return gB, gF, ge
 
 
+
+def _int3c_blocks(mol, auxmol, intor='int3c2e', comp=1, max_mb=100.):
+    '''(p0, p1, (comp,) nao x nao x (p1 - p0) block of (mn|P)) over blocks of auxiliary
+    shells, so that only one block of the AO three-index tensor is held.'''
+    from pyscf import gto
+    intor = mol._add_suffix(intor)
+    atm, bas, env = gto.mole.conc_env(mol._atm, mol._bas, mol._env,
+                                      auxmol._atm, auxmol._bas, auxmol._env)
+    nao = mol.nao
+    aux_loc = auxmol.ao_loc_nr()
+    per_fn = comp * nao * nao * 8e-6
+    s0 = 0
+    while s0 < auxmol.nbas:
+        s1 = s0 + 1
+        while s1 < auxmol.nbas and (aux_loc[s1 + 1] - aux_loc[s0]) * per_fn <= max_mb:
+            s1 += 1
+        sl = (0, mol.nbas, 0, mol.nbas, mol.nbas + s0, mol.nbas + s1)
+        blk = gto.moleintor.getints(intor, atm, bas, env, sl, comp, 0, 's1')
+        yield aux_loc[s0], aux_loc[s1], blk
+        s0 = s1
+
+
 def xc_deriv(ni, mol, grids, xc, dms, xs, wE, restricted, max_memory=2000):
     '''Per-atom derivative (natm, 3) of wE E_xc[D] + sum_s <X_s, v_xc,s[D]> at fixed density
     matrices (no grid response).  dms, xs: one total density (R) or two spin densities (U).'''
@@ -455,6 +477,11 @@ class Gradients(lib.StreamObject):
         self.info = {}
 
     # ---- setup
+    def _blk_mb(self):
+        '''Size (MB) of one block of the AO three-index tensor: a quarter of the memory
+        left under ``mp.max_memory``, at least 20 MB.'''
+        return max(20., .25 * (self.mp.max_memory - lib.current_memory()[0]))
+
     def _init(self):
         mp, mol = self.mp, self.mol
         from pycmf.mol.obmp2 import ROBMP2
@@ -502,14 +529,19 @@ class Gradients(lib.StreamObject):
         auxmol = df.addons.make_auxmol(mol, mp.with_df.auxbasis)
         self.auxmol = auxmol
         nao, naux = mol.nao, auxmol.nao
-        j3c = df.incore.aux_e2(mol, auxmol, 'int3c2e', aosym='s1').reshape(nao * nao, naux).T
         j2c = auxmol.intor('int2c2e', hermi=1)
         self.L = scipy.linalg.cholesky(j2c, lower=True)
-        b_ao = scipy.linalg.solve_triangular(self.L, j3c, lower=True, overwrite_b=True)
-        j3c = None
-        b3 = b_ao.reshape(naux, nao, nao)
-        self.B = [numpy.matmul(c.T, numpy.matmul(b3, c)) for c in self.c]
-        b_ao = b3 = None
+        # (P|pq) in the MO basis from blocks of the AO tensor, then L^-1 over P
+        nmo = [c.shape[1] for c in self.c]
+        mo3 = [numpy.empty((naux, n * n)) for n in nmo]
+        for p0, p1, blk in _int3c_blocks(mol, auxmol, max_mb=self._blk_mb()):
+            blk = blk.reshape(nao, nao, p1 - p0).transpose(2, 0, 1)
+            for m, c, n in zip(mo3, self.c, nmo):
+                m[p0:p1] = numpy.matmul(c.T, numpy.matmul(blk, c)).reshape(p1 - p0, n * n)
+            blk = None
+        self.B = [scipy.linalg.solve_triangular(self.L, m, lower=True, overwrite_b=True)
+                  .reshape(naux, n, n) for m, n in zip(mo3, nmo)]
+        mo3 = None
         h = self.hf.get_hcore()
         dms = self._densities()
         vhf = self.hf.get_veff(mol, self._pack(dms))
@@ -523,7 +555,9 @@ class Gradients(lib.StreamObject):
             mo_coeff = self._pack(self.c)
             mo_occ = self._pack([numpy.where(numpy.arange(c.shape[1]) < o, self.occ, 0.)
                                  for c, o in zip(self.c, self.nocc)])
-            vr = self.ks.gen_response(mo_coeff, mo_occ, hermi=1)
+            # PySCF sizes the response grid blocks for at least 2000 MB by default
+            mem = max(100., .5 * (self.mp.max_memory - lib.current_memory()[0]))
+            vr = self.ks.gen_response(mo_coeff, mo_occ, hermi=1, max_memory=mem)
             if self.restricted:
                 self.resp_ref = lambda xs: [vr(xs[0])]
             else:
@@ -664,19 +698,25 @@ class Gradients(lib.StreamObject):
         gam = scipy.linalg.solve_triangular(self.L, gam.reshape(naux, -1), lower=True,
                                             trans='T', overwrite_b=True)
         gam = gam.reshape(naux, nao, nao)
-        # d/dV of the 2c metric: -1/2 Gamma (P|mn) V^-1 contracted, via the AO 3c tensor
-        j3c = df.incore.aux_e2(mol, auxmol, 'int3c2e', aosym='s1').reshape(nao * nao, naux)
-        dedv = -.5 * gam.reshape(naux, -1).dot(j3c)
-        j3c = None
+        # d/dV of the 2c metric: -1/2 Gamma (P|mn) V^-1 contracted, via the AO 3c tensor;
+        # the 3c integrals and their derivatives are read in blocks of auxiliary shells
+        mb = self._blk_mb()
+        g2 = gam.reshape(naux, -1)
+        dedv = numpy.empty((naux, naux))
+        for p0, p1, blk in _int3c_blocks(mol, auxmol, max_mb=mb):
+            dedv[:, p0:p1] = -.5 * g2.dot(blk.reshape(nao * nao, p1 - p0))
+        blk = None
         dedv = scipy.linalg.solve_triangular(self.L, dedv.T, lower=True)
         dedv = scipy.linalg.solve_triangular(self.L, dedv, lower=True, trans='T').T
         dedv = _sym(dedv)
-        ip1 = df.incore.aux_e2(mol, auxmol, 'int3c2e_ip1', aosym='s1', comp=3)
-        t = numpy.einsum('xmnP,Pmn->xm', ip1.reshape(3, nao, nao, naux), gam)
-        ip1 = None
-        ip2 = df.incore.aux_e2(mol, auxmol, 'int3c2e_ip2', aosym='s1', comp=3)
-        u = numpy.einsum('xmnP,Pmn->xP', ip2.reshape(3, nao, nao, naux), gam)
-        ip2 = gam = None
+        t = numpy.zeros((3, nao))
+        for p0, p1, blk in _int3c_blocks(mol, auxmol, 'int3c2e_ip1', 3, mb / 3):
+            t += lib.einsum('xmnP,Pmn->xm', blk.reshape(3, nao, nao, p1 - p0), gam[p0:p1])
+        u = numpy.empty((3, naux))
+        for p0, p1, blk in _int3c_blocks(mol, auxmol, 'int3c2e_ip2', 3, mb / 3):
+            u[:, p0:p1] = lib.einsum('xmnP,Pmn->xP', blk.reshape(3, nao, nao, p1 - p0),
+                                     gam[p0:p1])
+        blk = gam = g2 = None
         v2 = auxmol.intor('int2c2e_ip1', comp=3)
         w = numpy.einsum('xPQ,PQ->xP', v2, dedv)
         for a in range(natm):
@@ -722,7 +762,7 @@ class Gradients(lib.StreamObject):
         if self.is_dh:
             ks = self.ks
             de += xc_deriv(ks._numint, mol, ks.grids, self.xc, dms, xl, 1., self.restricted,
-                           max_memory=max(500, ks.max_memory - lib.current_memory()[0]))
+                           max_memory=max(50, ks.max_memory - lib.current_memory()[0]))
         # (5) orbital connection
         ipovlp = mol.intor('int1e_ipovlp', comp=3)
         for a in range(natm):

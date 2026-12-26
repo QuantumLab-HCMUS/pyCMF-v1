@@ -116,3 +116,15 @@ def test_geometry_optimization():
     c = mol_eq.atom_coords().copy()
     c[1, 2] += h
     assert _method(mol_eq.set_geom_(c, unit='Bohr', inplace=False), 'O2BMP2').e_tot > mp.e_tot
+
+
+@pytest.mark.parametrize('kind', ['OBMP2', 'OBDH'])
+def test_aux_blocks(kind):
+    '''The three-index integrals read in blocks of auxiliary shells give the same
+    gradient as one block.'''
+    mol = gto.M(atom=H2O, basis='6-31g*', verbose=0)
+    mp = _method(mol, kind)
+    ref = mp.nuc_grad_method().kernel()
+    g = mp.nuc_grad_method()
+    g._blk_mb = lambda: 1e-6                  # one auxiliary shell per block
+    assert abs(g.kernel() - ref).max() < 1e-11
