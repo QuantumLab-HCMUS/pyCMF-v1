@@ -130,12 +130,15 @@ class _Correlation:
     amplitude arrays (spin blocks (x, y, t, tbar)).'''
 
     def __init__(self, Bs, Fs, eps, nocc, c_os=1., c_ss=1., bch_order=2, shift=0.,
-                 restricted=True, ncore=None):
+                 restricted=True, ncore=None, internal=None):
         if bch_order not in (1, 2):
             raise ValueError('bch_order must be 1 or 2')
         self.Bs, self.Fs, self.eps, self.nocc = Bs, Fs, eps, nocc
         # frozen core: no amplitude carries one of the ncore[s] lowest occupied orbitals
         self.ncore = list(ncore) if ncore is not None else [0] * len(Bs)
+        # internal = (i, a, j, b): one opposite-spin amplitude of block (0, 1) held at zero
+        # (the amplitude internal to the two-determinant reference of ROSS, pycmf.grad.roexcited)
+        self.internal = tuple(internal) if internal is not None else None
         self.c_os, self.c_ss, self.order, self.shift = c_os, c_ss, bch_order, shift
         self.restricted = restricted
         self.w = 2. if restricted else 1.
@@ -153,6 +156,8 @@ class _Correlation:
     def _mask(self, x, y, t):
         t[:self.ncore[x]] = 0.
         t[:, :, :self.ncore[y]] = 0.
+        if self.internal is not None and (x, y) == (0, 1):
+            t[self.internal] = 0.
         return t
 
     def _amplitudes(self):

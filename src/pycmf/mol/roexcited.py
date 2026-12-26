@@ -295,6 +295,14 @@ class ROSSOBMP2(lib.StreamObject):
         exclude_internal : drop the internal amplitude of M (default True)
         freeze_pq : keep the p-q rotation frozen (default True; otherwise the
             singlet can collapse to the closed-shell ground state)
+        pq_condition : 'frozen' (= freeze_pq=True), 'free' (= freeze_pq=False) or
+            'fbar': the p-q rotation fixed by Fbar_pq = 0 (the condition of the
+            redundant pairs).  'frozen' only drops the p-q element of each Roothaan
+            step, so where symmetry allows p-q mixing the converged mixing depends on
+            the start orbitals and E_S is not a smooth function of the geometry;
+            'fbar' gives a unique, smooth solution (no collapse) and equals 'frozen'
+            where symmetry forbids the mixing.  Use 'fbar' with
+            :class:`pycmf.grad.roexcited.ROSSGradients` for geometry optimization.
         freeze_virt : virtual orbitals (RHF numbering) that are the particles
             of lower states of the same symmetry; their rotation with q is
             frozen and they are followed by overlap
@@ -308,7 +316,7 @@ class ROSSOBMP2(lib.StreamObject):
 
     def __init__(self, mf_gs, hole, particle, conv_tol=1e-9, conv_tol_grad=1e-6,
                  conv_tol_denom=1e-6, max_cycle=300, verbose=0, exclude_internal=True,
-                 freeze_pq=True, freeze_virt=(), **kwargs):
+                 freeze_pq=True, freeze_virt=(), pq_condition=None, **kwargs):
         if not isinstance(mf_gs, scf.hf.RHF) or isinstance(mf_gs, (scf.uhf.UHF, scf.rohf.ROHF)):
             raise TypeError('ROSSOBMP2 needs a closed-shell RHF reference.')
         status.experimental(type(self).__name__)
@@ -352,7 +360,12 @@ class ROSSOBMP2(lib.StreamObject):
         self.perm = {'T': (ident, ident), 'M': (ident, sw)}
         self.nocc = {'T': [c + 2, c], 'M': [c + 1, c + 1]}
         self.exclude_internal = exclude_internal
-        self.freeze_pq = freeze_pq
+        if pq_condition is None:
+            pq_condition = 'frozen' if freeze_pq else 'free'
+        if pq_condition not in ('frozen', 'fbar', 'free'):
+            raise ValueError("pq_condition must be 'frozen', 'fbar' or 'free'")
+        self.pq_condition = pq_condition
+        self.freeze_pq = pq_condition != 'free'
         self.dets, self.W = 'MT', dict(_W)
         self.converged = False
         self.e_tot = self.e_M = self.e_T = None
@@ -411,10 +424,14 @@ class ROSSOBMP2(lib.StreamObject):
         for x, y in self.frozen_pairs():
             G[x, y] = G[y, x] = 0.
             N[x, y] = N[y, x] = 0.
+        if self.pq_condition == 'fbar':
+            p, q = self.p, self.q
+            G[p, q] = G[q, p] = self.fbar(res)[p, q]
+            N[p, q] = N[q, p] = 1.
         return G, N
 
     def frozen_pairs(self):
-        pairs = [(self.p, self.q)] if self.freeze_pq else []
+        pairs = [(self.p, self.q)] if self.pq_condition == 'frozen' else []
         return pairs + [(self.q, self.q + 1 + k) for k in range(len(self.freeze_virt))]
 
     def fbar(self, res):
@@ -497,6 +514,15 @@ class ROSSOBMP2(lib.StreamObject):
     @property
     def mo_coeff(self):
         return self.C
+
+    def nuc_grad_method(self):
+        '''Analytic nuclear gradient (:class:`pycmf.grad.roexcited.ROSSGradients`,
+        experimental; needs ``self.mp.density_fit()``; use ``pq_condition='fbar'``
+        unless symmetry forbids p-q mixing).'''
+        from pycmf.grad.roexcited import ROSSGradients
+        return ROSSGradients(self)
+
+    Gradients = nuc_grad_method
 
 
 class ROSSOBDH(ROSSOBMP2):

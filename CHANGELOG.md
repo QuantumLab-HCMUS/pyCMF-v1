@@ -9,6 +9,34 @@ and this project adheres to Semantic Versioning.
 
 Rewrite of the molecular methods on a common core, prepared for publication.
 
+### Added (RO excited-state gradients, THC-Laplace; 26/12/2026, experimental)
+* `pycmf.grad.roexcited`: analytic nuclear gradients (density fitting, all electrons) of
+  high-spin RO-OBMP2 / RO-O2BMP2 and ES-RO-OBMP2 / ES-RO-OBDH (`ROGradients`, also
+  `ROOBMP2.nuc_grad_method()`), and of the open-shell singlet ROSS-OBMP2 / ROSS-OBDH
+  (`ROSSGradients`, `ROSSOBMP2.nuc_grad_method()`): the Lagrangian of `pycmf.grad.Gradients`
+  with the RO (Roothaan effective Fock) and ROSS (E_S = 2 E_M - E_T on common orbitals)
+  orbital conditions.  Checked against central finite differences (1e-9-1e-8 Eh/Bohr for
+  CH2 3B1, H2O triplet and ROSS singlets, OB and O2B; double hybrids on a fixed DFT grid) and
+  the ROHF limit against PySCF (5e-9).  Not supported: frozen core, freeze_pairs/freeze_virt,
+  Laplace, DFT grid response.  `_Correlation(internal=...)` holds one opposite-spin amplitude
+  at zero (the internal amplitude of the ROSS mixed determinant).
+* `ROSSOBMP2(pq_condition='fbar')`: the p-q rotation fixed by Fbar_pq = 0.  With the default
+  (`'frozen'`) only the p-q element of each Roothaan step is dropped; where symmetry allows
+  p-q mixing, p and q still mix through the other orbitals and the result depends on the start
+  orbitals (HCHO S1 at a C1 geometry, cc-pVDZ: E_S spread 5.5e-4 Eh over start rotations of
+  +-0.05 rad; 6e-12 Eh with 'fbar'), so E_S(R) is not smooth and geometry optimizations stall.
+  'fbar' equals 'frozen' where symmetry forbids the mixing and is the setting for gradients.
+* `examples/experimental/excited_geomopt.py`: excited-state geometry optimization (geomeTRIC)
+  with ROSS ('fbar') / ES-RO, the particle followed by projection from step to step.
+* `laplace='thc'` (`mol/thc_laplace.py`): O2BMP2 (c_ss = 0) correlation potential with
+  Laplace denominators and tensor-hypercontracted integrals (`thc.THC`, `laplace_thc_c`
+  points per basis function, default 8): O(n_q^2 (N_P^3 + N_P^2 N)) per cycle, no array of size
+  o*v times a rank.  Equal to the DF-Laplace code run with the three-index tensor the factors
+  represent (tests/test_thc_laplace.py); the THC error is that of the integrals (nitroaniline
+  1A1 CT, aug-cc-pVDZ, c = 6: excitation energy within 0.003 eV of the amplitude path).
+  Slower than the amplitude path for small systems (about 3x at 284 basis functions).
+  Example `examples/experimental/thc_laplace_energy.py`.
+
 ### Changed (speed, 26/12/2026)
 * `bch.second_order`: for opposite-spin blocks (tbar = t: O2BMP2, O2BDH and their
   restricted forms) with a symmetric Fock matrix, the F_vv transform of the amplitudes is

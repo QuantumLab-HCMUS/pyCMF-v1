@@ -192,6 +192,14 @@ class ROOBMP2(UOBMP2):
         w, u = active.natural_orbitals(dvir[0] + dvir[1][nopen:, nopen:])
         return [(numpy.zeros(0, dtype=int), w, u), (numpy.arange(nopen), w, u)]
 
+    def nuc_grad_method(self):
+        '''Analytic nuclear gradient (:class:`pycmf.grad.roexcited.ROGradients`,
+        experimental; density fitting).'''
+        from pycmf.grad.roexcited import ROGradients
+        return ROGradients(self)
+
+    Gradients = nuc_grad_method
+
     def _channels(self):
         if self._last is None:
             raise RuntimeError('Run kernel() first.')

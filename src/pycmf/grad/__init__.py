@@ -15,5 +15,6 @@
 '''Analytic nuclear gradients.'''
 
 from pycmf.grad.obmp2 import Gradients
+from pycmf.grad.roexcited import ROGradients, ROSSGradients
 
-__all__ = ['Gradients']
+__all__ = ['Gradients', 'ROGradients', 'ROSSGradients']

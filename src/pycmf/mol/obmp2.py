@@ -49,7 +49,7 @@ from pyscf.lib import logger
 
 from pycmf.core import amplitudes, occupation, scf_loop
 from pycmf.core.status import experimental
-from pycmf.mol import active, bch, bch_w, bch_wthc, integrals, laplace, lccd, thc
+from pycmf.mol import active, bch, bch_w, bch_wthc, integrals, laplace, lccd, thc, thc_laplace
 from pycmf import properties
 
 
@@ -159,6 +159,14 @@ class OBMP2Base(lib.StreamObject):
             auxiliary functions used in the Laplace factors (e.g. 1e-5:
             72% of the basis and 2e-7 Ha for six waters/cc-pVDZ).  None (the
             default) keeps the whole auxiliary basis.
+        laplace : 'thc'
+            Laplace route with tensor-hypercontracted integrals
+            (:mod:`pycmf.mol.thc_laplace`, experimental): O(n_q^2 (N_P^3 +
+            N_P^2 N)) per cycle, no array of size o*v times a rank; for
+            large molecules.  Not with special pairs (core holes).
+        laplace_thc_c, laplace_thc_select :
+            THC points per basis function (default 8) and their selection
+            ('atomic', default; 'cholesky'; see :class:`pycmf.mol.thc.THC`).
         laplace_split : bool or None
             ``laplace=True`` for non-Aufbau determinants: the amplitudes with a
             "special" orbital (a virtual below the highest occupied, such as
@@ -251,6 +259,8 @@ class OBMP2Base(lib.StreamObject):
     with_solvent = None
     laplace_naf = None
     laplace_split = None
+    laplace_thc_c = 8.
+    laplace_thc_select = 'atomic'
     fno_thresh = None
     fno_nvir = None
     fno_correct = True
@@ -269,7 +279,8 @@ class OBMP2Base(lib.StreamObject):
              'level_shift', 'occupation', 'diis', 'diis_space', 'diis_start_cycle',
              'fock_shift', 'diis_start_grad', 'solver', 'gdm_trust', 'gdm_history',
              'sgm_inner', 'sgm_trust', 'sgm_fd', 'sgm_floor',
-             'laplace', 'laplace_nquad', 'laplace_naf', 'laplace_split', 'with_solvent',
+             'laplace', 'laplace_nquad', 'laplace_naf', 'laplace_split', 'laplace_thc_c',
+             'laplace_thc_select', 'with_solvent',
              'fno_thresh', 'fno_nvir',
              'fno_correct', 'fno_rebuild', 'fno_proj_tol', 'fno_dv',
              'fno_final_full', 'mol', 'max_memory', 'frozen', 'with_df',
@@ -700,6 +711,20 @@ class OBMP2Base(lib.StreamObject):
                                   for c, vf, vv in zip(mo_coeff, cache.pop('v_full'), v)]
         return v, c0, rdm, e_fno
 
+    def get_laplace_thc(self):
+        '''THC factors of ``laplace='thc'`` (built once per geometry).'''
+        th = getattr(self, '_laplace_thc', None)
+        if th is None:
+            if self.with_df is None:
+                raise RuntimeError("laplace='thc' needs density fitting (density_fit()).")
+            experimental("laplace='thc'")
+            th = thc.THC(self.mol, self.with_df, self.laplace_thc_c,
+                         select=self.laplace_thc_select, max_memory=self.max_memory)
+            logger.info(self, 'THC-Laplace: %d interpolation points (%s)', th.npt,
+                        self.laplace_thc_select)
+            self._laplace_thc = th
+        return th
+
     def _check_laplace(self):
         if self.with_df is None:
             raise RuntimeError('laplace=True needs density fitting (density_fit()).')
@@ -794,9 +819,21 @@ class OBMP2Base(lib.StreamObject):
 
         if self._uses_w():
             self._check_w([c.shape[1] for c in mo_coeff])
-        ints = self.ao2mo().update(mo_coeff, nocc)
         e_fno = 0.
-        if self._active_path(nocc):
+        if self.laplace == 'thc':
+            # THC-Laplace: no three-index MO tensor is formed
+            self._check_laplace()
+            blocks = None
+            v, c0, rdm = thc_laplace.correlation_potential(
+                self.get_laplace_thc(), mo_coeff, mo_energy, nocc, fock_hf, self.c_os,
+                self.level_shift, self.bch_order, self._occ, self._ncore(nocc),
+                self.laplace_nquad, self.verbose, self._laplace_quad, self.laplace_split)
+            ints = None
+        else:
+            ints = self.ao2mo().update(mo_coeff, nocc)
+        if ints is None:
+            pass
+        elif self._active_path(nocc):
             blocks = None
             v, c0, rdm, e_fno = self._build_active(ints, mo_energy, mo_coeff, nocc, fock_hf)
         elif self.laplace:
