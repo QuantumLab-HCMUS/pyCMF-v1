@@ -69,8 +69,14 @@ from pyscf.lib import logger
 from pycmf.core import mpi
 
 
-def _denominator(e_ia, e_jb, shift):
-    return e_ia[:, :, None, None] + e_jb[None, None, :, :] - shift
+def _denominator(e_ia, e_jb, shift, kappa=0.):
+    '''Energy denominators e_i - e_a + e_j - e_b - shift.  With ``kappa`` > 0 the
+    effective denominator e / (1 - exp(kappa e)) of the kappa-regularized amplitudes
+    t = conj(g) (1 - exp(kappa e)) / e (Lee and Head-Gordon, e < 0).'''
+    e = e_ia[:, :, None, None] + e_jb[None, None, :, :] - shift
+    if kappa:
+        e /= -numpy.expm1(kappa * e)
+    return e
 
 
 def _ovov(l_ia, l_jb, scale):
@@ -219,7 +225,8 @@ def _triple(sums, i_ibz, weight, kb, li_a, g, gx, e, fock_blocks, coef, nq, seco
 
 
 def correlation_potential(ints, sym, kconserv, mo_energy, mo_coeff, s1e, fock, occ, vir,
-                          c_os=1., c_ss=1., shift=0., bch_order=2, log=None, little_group=True):
+                          c_os=1., c_ss=1., shift=0., bch_order=2, log=None, little_group=True,
+                          kappa=0., threads=1):
     '''One-body correlation potential and constant of k-point OBMP2.
 
     Args:
@@ -232,6 +239,10 @@ def correlation_potential(ints, sym, kconserv, mo_energy, mo_coeff, s1e, fock, o
         occ, vir : index arrays of the correlated occupied / virtual orbitals
         c_os, c_ss : scaling of opposite-spin and same-spin amplitudes
         shift : level shift of the denominators
+        kappa : kappa regularization of the amplitudes (0: none), see :func:`_denominator`
+        threads : number of threads of the loops over k-points (1: none).  The
+            three-index blocks are small, so that threads over k-points use the
+            cores better than a threaded BLAS (set OMP_NUM_THREADS accordingly)
         bch_order : 2 (default) or 1, as for molecules
         little_group : allow the reduction of the sum over kb by the little
             group of kj (requires active spaces that are closed under the
@@ -263,89 +274,143 @@ def correlation_potential(ints, sym, kconserv, mo_energy, mo_coeff, s1e, fock, o
     my_ki = mpi.split(range(nk))
     t_amp = t_right = 0.
     nreduced = 0
-    for i_ibz, kj in enumerate(sym.ibz2bz):
-        star = float(sym.star[i_ibz])
-        row_j = ints.row(kj)
-        nq = {}
-        t0 = logger.perf_counter()
-        orbits = kb_orbits(sym, kj)
-        # cost in products of three-index tensors: 2 per quadruple with the
-        # exchange partners shared, 3 per quadruple without
-        reduced = little_group and 3 * len(orbits) < 2 * nk
-        if reduced:
-            nreduced += 1
-            kb_weight = dict(orbits)
-            for ki in my_ki:
-                row_i = ints.row(ki)
-                for kb, w in orbits:
-                    ka = kconserv[ki, kb, kj]
-                    la, lb = row_i[ka], row_j[kb]
-                    if la.shape[1] == 0 or lb.shape[1] == 0:
-                        continue
-                    g = _ovov(la, lb, 1. / nk)
-                    if not exchange:
-                        gx = None
-                    elif ka == kb:
-                        gx = g
-                    else:
-                        gx = _ovov(row_i[kb], row_j[ka], 1. / nk)
-                    blocks = (f_oo[ki], f_oo[kj], f_vv[ka], f_vv[kb]) if second else None
-                    e = _denominator(e_o[ki][:, None] - e_v[ka], e_o[kj][:, None] - e_v[kb], shift)
-                    _triple(sums, i_ibz, star * w, kb, la, g, gx, e, blocks, coef, nq, second,
-                            f_ov[ki] if ki == ka else None, jweight=w)
-        else:
-            kb_weight = None
-            for ki in my_ki:
-                row_i = ints.row(ki)
-                done = numpy.zeros(nk, dtype=bool)
-                for ka in range(nk):
-                    if done[ka]:
-                        continue
-                    kb = kconserv[ki, ka, kj]
-                    la, lb = row_i[ka], row_j[kb]
-                    pair = exchange and kb != ka
-                    done[ka] = True
-                    if pair:
-                        done[kb] = True
-                    if la.shape[1] == 0 or lb.shape[1] == 0:
-                        # no occupied orbital at ki or kj
-                        continue
-                    g = _ovov(la, lb, 1. / nk)
-                    if not exchange:
-                        gx = None
-                    elif pair:
-                        lxa = row_i[kb]
-                        gx = _ovov(lxa, row_j[ka], 1. / nk)
-                    else:
-                        gx = g
-                    blocks = (f_oo[ki], f_oo[kj], f_vv[ka], f_vv[kb]) if second else None
-                    e = _denominator(e_o[ki][:, None] - e_v[ka], e_o[kj][:, None] - e_v[kb], shift)
-                    _triple(sums, i_ibz, star, kb, la, g, gx, e,
-                            blocks, coef, nq, second, f_ov[ki] if ki == ka else None)
-                    if pair:
-                        # the exchange partner (ki, kb, kj, ka) shares the integrals
-                        blocks = (f_oo[ki], f_oo[kj], f_vv[kb], f_vv[ka]) if second else None
-                        e = _denominator(e_o[ki][:, None] - e_v[kb], e_o[kj][:, None] - e_v[ka], shift)
-                        _triple(sums, i_ibz, star, ka, lxa, gx, g, e,
-                                blocks, coef, nq, second, f_ov[ki] if ki == kb else None)
-        t_amp += logger.perf_counter() - t0
+    # threads: the loop over ki of every kj is split over threads (static round
+    # robin, fixed order of the final sums: the result does not depend on the
+    # timing); every thread has its own accumulators
+    nthreads = max(1, min(int(threads or 1), len(my_ki)))
+    pool = None
+    if nthreads > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        ints.build_rows()
+        pool = ThreadPoolExecutor(nthreads)
+        local = [_Sums(sym, nmo, occ, vir) for _ in range(nthreads)]
 
-        # contraction with the integrals that carry a general orbital index
-        t0 = logger.perf_counter()
-        for kb, n in nq.items():
-            w = 1. if kb_weight is None else kb_weight[kb]
-            l_og, l_gv = ints.right(kj, kb)
-            naux, no_j, nv_b = n.shape
-            # - 2 sum_{Q j} N^Q[j,b] L^Q[j,p]   -> [b,p] on kb   (partial sum)
-            x = numpy.dot(n.reshape(naux * no_j, nv_b).T, l_og.reshape(naux * no_j, l_og.shape[2]))
-            sums.pa[kb] -= (2. * star * w / nk) * x
-            # + 2 sum_{Q b} L^Q[p,b] N^Q[j,b]   -> [p,j] on kj
-            nmo_j = l_gv.shape[1]
-            x = numpy.dot(l_gv.transpose(1, 0, 2).reshape(nmo_j, naux * nv_b),
-                          n.transpose(1, 0, 2).reshape(no_j, naux * nv_b).T)
-            sums.cb[i_ibz] += (2. * w / nk) * x
-        nq = None
-        t_right += logger.perf_counter() - t0
+    def loop_reduced(kis, sums_, nq, i_ibz, kj, star, row_j, orbits):
+        for ki in kis:
+            row_i = ints.row(ki)
+            for kb, w in orbits:
+                ka = kconserv[ki, kb, kj]
+                la, lb = row_i[ka], row_j[kb]
+                if la.shape[1] == 0 or lb.shape[1] == 0:
+                    continue
+                g = _ovov(la, lb, 1. / nk)
+                if not exchange:
+                    gx = None
+                elif ka == kb:
+                    gx = g
+                else:
+                    gx = _ovov(row_i[kb], row_j[ka], 1. / nk)
+                blocks = (f_oo[ki], f_oo[kj], f_vv[ka], f_vv[kb]) if second else None
+                e = _denominator(e_o[ki][:, None] - e_v[ka], e_o[kj][:, None] - e_v[kb], shift, kappa)
+                _triple(sums_, i_ibz, star * w, kb, la, g, gx, e, blocks, coef, nq, second,
+                        f_ov[ki] if ki == ka else None, jweight=w)
+
+    def loop_full(kis, sums_, nq, i_ibz, kj, star, row_j, orbits):
+        for ki in kis:
+            row_i = ints.row(ki)
+            done = numpy.zeros(nk, dtype=bool)
+            for ka in range(nk):
+                if done[ka]:
+                    continue
+                kb = kconserv[ki, ka, kj]
+                la, lb = row_i[ka], row_j[kb]
+                pair = exchange and kb != ka
+                done[ka] = True
+                if pair:
+                    done[kb] = True
+                if la.shape[1] == 0 or lb.shape[1] == 0:
+                    # no occupied orbital at ki or kj
+                    continue
+                g = _ovov(la, lb, 1. / nk)
+                if not exchange:
+                    gx = None
+                elif pair:
+                    lxa = row_i[kb]
+                    gx = _ovov(lxa, row_j[ka], 1. / nk)
+                else:
+                    gx = g
+                blocks = (f_oo[ki], f_oo[kj], f_vv[ka], f_vv[kb]) if second else None
+                e = _denominator(e_o[ki][:, None] - e_v[ka], e_o[kj][:, None] - e_v[kb], shift, kappa)
+                _triple(sums_, i_ibz, star, kb, la, g, gx, e,
+                        blocks, coef, nq, second, f_ov[ki] if ki == ka else None)
+                if pair:
+                    # the exchange partner (ki, kb, kj, ka) shares the integrals
+                    blocks = (f_oo[ki], f_oo[kj], f_vv[kb], f_vv[ka]) if second else None
+                    e = _denominator(e_o[ki][:, None] - e_v[kb], e_o[kj][:, None] - e_v[ka], shift, kappa)
+                    _triple(sums_, i_ibz, star, ka, lxa, gx, g, e,
+                            blocks, coef, nq, second, f_ov[ki] if ki == kb else None)
+
+    def right_terms(kj, kb, n, w, star):
+        l_og, l_gv = ints.right(kj, kb)
+        naux, no_j, nv_b = n.shape
+        # - 2 sum_{Q j} N^Q[j,b] L^Q[j,p]   -> [b,p] on kb   (partial sum)
+        x_pa = numpy.dot(n.reshape(naux * no_j, nv_b).T, l_og.reshape(naux * no_j, l_og.shape[2]))
+        x_pa *= -2. * star * w / nk
+        # + 2 sum_{Q b} L^Q[p,b] N^Q[j,b]   -> [p,j] on kj
+        nmo_j = l_gv.shape[1]
+        x_cb = numpy.dot(l_gv.transpose(1, 0, 2).reshape(nmo_j, naux * nv_b),
+                         n.transpose(1, 0, 2).reshape(no_j, naux * nv_b).T)
+        x_cb *= 2. * w / nk
+        return x_pa, x_cb
+
+    try:
+        for i_ibz, kj in enumerate(sym.ibz2bz):
+            star = float(sym.star[i_ibz])
+            row_j = ints.row(kj)
+            t0 = logger.perf_counter()
+            orbits = kb_orbits(sym, kj)
+            # cost in products of three-index tensors: 2 per quadruple with the
+            # exchange partners shared, 3 per quadruple without
+            reduced = little_group and 3 * len(orbits) < 2 * nk
+            if reduced:
+                nreduced += 1
+                kb_weight = dict(orbits)
+            else:
+                kb_weight = None
+            loop = loop_reduced if reduced else loop_full
+            if pool is None:
+                nq = {}
+                loop(my_ki, sums, nq, i_ibz, kj, star, row_j, orbits)
+            else:
+                nqs = [{} for _ in range(nthreads)]
+                jobs = [pool.submit(loop, my_ki[t::nthreads], local[t], nqs[t], i_ibz, kj, star, row_j,
+                                    orbits) for t in range(nthreads)]
+                for j in jobs:
+                    j.result()
+                nq = nqs[0]
+                for other in nqs[1:]:
+                    for kb, m in other.items():
+                        if kb in nq:
+                            nq[kb] += m
+                        else:
+                            nq[kb] = m
+                nqs = None
+            t_amp += logger.perf_counter() - t0
+
+            # contraction with the integrals that carry a general orbital index
+            t0 = logger.perf_counter()
+            items = sorted(nq.items())
+            weights = [1. if kb_weight is None else kb_weight[kb] for kb, _ in items]
+            if pool is None:
+                parts = (right_terms(kj, kb, n, w, star) for (kb, n), w in zip(items, weights))
+            else:
+                parts = pool.map(lambda x: right_terms(kj, x[0][0], x[0][1], x[1], star),
+                                 list(zip(items, weights)))
+            for (kb, _), (x_pa, x_cb) in zip(items, parts):
+                sums.pa[kb] += x_pa
+                sums.cb[i_ibz] += x_cb
+            nq = items = None
+            t_right += logger.perf_counter() - t0
+    finally:
+        if pool is not None:
+            pool.shutdown()
+    if pool is not None:
+        for loc in local:
+            sums.c0 += loc.c0
+            for name in _Sums._lists:
+                for acc, x in zip(getattr(sums, name), getattr(loc, name)):
+                    acc += x
+        local = None
     sums.reduce()
     if log is not None:
         log.debug1('  amplitudes and sums %.2f s, general-index contraction %.2f s (rank %d); '
@@ -393,7 +458,7 @@ def correlation_potential(ints, sym, kconserv, mo_energy, mo_coeff, s1e, fock, o
             c[:, v] -= fock[k][:, v].dot(y5[i_ibz][numpy.ix_(v, v)])
 
     if second:
-        _singles_term(c1, ints, sym, y1, e_o, e_v, occ, vir, coef[0], shift, exchange)
+        _singles_term(c1, ints, sym, y1, e_o, e_v, occ, vir, coef[0], shift, exchange, kappa)
         rdm = (y4, [y5[i][numpy.ix_(vir[k], vir[k])] for i, k in enumerate(sym.ibz2bz)])
         c0 = c0[0] + c0[1]
     else:
@@ -404,7 +469,7 @@ def correlation_potential(ints, sym, kconserv, mo_energy, mo_coeff, s1e, fock, o
     return v, float(c0), rdm
 
 
-def _singles_term(c1, ints, sym, y1_ibz, e_o, e_v, occ, vir, coef, shift, exchange):
+def _singles_term(c1, ints, sym, y1_ibz, e_o, e_v, occ, vir, coef, shift, exchange, kappa=0.):
     '''sum_{ki} sum_{ia} y1[a,i](ki) conj(tbar[i,a,j,b])(ki,ki,kj,kj) -> [j,b] on kj.
 
     y1 = 2 f_ia tbar is itself a sum over all quadruples, so that this term is
@@ -427,7 +492,7 @@ def _singles_term(c1, ints, sym, y1_ibz, e_o, e_v, occ, vir, coef, shift, exchan
             g = _ovov(ints.ov(ki, ki), l_jj, 1. / nk)
             if g.size == 0:
                 continue
-            e = _denominator(e_o[ki][:, None] - e_v[ki], e_o[kj][:, None] - e_v[kj], shift)
+            e = _denominator(e_o[ki][:, None] - e_v[ki], e_o[kj][:, None] - e_v[kj], shift, kappa)
             tb = a1 * (g / e)
             if exchange:
                 gx = _ovov(ints.ov(ki, kj), ints.ov(kj, ki), 1. / nk)

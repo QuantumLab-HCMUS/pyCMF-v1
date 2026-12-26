@@ -94,7 +94,7 @@ def pair_orbits(sym, kt):
 
 
 def tabulate(kt, e_p, grid, kconserv, e_o, e_v, ov, l_pv, l_op, alpha, beta, pairs=None,
-             e_o_p=None, e_v_p=None):
+             e_o_p=None, e_v_p=None, kappa=0., threads=1):
     '''Second-order self-energy of the bands p of k-point ``kt`` on a
     frequency grid, from three-index integrals.
 
@@ -115,19 +115,24 @@ def tabulate(kt, e_p, grid, kconserv, e_o, e_v, ov, l_pv, l_op, alpha, beta, pai
             differs from that of (i, a): opposite-spin part of an
             unrestricted self-energy, with ``beta = 0``.  Default: e_o, e_v
 
+        kappa : kappa regularization of the resolvent, 1/D -> (1 - exp(-kappa |D|))/D
+            (consistent with kappa-regularized amplitudes); a sequence of values gives
+            one table per value from one pass over the integrals
+        threads : number of threads over the pairs (ki, ka) (static split, the
+            partial tables are summed in a fixed order)
+
     Returns:
         A, B (bands x grid) and their frequency derivatives at the band
-        energies
+        energies; a list of such tuples if ``kappa`` is a sequence
     '''
+    many = numpy.ndim(kappa) > 0
+    kappas = [float(x) for x in numpy.atleast_1d(kappa)]
     nk = len(e_o)
     grid = numpy.asarray(grid, dtype=float)
     i0 = int(numpy.argmin(abs(grid)))
     npb = len(e_p)
     e_p = numpy.asarray(e_p)
-    a = numpy.zeros((npb, grid.size))
-    b = numpy.zeros((npb, grid.size))
-    da = numpy.zeros(npb)
-    db = numpy.zeros(npb)
+    nkap = len(kappas)
     if pairs is None:
         pairs = [(ki, ka, 1) for ki in range(nk) for ka in range(nk)]
     if e_o_p is None:
@@ -136,40 +141,69 @@ def tabulate(kt, e_p, grid, kconserv, e_o, e_v, ov, l_pv, l_op, alpha, beta, pai
         e_v_p = e_v
 
     def add(out, dout, w, d0):
-        # one frequency at a time: no (bands x grid x i x a x b) array
+        # one frequency at a time: no (bands x grid x i x a x b) array; the
+        # resolvent is shared by all values of kappa
         w = w.reshape(npb, -1)
         d0 = d0.ravel()
         for g, x in enumerate(grid):
-            out[:, g] += numpy.einsum('pi,pi->p', w, 1. / ((e_p + x)[:, None] + d0))
-        dout -= numpy.einsum('pi,pi->p', w, 1. / ((e_p + grid[i0])[:, None] + d0)**2)
+            d = (e_p + x)[:, None] + d0
+            r = numpy.reciprocal(d)
+            for n, kap in enumerate(kappas):
+                if kap:
+                    ex = numpy.exp(-kap * numpy.abs(d))
+                    out[n, :, g] += numpy.einsum('pi,pi->p', w, (1. - ex) * r)
+                    if g == i0:
+                        dout[n] += numpy.einsum('pi,pi->p', w, (kap * numpy.sign(d) * ex - (1. - ex) * r) * r)
+                else:
+                    out[n, :, g] += numpy.einsum('pi,pi->p', w, r)
+                    if g == i0:
+                        dout[n] -= numpy.einsum('pi,pi->p', w, r * r)
 
-    for ki, ka, weight in pairs:
-        l_ia = ov(ki, ka)
-        if l_ia.shape[1] == 0 or l_ia.shape[2] == 0:
-            continue
-        scale = 2. * weight / nk**2
-        e_ia = e_o[ki][:, None] - e_v[ka][None, :]
-        # ---- 2p1h: (i a | p b)
-        kb = kconserv[ki, ka, kt]
-        g = _contract(l_ia, l_pv[kb])                                       # [i,a,p,b]
-        if beta != 0:
-            gx = _contract(ov(ki, kb), l_pv[ka]).transpose(0, 3, 2, 1)
-            w = scale * ((alpha * g - beta * gx).conj() * g).real
-        else:
-            w = (scale * alpha) * (g.real**2 + g.imag**2)
-        add(a, da, w.transpose(2, 0, 1, 3), e_ia[:, :, None] - e_v_p[kb][None, None, :])
-        # ---- 2h1p: (i a | j p)
-        kj = kconserv[ka, ki, kt]
-        g = _contract(l_ia, l_op[kj])                                       # [i,a,j,p]
-        if g.size == 0:
-            continue
-        if beta != 0:
-            gx = _contract(ov(kj, ka), l_op[ki]).transpose(2, 1, 0, 3)
-            w = scale * ((alpha * g - beta * gx).conj() * g).real
-        else:
-            w = (scale * alpha) * (g.real**2 + g.imag**2)
-        add(b, db, w.transpose(3, 0, 1, 2), -e_ia[:, :, None] - e_o_p[kj][None, None, :])
-    return a, b, da, db
+    def run(sub):
+        a = numpy.zeros((nkap, npb, grid.size))
+        b = numpy.zeros((nkap, npb, grid.size))
+        da = numpy.zeros((nkap, npb))
+        db = numpy.zeros((nkap, npb))
+        for ki, ka, weight in sub:
+            l_ia = ov(ki, ka)
+            if l_ia.shape[1] == 0 or l_ia.shape[2] == 0:
+                continue
+            scale = 2. * weight / nk**2
+            e_ia = e_o[ki][:, None] - e_v[ka][None, :]
+            # ---- 2p1h: (i a | p b)
+            kb = kconserv[ki, ka, kt]
+            g = _contract(l_ia, l_pv[kb])                                       # [i,a,p,b]
+            if beta != 0:
+                gx = _contract(ov(ki, kb), l_pv[ka]).transpose(0, 3, 2, 1)
+                w = scale * ((alpha * g - beta * gx).conj() * g).real
+            else:
+                w = (scale * alpha) * (g.real**2 + g.imag**2)
+            add(a, da, w.transpose(2, 0, 1, 3), e_ia[:, :, None] - e_v_p[kb][None, None, :])
+            # ---- 2h1p: (i a | j p)
+            kj = kconserv[ka, ki, kt]
+            g = _contract(l_ia, l_op[kj])                                       # [i,a,j,p]
+            if g.size == 0:
+                continue
+            if beta != 0:
+                gx = _contract(ov(kj, ka), l_op[ki]).transpose(2, 1, 0, 3)
+                w = scale * ((alpha * g - beta * gx).conj() * g).real
+            else:
+                w = (scale * alpha) * (g.real**2 + g.imag**2)
+            add(b, db, w.transpose(3, 0, 1, 2), -e_ia[:, :, None] - e_o_p[kj][None, None, :])
+        return a, b, da, db
+
+    nthreads = max(1, min(int(threads or 1), len(pairs)))
+    if nthreads == 1:
+        a, b, da, db = run(pairs)
+    else:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(nthreads) as pool:
+            parts = list(pool.map(run, [pairs[t::nthreads] for t in range(nthreads)]))
+        a, b, da, db = parts[0]
+        for x in parts[1:]:
+            a, b, da, db = a + x[0], b + x[1], da + x[2], db + x[3]
+    tables = [(a[n], b[n], da[n], db[n]) for n in range(nkap)]
+    return tables if many else tables[0]
 
 
 def _levels(bands, e, pools, tol):
@@ -196,7 +230,7 @@ def _levels(bands, e, pools, tol):
 
 
 def self_energy(mp, nvir=2, kpts_index=None, grid=None, mo_energy=None, nocc=None,
-                scaling='linear', symmetry=True, degeneracy_tol=1e-6):
+                scaling='linear', symmetry=True, degeneracy_tol=1e-6, kappa=None, threads=None):
     '''Tabulate the diagonal second-order self-energy near the band energies.
 
     Args:
@@ -227,6 +261,11 @@ def self_energy(mp, nvir=2, kpts_index=None, grid=None, mo_energy=None, nocc=Non
             invariant, so the treated bands are completed to whole levels
             (bands within ``degeneracy_tol`` Hartree) and averaged.  False:
             all pairs, every band separately.
+
+        kappa : kappa regularization of the resolvent (see :func:`tabulate`); default
+            ``mp.kappa`` (0 if absent).  A sequence of values returns one list per
+            value from one pass over the integrals.
+        threads : threads of the sum over k-point pairs (default ``mp.threads``, else 1)
 
     Returns:
         list over the k-points of the mesh of dicts (None if not treated) with
@@ -263,9 +302,16 @@ def self_energy(mp, nvir=2, kpts_index=None, grid=None, mo_energy=None, nocc=Non
                          'the mean-field or OBMP2 solution is converged' % gap0)
     if mp.with_df is None:
         mp.with_df = kintegrals.as_gdf(mp._scf)
-    ints = kintegrals.KDFInts(mp.with_df, mp.kpts, mp.max_memory, mp.verbose, mp.stdout)
+    ints = kintegrals.KDFInts(mp.with_df, mp.kpts, mp.max_memory, mp.verbose, mp.stdout,
+                              ao_cache=getattr(mp, 'ao_cache', None))
     ints.single_precision = getattr(mp, 'single_precision', False)
     ints.update(mo_coeff, occ, vir)
+    if threads is None:
+        threads = getattr(mp, 'threads', 1)
+    if threads > 1:
+        # all (ov) rows first, in parallel (the threads of tabulate only read them)
+        ints.threads = threads
+        ints.build_rows()
     if scaling == 'linear':
         c_os, c_ss = mp.c_os, mp.c_ss
     elif scaling == 'hylleraas':
@@ -280,8 +326,12 @@ def self_energy(mp, nvir=2, kpts_index=None, grid=None, mo_energy=None, nocc=Non
     i0 = int(numpy.argmin(abs(grid)))
     if abs(grid[i0]) > 1e-12:
         raise ValueError('the frequency grid must contain 0')
+    if kappa is None:
+        kappa = getattr(mp, 'kappa', 0.)
+    many = numpy.ndim(kappa) > 0
+    kappas = [float(x) for x in numpy.atleast_1d(kappa)]
     targets = [int(k) for k in (sym.ibz2bz if kpts_index is None else kpts_index)]
-    out = [None] * nk
+    outs = [[None] * nk for _ in kappas]
     use_sym = symmetry and not sym.trivial
     for kt in targets:
         n_l = min(nvir, len(vir[kt]))
@@ -295,24 +345,33 @@ def self_energy(mp, nvir=2, kpts_index=None, grid=None, mo_energy=None, nocc=Non
             calc, levels, pairs = bands, None, None
         e_c = mo_energy[kt][calc]
         c_p = mo_coeff[kt][:, calc]
-        l_pv = [ints.block(kt, kb, c_p, mo_coeff[kb][:, vir[kb]]) for kb in range(nk)]
-        l_op = [ints.block(kj, kt, mo_coeff[kj][:, occ[kj]], c_p) for kj in range(nk)]
-        a, b, da, db = tabulate(kt, e_c, grid, kconserv, e_o, e_v, ints.ov, l_pv, l_op,
-                                alpha, beta, pairs)
-        if use_sym:
-            for lev in levels:
-                for x in (a, b, da, db):
-                    x[lev] = x[lev].mean(axis=0)
-            pos = [int(numpy.where(calc == p)[0][0]) for p in bands]
-            a, b, da, db = a[pos], b[pos], da[pos], db[pos]
+        if threads > 1:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(threads) as pool:
+                l_pv = list(pool.map(lambda kb: ints.block(kt, kb, c_p, mo_coeff[kb][:, vir[kb]]), range(nk)))
+                l_op = list(pool.map(lambda kj: ints.block(kj, kt, mo_coeff[kj][:, occ[kj]], c_p), range(nk)))
+        else:
+            l_pv = [ints.block(kt, kb, c_p, mo_coeff[kb][:, vir[kb]]) for kb in range(nk)]
+            l_op = [ints.block(kj, kt, mo_coeff[kj][:, occ[kj]], c_p) for kj in range(nk)]
+        tables = tabulate(kt, e_c, grid, kconserv, e_o, e_v, ints.ov, l_pv, l_op,
+                          alpha, beta, pairs, kappa=kappas, threads=threads)
+        l_pv = l_op = None
         e_p = mo_energy[kt][bands]
-        out[kt] = {'occ': is_occ, 'e': e_p, 'grid': grid, 'A': a, 'B': b,
-                   'A0': a[:, i0].copy(), 'B0': b[:, i0].copy(), 'dA': da, 'dB': db, 'gap': gap0}
+        for out, (a, b, da, db) in zip(outs, tables):
+            if use_sym:
+                for lev in levels:
+                    for x in (a, b, da, db):
+                        x[lev] = x[lev].mean(axis=0)
+                pos = [int(numpy.where(calc == p)[0][0]) for p in bands]
+                a, b, da, db = a[pos], b[pos], da[pos], db[pos]
+            out[kt] = {'occ': is_occ, 'e': e_p, 'grid': grid, 'A': a, 'B': b,
+                       'A0': a[:, i0].copy(), 'B0': b[:, i0].copy(), 'dA': da, 'dB': db, 'gap': gap0}
     if kpts_index is None:
-        for k, i in enumerate(sym.bz2ibz):
-            out[k] = out[sym.ibz2bz[i]]
+        for out in outs:
+            for k, i in enumerate(sym.bz2ibz):
+                out[k] = out[sym.ibz2bz[i]]
     log.timer('second-order self-energy', *cput0)
-    return out
+    return outs if many else outs[0]
 
 
 def _root(grid, f, guess):

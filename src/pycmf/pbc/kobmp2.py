@@ -76,6 +76,8 @@ class KOBMP2(lib.StreamObject):
         bch_order : 2 (default) or 1
         c_os, c_ss : scaling of opposite-spin and same-spin amplitudes
         level_shift : shift of the energy denominators
+        kappa : kappa regularization of the amplitudes, t = conj(g) (1 - exp(kappa e)) / e
+            (0: none; also used by :meth:`self_energy` unless given there)
         kpt_symmetry : True (space group and time reversal, default),
             'time_reversal', or False
         with_df : Gaussian density fitting object for the correlation part;
@@ -98,6 +100,7 @@ class KOBMP2(lib.StreamObject):
     c_os = 1.
     c_ss = 1.
     level_shift = 0.
+    kappa = 0.
     occupation = 'aufbau'
     diis = True
     diis_space = 8
@@ -110,6 +113,25 @@ class KOBMP2(lib.StreamObject):
     direct_exchange = True
     #: reduce the sum over kb by the little group of kj (see pycmf.pbc.kbch)
     little_group = True
+    #: threads of the loops over k-points of the correlation potential and of the
+    #: self-energy (1: none).  The blocks of one k-point quadruple are small: threads
+    #: over k-points use the cores better than a threaded BLAS.
+    threads = 1
+    #: level shift of the virtual orbitals in the cycles before DIIS starts and
+    #: |f_ov| below which DIIS starts (see pycmf.core.scf_loop; defaults: off)
+    fock_shift = 0.
+    diis_start_grad = None
+    #: optional dict that keeps the AO three-index tensors between calculations (the
+    #: self-consistent loop, :meth:`self_energy` and the next object with the same
+    #: density fitting and k-points): set the same dict on all of them
+    ao_cache = None
+    #: Laplace-transformed correlation potential (pycmf.pbc.klaplace) for c_ss = 0:
+    #: no four-index amplitudes, O(n_q^2 N_aux^2 N_Q Nk o v) per cycle instead of
+    #: O(N_aux N_ibz Nk^2 o^2 v^2); worth it for large meshes or large o v.
+    #: laplace_tol: maximum relative error of the quadrature of the denominators
+    laplace = False
+    laplace_tol = 1e-9
+    laplace_nquad = None
     #: orbital window of the correlation part: virtual orbitals more than
     #: ``vir_window`` Hartree above the conduction-band minimum of the starting
     #: orbitals are left out of the amplitudes (the sets of orbitals are fixed
@@ -119,14 +141,19 @@ class KOBMP2(lib.StreamObject):
     #: potential, so that only the window is iterated; the self-energy is
     #: then evaluated in the full space.
     vir_window = None
+    #: the same for the occupied orbitals: more than ``occ_window`` Hartree below
+    #: the valence-band maximum of the starting orbitals (semicore bands)
+    occ_window = None
     window_env = 'frozen'
 
     _keys = {'conv_tol', 'conv_tol_grad', 'max_cycle', 'bch_order', 'c_os', 'c_ss',
-             'level_shift', 'occupation', 'diis', 'diis_space', 'diis_start_cycle',
+             'level_shift', 'kappa', 'occupation', 'diis', 'diis_space', 'diis_start_cycle',
              'kpt_symmetry', 'cell', 'mol', 'kpts', 'nkpts', 'max_memory', 'frozen',
              'with_df', 'mo_energy', 'mo_coeff', 'mo_occ', 'converged', 'e_tot',
              'e_corr', 'e_ref', 'e_hf', 'fock_hf', 'ip', 'ea', 'single_precision',
-             'direct_exchange', 'little_group', 'vir_window', 'window_env'}
+             'direct_exchange', 'little_group', 'vir_window', 'occ_window', 'window_env', 'threads',
+             'fock_shift', 'diis_start_grad', 'ao_cache', 'laplace', 'laplace_tol',
+             'laplace_nquad'}
 
     def __init__(self, mf, frozen=None, kpt_symmetry=None):
         status.experimental(self.__class__.__name__)
@@ -169,10 +196,15 @@ class KOBMP2(lib.StreamObject):
         log.info('bch_order = %d', self.bch_order)
         log.info('c_os = %g  c_ss = %g', self.c_os, self.c_ss)
         log.info('level_shift = %g', self.level_shift)
+        if self.kappa:
+            log.info('kappa regularization = %g', self.kappa)
         log.info('frozen = %s', self.frozen)
         if self.vir_window is not None:
             log.info('virtual window = %g Hartree above the CBM, outside part: %s',
                      self.vir_window, self.window_env)
+        if self.occ_window is not None:
+            log.info('occupied window = %g Hartree below the VBM, outside part: %s',
+                     self.occ_window, self.window_env)
         log.info('conv_tol = %g', self.conv_tol)
         log.info('max_cycle = %d', self.max_cycle)
         log.info('DIIS = %s, space = %d', self.diis, self.diis_space)
@@ -187,6 +219,17 @@ class KOBMP2(lib.StreamObject):
         self.with_df = kintegrals.as_gdf(self._scf, auxbasis, with_df)
         self._ints = None
         return self
+
+    def _cp_function(self):
+        '''kbch.correlation_potential, or its Laplace form (same arguments).'''
+        if not self.laplace:
+            return kbch.correlation_potential
+        if self.c_ss != 0:
+            raise ValueError('laplace=True needs c_ss = 0')
+        from functools import partial
+        from pycmf.pbc import klaplace
+        return partial(klaplace.correlation_potential, nquad=self.laplace_nquad, tol=self.laplace_tol,
+                       cache=self._cache.setdefault('laplace_quad', {}))
 
     def get_ovlp(self):
         '''Overlap matrices of the irreducible k-points (channels of the
@@ -271,8 +314,10 @@ class KOBMP2(lib.StreamObject):
         occ = [numpy.array([i for i in range(n) if i not in frozen], dtype=int) for n in nocc]
         vir = [numpy.array([a for a in range(n, m) if a not in frozen], dtype=int)
                for n, m in zip(nocc, nmo)]
-        if self.vir_window is not None and not self._cache.get('window_off'):
-            vir = [v[numpy.isin(v, w)] for v, w in zip(vir, self._window_sets(nocc, nmo, mo_energy))]
+        if self._windowed() and not self._cache.get('window_off'):
+            w_occ, w_vir = self._window_sets(nocc, nmo, mo_energy)
+            occ = [o[numpy.isin(o, w)] for o, w in zip(occ, w_occ)]
+            vir = [v[numpy.isin(v, w)] for v, w in zip(vir, w_vir)]
         if frozen and mo_energy is not None and not self._cache.get('frozen_checked'):
             # a frozen set that cuts a degenerate level is not invariant under
             # rotations of the degenerate orbitals: the energy is then ill defined
@@ -287,24 +332,38 @@ class KOBMP2(lib.StreamObject):
                         return occ, vir
         return occ, vir
 
+    def _windowed(self):
+        return self.vir_window is not None or self.occ_window is not None
+
     def _window_sets(self, nocc, nmo, mo_energy=None):
-        '''Virtual orbitals inside the window (fixed at the first call).'''
-        sets = self._cache.get('window_vir')
+        '''Occupied and virtual orbitals inside the window (fixed at the first call).'''
+        sets = self._cache.get('window_sets')
         if sets is None:
             if mo_energy is None:
                 mo_energy = self.mo_energy
-            ecbm = min(e[n] for e, n in zip(mo_energy, nocc) if len(e) > n)
-            sets = [numpy.array([a for a in range(n, m) if mo_energy[k][a] - ecbm < self.vir_window],
-                                dtype=int) for k, (n, m) in enumerate(zip(nocc, nmo))]
-            self._cache['window_vir'] = sets
-            logger.info(self, 'virtual window: %d to %d of %d to %d virtual orbitals per k-point',
-                        min(len(x) for x in sets), max(len(x) for x in sets),
-                        min(m - n for n, m in zip(nocc, nmo)), max(m - n for n, m in zip(nocc, nmo)))
+            if self.occ_window is None:
+                occ = [numpy.arange(n) for n in nocc]
+            else:
+                evbm = max(e[n - 1] for e, n in zip(mo_energy, nocc) if n > 0)
+                occ = [numpy.array([i for i in range(n) if evbm - mo_energy[k][i] < self.occ_window],
+                                   dtype=int) for k, n in enumerate(nocc)]
+                logger.info(self, 'occupied window: %d to %d of %d to %d occupied orbitals per k-point',
+                            min(len(x) for x in occ), max(len(x) for x in occ), min(nocc), max(nocc))
+            if self.vir_window is None:
+                vir = [numpy.arange(n, m) for n, m in zip(nocc, nmo)]
+            else:
+                ecbm = min(e[n] for e, n in zip(mo_energy, nocc) if len(e) > n)
+                vir = [numpy.array([a for a in range(n, m) if mo_energy[k][a] - ecbm < self.vir_window],
+                                   dtype=int) for k, (n, m) in enumerate(zip(nocc, nmo))]
+                logger.info(self, 'virtual window: %d to %d of %d to %d virtual orbitals per k-point',
+                            min(len(x) for x in vir), max(len(x) for x in vir),
+                            min(m - n for n, m in zip(nocc, nmo)), max(m - n for n, m in zip(nocc, nmo)))
+            sets = self._cache['window_sets'] = (occ, vir)
         return sets
 
     def _frozen_env(self):
-        '''True if the part outside the virtual window is a fixed potential.'''
-        return self.vir_window is not None and self.window_env == 'frozen'
+        '''True if the part outside the orbital window is a fixed potential.'''
+        return self._windowed() and self.window_env == 'frozen'
 
     # ---- one cycle
     def _hf_part(self, dm, h1e, vk=None):
@@ -372,9 +431,10 @@ class KOBMP2(lib.StreamObject):
             if self.with_df is None:
                 self.with_df = kintegrals.as_gdf(self._scf)
             self._ints = kintegrals.KDFInts(self.with_df, self.kpts, self.max_memory,
-                                            self.verbose, self.stdout)
+                                            self.verbose, self.stdout, ao_cache=self.ao_cache)
         ints = self._ints
         ints.single_precision = self.single_precision
+        ints.threads = self.threads
         nrows = len(set(mpi.split(range(nk))) | set(int(k) for k in sym.ibz2bz))
         # frozen environment of the virtual window: first cycle in the full
         # space as well (the window part is subtracted below)
@@ -397,14 +457,17 @@ class KOBMP2(lib.StreamObject):
         cput1 = log.timer_debug1('HF part and (ov) integrals' if direct else 'HF part', *cput0)
 
         little = self.little_group and not self._cache.get('frozen_cuts_level', False)
+        cp = self._cp_function()
         if first_env:
-            v_full, c0_full, _ = kbch.correlation_potential(
+            v_full, c0_full, _ = cp(
                 ints, sym, self._kconserv(), e_bz, mo_bz, s1e, fock_hf, occ_full, vir_full,
-                self.c_os, self.c_ss, self.level_shift, self.bch_order, log, little_group=little)
+                self.c_os, self.c_ss, self.level_shift, self.bch_order, log, little_group=little,
+            kappa=self.kappa, threads=self.threads)
             ints.update(mo_bz, occ, vir, nrows, nocc_bz)
-        v, c0, rdm = kbch.correlation_potential(
+        v, c0, rdm = cp(
             ints, sym, self._kconserv(), e_bz, mo_bz, s1e, fock_hf, occ, vir,
-            self.c_os, self.c_ss, self.level_shift, self.bch_order, log, little_group=little)
+            self.c_os, self.c_ss, self.level_shift, self.bch_order, log, little_group=little,
+            kappa=self.kappa, threads=self.threads)
         if first_env:
             # part of the potential outside the window, kept in the AO basis
             env = []
@@ -468,7 +531,7 @@ class KOBMP2(lib.StreamObject):
         mo_energy, mo_coeff, nocc = mpi.bcast(self._init_orbitals())
         sym = self._sym = self._init_symmetry(mo_energy, mo_coeff, nocc, log)
         self._ints = None
-        for key in ('window_vir', 'v_env'):
+        for key in ('window_sets', 'v_env'):
             self._cache.pop(key, None)
         ibz = sym.ibz2bz
         nocc_ibz = [nocc[k] for k in ibz]
@@ -544,19 +607,21 @@ class KOBMP2(lib.StreamObject):
         return self
 
     def self_energy(self, nvir=2, kpts_index=None, grid=None, mo_energy=None, nocc=None,
-                    scaling='linear', symmetry=True):
+                    scaling='linear', symmetry=True, kappa=None):
         '''Tabulated second-order self-energy of the band-edge states, see
-        :mod:`pycmf.pbc.kqp`.  The result is kept in ``self._se``.'''
+        :mod:`pycmf.pbc.kqp`.  The result is kept in ``self._se`` (the last table if
+        ``kappa`` is a sequence; default kappa: ``self.kappa``).'''
         from pycmf.pbc import kqp
         # frozen environment of the virtual window: the self-energy is that of
         # the full orbital space (the window only saves cycles)
         self._cache['window_off'] = self._frozen_env()
         try:
-            self._se = kqp.self_energy(self, nvir, kpts_index, grid, mo_energy, nocc, scaling,
-                                       symmetry)
+            se = kqp.self_energy(self, nvir, kpts_index, grid, mo_energy, nocc, scaling,
+                                 symmetry, kappa=kappa)
         finally:
             self._cache['window_off'] = False
-        return self._se
+        self._se = se[-1] if numpy.ndim(kappa) > 0 else se
+        return se
 
     def quasiparticle_gap(self, scheme='static', reference='obmp2'):
         '''(direct gap at the first k-point, smallest gap on the mesh) from the

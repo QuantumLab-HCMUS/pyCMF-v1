@@ -82,7 +82,7 @@ out again (double counting, ``dc``):
         <ref|H_act|ref> = E_HF[D] + a_c (E_c - E_c[T_act]).
 
 For the Hartree-Fock reference of KOBMP2 the two choices are the same.  A
-virtual window of the correlation part (``vir_window``) is not supported.
+orbital window of the correlation part (``vir_window``, ``occ_window``) is not supported.
 
 Reference:
     N. T. Le and L. N. Tran, J. Phys. Chem. A 127, 5222 (2023)   (molecules)
@@ -95,7 +95,7 @@ from pyscf.lib import logger
 from pyscf.pbc import tools
 
 from pycmf.core import mpi, status
-from pycmf.pbc import kbch, kintegrals, kqp
+from pycmf.pbc import kintegrals, kqp
 from pycmf.pbc.kobmp2 import KOBMP2
 
 
@@ -147,8 +147,8 @@ class KOBDF(lib.StreamObject):
             raise ValueError('nelecas must be an even number (closed shell).')
         if dc not in ('fock', 'hf'):
             raise ValueError("dc must be 'fock' or 'hf'")
-        if getattr(mp, 'vir_window', None) is not None:
-            raise NotImplementedError('KOBDF with a virtual window of the correlation part')
+        if getattr(mp, 'vir_window', None) is not None or getattr(mp, 'occ_window', None) is not None:
+            raise NotImplementedError('KOBDF with an orbital window of the correlation part')
         self.mp = mp
         self.dc = dc
         self.cell = self.mol = mp.cell
@@ -242,11 +242,12 @@ class KOBDF(lib.StreamObject):
         nrows = len(set(mpi.split(range(nk))) | set(int(k) for k in ibz))
         ints.update(mo_bz, occ_act, vir_act, nrows, nocc_bz)
         s1e = mp._overlap()
-        v_act, c0_act, _ = kbch.correlation_potential(
+        v_act, c0_act, _ = mp._cp_function()(
             ints, sym, mp._kconserv(), e_bz, mo_bz, s1e, im.fock_hf, occ_act, vir_act,
             mp.c_os, mp.c_ss, mp.level_shift, mp.bch_order, log,
             little_group=(mp.little_group and not mp._cache.get('frozen_cuts_level', False)
-                          and not getattr(self, '_act_cuts_level', False)))
+                          and not getattr(self, '_act_cuts_level', False)),
+            kappa=mp.kappa, threads=mp.threads)
         v_ext = sym.expand_matrix([v - va for v, va in zip(im.v, v_act)])
         ints._rows = {}
         ints._h5 = None
@@ -255,7 +256,8 @@ class KOBDF(lib.StreamObject):
             # short-range correlation part: the active electrons interact
             # through the bare Coulomb operator
             ints = kintegrals.KDFInts(kintegrals.as_gdf(mf), self.kpts, self.max_memory,
-                                      self.verbose, self.stdout)
+                                      self.verbose, self.stdout, ao_cache=mp.ao_cache)
+            ints.threads = mp.threads
             ints.update(mo_bz, occ_act, vir_act, nrows, nocc_bz)
         self._ints = ints
         self._cderi = {}
@@ -536,7 +538,7 @@ class KOBDF(lib.StreamObject):
             l_op = [cderi(kj, kt)[:, :no][:, :, bands] for kj in range(nk)]
             a, b, da, db = kqp.tabulate(kt, e_p, grid, kconserv, e_o, e_v,
                                         lambda ki, ka: cderi(ki, ka)[:, :no, no:],
-                                        l_pv, l_op, alpha, beta)
+                                        l_pv, l_op, alpha, beta, threads=self.mp.threads)
             out[kt] = {'occ': is_occ, 'e': e_p, 'grid': grid, 'A': a, 'B': b,
                        'A0': a[:, i0].copy(), 'B0': b[:, i0].copy(), 'dA': da, 'dB': db,
                        'gap': gap0}

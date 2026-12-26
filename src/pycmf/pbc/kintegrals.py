@@ -70,9 +70,15 @@ class KDFInts:
         with_df : GDF object
         kpts : k-points of the full Brillouin zone
         max_memory : memory (MB) available for the rows
+        ao_cache : optional dict that keeps the AO tensors beyond the life of this
+            object (shared by the self-consistent loop, the self-energy and the
+            next calculation with the same density fitting and k-points)
+
+    Only L(k1, k2) with k1 <= k2 is read and kept: L^Q_{mu nu}(k2, k1) =
+    conj(L^Q_{nu mu}(k1, k2)).
     '''
 
-    def __init__(self, with_df, kpts, max_memory=4000, verbose=None, stdout=None):
+    def __init__(self, with_df, kpts, max_memory=4000, verbose=None, stdout=None, ao_cache=None):
         self.with_df = with_df
         self.kpts = numpy.asarray(kpts).reshape(-1, 3)
         self.nkpts = len(self.kpts)
@@ -86,13 +92,26 @@ class KDFInts:
         self._h5 = None
         self._incore = True
         self._ao = {}
-        self._ao_mb = 0.
+        if ao_cache is not None:
+            tag = (str(with_df._cderi) if isinstance(with_df._cderi, str) else id(with_df),
+                   self.kpts.shape, float(abs(self.kpts).sum()))
+            if ao_cache.get('tag') != tag:
+                ao_cache.clear()
+                ao_cache['tag'] = tag
+                ao_cache['ao'] = {}
+            self._ao = ao_cache['ao']
+        self._ao_mb = sum(x.nbytes for x in self._ao.values()) * 1e-6
         self._ao_limit = max_memory * .3
         #: keep the (ov) tensors in single precision (half the memory; they are
         #: converted back for every use, so that all arithmetic is in double precision)
         self.single_precision = False
+        #: threads of :meth:`build_rows` (one row of k-points per task)
+        self.threads = 1
         self.t_ao = 0.
         self.t_mo = 0.
+        # the AO cache may be filled from the threads of kbch
+        import threading
+        self._lock = threading.Lock()
 
     def update(self, mo_coeff, occ, vir, nrows=None, nocc=None):
         '''Set the orbitals.
@@ -107,7 +126,9 @@ class KDFInts:
                 included); needed for :meth:`build_rows` with the exchange
                 matrices
         '''
-        self.mo_coeff = [numpy.asarray(c, dtype=numpy.complex128) for c in mo_coeff]
+        mo_coeff = [numpy.asarray(c, dtype=numpy.complex128) for c in mo_coeff]
+        kept = self._subset_rows(mo_coeff, occ, vir)
+        self.mo_coeff = mo_coeff
         self.occ = occ
         self.vir = vir
         self._co = [c[:, o] for c, o in zip(self.mo_coeff, occ)]
@@ -126,18 +147,56 @@ class KDFInts:
         self._incore = need < self.max_memory * .5
         self._ao_limit = self.max_memory * .8 - need if self._incore else self.max_memory * .3
         nao = self.mo_coeff[0].shape[0]
-        if self._ao_limit < .5 * self.nkpts**2 * naux * nao**2 * 16e-6 and not self._ao:
+        npair = self.nkpts * (self.nkpts + 1) // 2
+        if self._ao_limit < .5 * npair * naux * nao**2 * 16e-6 and not self._ao:
             self._ao_limit = 0.
         logger.debug(self, 'three-index (ov) integrals: %.0f MB for %d rows, %s',
                      need, nrows, 'in memory' if self._incore else 'in a temporary file')
         if not self._incore:
             self._h5 = lib.H5TmpFile()
+        elif kept:
+            self._rows = kept
+            logger.debug(self, 'three-index (ov) integrals of %d rows taken from the previous orbital sets',
+                         len(kept))
         return self
 
+    def _subset_rows(self, mo_coeff, occ, vir):
+        '''Rows in memory of the new orbital sets cut from those of the previous call to
+        :meth:`update`, if the orbitals are the same arrays and the new sets are subsets
+        of the old ones (the window of a frozen environment after its full-space cycle);
+        otherwise None.'''
+        rows = self._rows
+        old_c = getattr(self, 'mo_coeff', None)
+        if not rows or old_c is None or len(old_c) != len(mo_coeff):
+            return None
+        if any(a is not b for a, b in zip(old_c, mo_coeff)):
+            return None
+        po, pv = [], []
+        for o_new, o_old, v_new, v_old in zip(occ, self.occ, vir, self.vir):
+            o_old, v_old = numpy.asarray(o_old), numpy.asarray(v_old)
+            i = numpy.searchsorted(o_old, o_new) if len(o_old) else numpy.zeros(0, dtype=int)
+            a = numpy.searchsorted(v_old, v_new) if len(v_old) else numpy.zeros(0, dtype=int)
+            if (len(o_new) and (i.max() >= len(o_old) or (o_old[i] != o_new).any())) or \
+               (len(v_new) and (a.max() >= len(v_old) or (v_old[a] != v_new).any())):
+                return None
+            po.append(i)
+            pv.append(a)
+        return {k: [numpy.ascontiguousarray(x[:, po[k]][:, :, pv[ka]]) for ka, x in enumerate(row)]
+                for k, row in rows.items()}
+
     def _ao_pair(self, k1, k2):
-        '''L^Q_{mu nu}(k1, k2) as a complex (naux, nao, nao) array.'''
-        if (k1, k2) in self._ao:
-            return self._ao[k1, k2]
+        '''L^Q_{mu nu}(k1, k2) as a complex (naux, nao, nao) array (not to be modified).'''
+        if k1 <= k2:
+            return self._ao_read(k1, k2)
+        x = self._ao_read(k2, k1)
+        out = numpy.empty_like(x)
+        numpy.conjugate(x.transpose(0, 2, 1), out=out)
+        return out
+
+    def _ao_read(self, k1, k2):
+        x = self._ao.get((k1, k2))
+        if x is not None:
+            return x
         t0 = logger.perf_counter()
         nao = self.mo_coeff[0].shape[0]
         out = []
@@ -149,9 +208,10 @@ class KDFInts:
         out = out[0] if len(out) == 1 else numpy.vstack(out)
         out = out.reshape(-1, nao, nao)
         self.t_ao += logger.perf_counter() - t0
-        if self._ao_mb + out.nbytes * 1e-6 < self._ao_limit:
-            self._ao[k1, k2] = out
-            self._ao_mb += out.nbytes * 1e-6
+        with self._lock:
+            if (k1, k2) not in self._ao and self._ao_mb + out.nbytes * 1e-6 < self._ao_limit:
+                self._ao[k1, k2] = out
+                self._ao_mb += out.nbytes * 1e-6
         return out
 
     def _half(self, lpq, k2, cols=None):
@@ -174,6 +234,30 @@ class KDFInts:
         out = lib.dot(c.conj().T, h).reshape(nc, naux, ncol)
         return numpy.ascontiguousarray(out.transpose(1, 0, 2))
 
+    @staticmethod
+    def _first(c, lpq):
+        '''sum_mu conj(c[mu,i]) L[Q,mu,nu] -> [Q,i,nu]'''
+        naux, nao = lpq.shape[:2]
+        nc = c.shape[1]
+        if nc == 0:
+            return numpy.zeros((naux, 0, nao), dtype=numpy.complex128)
+        h = numpy.ascontiguousarray(lpq.transpose(1, 0, 2)).reshape(nao, naux * nao)
+        out = lib.dot(numpy.ascontiguousarray(c.conj().T), h).reshape(nc, naux, nao)
+        return numpy.ascontiguousarray(out.transpose(1, 0, 2))
+
+    def _sandwich(self, lpq, c1, c2):
+        '''sum_{mu nu} conj(c1[mu,p]) L^Q_{mu nu} c2[nu,q] -> [Q,p,q], contracting the
+        narrower coefficient matrix first (naux nao^2 min(n1, n2) operations instead of
+        naux nao^2 n2: the occupied side of an (ov) block is the narrow one).'''
+        naux, nao = lpq.shape[:2]
+        n1, n2 = c1.shape[1], c2.shape[1]
+        if n1 == 0 or n2 == 0:
+            return numpy.zeros((naux, n1, n2), dtype=numpy.complex128)
+        if n1 >= n2:
+            return self._left(c1, self._half(lpq, None, c2))
+        x = self._first(c1, lpq)
+        return lib.dot(x.reshape(naux * n1, nao), numpy.ascontiguousarray(c2)).reshape(naux, n1, n2)
+
     def row(self, k):
         '''List over k' of L^Q_ia(k, k') with shape (naux, nocc_k, nvir_k').'''
         if k in self._rows:
@@ -187,8 +271,7 @@ class KDFInts:
         for ka in range(self.nkpts):
             lpq = self._ao_pair(k, ka)
             t0 = logger.perf_counter()
-            half = self._half(lpq, ka, self._cv[ka])
-            out.append(self._left(self._co[k], half))
+            out.append(self._sandwich(lpq, self._co[k], self._cv[ka]))
             self.t_mo += logger.perf_counter() - t0
         self._store(k, out)
         return out
@@ -215,26 +298,20 @@ class KDFInts:
             nao = self.mo_coeff[0].shape[0]
             vk = numpy.zeros((nk, nao, nao), dtype=numpy.complex128)
             c_occ = [numpy.ascontiguousarray(c[:, :n]) for c, n in zip(self.mo_coeff, self._nocc)]
-        for k in range(nk):
+        def one(k):
             done = k in self._rows or (self._h5 is not None and str(k) in self._h5)
             if done and not with_k:
-                continue
+                return
             out = []
             for ka in range(nk):
                 lpq = self._ao_pair(k, ka)
                 t0 = logger.perf_counter()
                 k_cols = with_k and c_occ[ka].shape[1] > 0
-                nv = self._cv[ka].shape[1]
-                if not done and k_cols:
-                    # one transformation for the virtual and the occupied columns
-                    both = self._half(lpq, ka, numpy.hstack([self._cv[ka], c_occ[ka]]))
-                    out.append(self._left(self._co[k], both[:, :, :nv]))
-                    half = both[:, :, nv:]
-                elif not done:
-                    out.append(self._left(self._co[k], self._half(lpq, ka, self._cv[ka])))
-                elif k_cols:
-                    half = self._half(lpq, ka, c_occ[ka])
+                if not done:
+                    # occupied side first (see _sandwich)
+                    out.append(self._sandwich(lpq, self._co[k], self._cv[ka]))
                 if k_cols:
+                    half = self._half(lpq, ka, c_occ[ka])
                     naux, nao, nocc = half.shape
                     # (with one occupied band the reshape is a strided view)
                     half = numpy.ascontiguousarray(half.transpose(1, 0, 2).reshape(nao, naux * nocc))
@@ -242,6 +319,16 @@ class KDFInts:
                 self.t_mo += logger.perf_counter() - t0
             if not done:
                 self._store(k, out)
+
+        # every row k (and vk[k]) is independent of the others
+        nthreads = max(1, min(int(self.threads or 1), nk))
+        if nthreads == 1:
+            for k in range(nk):
+                one(k)
+        else:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(nthreads) as pool:
+                list(pool.map(one, range(nk)))
         if with_k:
             vk *= 2. / nk
         return vk
@@ -251,9 +338,10 @@ class KDFInts:
         if self._incore:
             self._rows[k] = store
         else:
-            grp = self._h5.create_group(str(k))
-            for ka, x in enumerate(store):
-                grp[str(ka)] = x
+            with self._lock:
+                grp = self._h5.create_group(str(k))
+                for ka, x in enumerate(store):
+                    grp[str(ka)] = x
 
     def ov(self, k1, k2):
         '''L^Q_ia(k1, k2) for one pair of k-points.'''
@@ -267,7 +355,7 @@ class KDFInts:
         '''sum_{mu nu} conj(c1[mu,p]) L^Q_{mu nu}(k1, k2) c2[nu,q] -> [Q,p,q]'''
         lpq = self._ao_pair(k1, k2)
         t0 = logger.perf_counter()
-        out = self._left(c1, self._half(lpq, k2, c2))
+        out = self._sandwich(lpq, c1, c2)
         self.t_mo += logger.perf_counter() - t0
         return out
 

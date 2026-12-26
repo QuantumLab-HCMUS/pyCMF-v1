@@ -243,7 +243,7 @@ def test_virtual_window(kmf):
     assert abs(one_env.band_gap() - one_full.band_gap()) < 1e-10
     cut = run(vir_window=.3, window_env='cut')
     env = run(vir_window=.3, window_env='frozen')
-    assert len(env._cache['window_vir'][0]) < 4
+    assert len(env._cache['window_sets'][1][0]) < 4
     assert abs(env.band_gap() - full.band_gap()) < abs(cut.band_gap() - full.band_gap())
     se_env = env.self_energy(nvir=1, nocc=1)
     se_cut = cut.self_energy(nvir=1, nocc=1)
