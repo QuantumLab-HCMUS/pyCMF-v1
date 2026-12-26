@@ -294,10 +294,20 @@ class OOADAPTOBDF(lib.StreamObject):
         final_solver : 'adapt', 'relax' (re-optimise the OO ansatz on H_OBDF,
             no pool measurement; needs oo_solver='adapt') or 'fci' (exact)
         wfnsym : target irrep of the CASSCF step with oo_solver='fci'
-        casscf_kwargs : attributes set on the CASSCF object
+        casscf_kwargs : attributes set on the CASSCF object.  With
+            oo_solver='adapt' a conv_tol far below the accuracy of the ADAPT
+            energies (about conv_tol of ADAPT squared) makes the number of macro
+            iterations, hence the cost, depend on round-off; 1e-6 is a safe choice
+        oo_check : with oo_solver='adapt', also run CASSCF with the exact solver
+            from the same starting orbitals and warn when the two orbital
+            optimisations end more than ``oo_check_tol`` apart (a different
+            CASSCF solution, a symmetric saddle point, or an unconverged ADAPT)
+        oo_check_tol : threshold of that test (Ha)
 
     Saved results:
         e_oo : OO-ADAPT (or CASSCF) energy
+        oo_converged : whether the orbital optimisation converged
+        e_casscf : CASSCF energy of the ``oo_check`` run (None without it)
         e_obdf : energy of the final solver on H_OBDF
         e_obdf_exact : exact (FCI) energy of H_OBDF
         mc : the CASSCF object; obdf : the OBDF object; adapt : final ADAPTVQE
@@ -328,7 +338,11 @@ class OOADAPTOBDF(lib.StreamObject):
         self.final_solver = 'adapt'
         self.wfnsym = None
         self.casscf_kwargs = dict(conv_tol=1e-8, max_cycle_macro=100)
+        self.oo_check = False
+        self.oo_check_tol = 1e-4
         self.e_oo = self.e_obdf = self.e_obdf_exact = None
+        self.oo_converged = None
+        self.e_casscf = None
         self.mc = self.obdf = self.adapt = None
         self.oo_n_grad = self.oo_n_fev = self.n_grad = self.n_fev = None
 
@@ -365,10 +379,15 @@ class OOADAPTOBDF(lib.StreamObject):
             mc.fix_spin_(ss=0.0)
         mc.kernel(mo0)
         self.mc, self.e_oo = mc, mc.e_tot
+        self.oo_converged = bool(mc.converged)
         if self.oo_solver == 'adapt':
             self.oo_n_grad = sum(h['n_grad'] for h in mc.fcisolver.history)
             self.oo_n_fev = sum(h.get('n_fev', 0) for h in mc.fcisolver.history)
         log.info('OO step (%s): E = %.12f, converged %s', self.oo_solver, mc.e_tot, mc.converged)
+        if not mc.converged:
+            log.warn('orbital optimisation not converged (E = %.12f)', mc.e_tot)
+        if self.oo_check and self.oo_solver == 'adapt':
+            self.e_casscf = self._casscf_check(mo0, log)
 
         nc = mc.ncore
         mo_obdf = mc.mo_coeff
@@ -433,3 +452,35 @@ class OOADAPTOBDF(lib.StreamObject):
             self.e_obdf_exact,
         )
         return self
+
+    def _casscf_check(self, mo0, log):
+        """CASSCF (exact solver) from ``mo0``; warns when it ends away from E_OO.
+        E_OO below CASSCF means the two runs reached different CASSCF solutions
+        (check the active orbitals of both states before using either);
+        E_OO above it means the ADAPT orbital step stopped early or on a saddle."""
+        nelecas = self.nelecas
+        mc = mcscf.CASSCF(self.mf, self.ncas, nelecas)
+        mc.verbose = 0
+        for k, v in self.casscf_kwargs.items():
+            setattr(mc, k, v)
+        if self.wfnsym is not None:
+            mc.fcisolver.wfnsym = self.wfnsym
+        mc.fcisolver.spin = nelecas[0] - nelecas[1]
+        if nelecas[0] == nelecas[1]:
+            mc.fix_spin_(ss=0.0)
+        e = float(mc.kernel(mo0)[0])
+        d = self.e_oo - e
+        log.info('oo_check: CASSCF %.12f, E_OO - CASSCF = %.3e', e, d)
+        if d < -self.oo_check_tol:
+            log.warn(
+                'E_OO lies %.2e Ha below CASSCF from the same start: different CASSCF '
+                'solutions; compare the active orbitals before using either',
+                -d,
+            )
+        elif d > self.oo_check_tol:
+            log.warn(
+                'E_OO lies %.2e Ha above CASSCF from the same start: the ADAPT orbital '
+                'step stopped early or on a saddle point',
+                d,
+            )
+        return e

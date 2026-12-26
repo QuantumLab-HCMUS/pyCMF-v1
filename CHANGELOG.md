@@ -38,6 +38,16 @@ Rewrite of the molecular methods on a common core, prepared for publication.
   Example `examples/experimental/thc_laplace_energy.py`.
 
 ### Changed (speed, 26/12/2026)
+* `qcsolver.adapt`: the pool and its sector matrices are built once per (pool, norb,
+  nelec) and reused (`pool_matrices`; OO-ADAPT rebuilt them at every CASSCF call), all
+  pool gradients come from one stacked sparse product, and the ansatz exponentials use
+  `expmv` (scaled Taylor series with a cached 1-norm and a direct CSR product) instead of
+  `expm_multiply`.  Same algorithm and measurement counts; CH2/cc-pVDZ (6e,6o) OO-ADAPT +
+  OBDF in 182 s instead of 1308 s (both timed under cProfile), energies equal to
+  round-off.
+* `qcsolver.oo_adapt.OOADAPTOBDF`: `oo_check` runs CASSCF with the exact solver from the
+  same orbitals and warns when the ADAPT orbital step ends on a different solution or
+  above it; `oo_converged` records the convergence of the orbital step.
 * `bch.second_order`: for opposite-spin blocks (tbar = t: O2BMP2, O2BDH and their
   restricted forms) with a symmetric Fock matrix, the F_vv transform of the amplitudes is
   computed once instead of twice per block, and the symmetric products r_occ, r_vir and

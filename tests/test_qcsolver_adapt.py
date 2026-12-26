@@ -410,3 +410,27 @@ def test_adapt_in_natural_orbitals(n2_obdf):
         ADAPTVQE(n2_obdf, orbitals='nosym', orbital_energies='obmp2').check_sanity()
     with pytest.raises(ValueError):
         ADAPTVQE(n2_obdf, orbitals='bad').check_sanity()
+
+
+def test_expmv_matches_expm_multiply():
+    norb, nelec = 4, (2, 2)
+    sec = adapt.sector_basis(norb, nelec)
+    rng = numpy.random.default_rng(3)
+    v = rng.normal(size=sec.size)
+    v /= numpy.linalg.norm(v)
+    for op in adapt.singlet_gsd_pool(norb)[::11]:
+        a = adapt.sector_operator(op, norb, sec)
+        for t in (0.0, 1e-3, -0.37, 2.5):
+            ref = expm_multiply(t * a, v)
+            assert numpy.abs(adapt.expmv(a, t, v) - ref).max() < 1e-13
+
+
+def test_pool_matrices_cached_and_stacked():
+    norb, nelec = 4, (2, 2)
+    fops, sec, gens, stack = adapt.pool_matrices('GSD', norb, nelec)
+    assert adapt.pool_matrices('GSD', norb, nelec)[2] is gens
+    assert stack.shape == (len(gens) * sec.size, sec.size)
+    rng = numpy.random.default_rng(5)
+    psi = rng.normal(size=sec.size)
+    ref = numpy.array([g.dot(psi) for g in gens])
+    assert numpy.abs(stack.dot(psi).reshape(len(gens), sec.size) - ref).max() < 1e-14

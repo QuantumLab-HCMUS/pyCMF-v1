@@ -141,3 +141,14 @@ def test_oo_adapt_warm_relax_matches_original(lazy):
     assert abs(run.e_obdf - run.e_obdf_exact) < 1e-4
     assert run.n_grad == 0
     assert run.oo_n_grad < ref.oo_n_grad + ref.adapt.n_grad
+
+
+def test_oo_check_agrees_with_casscf():
+    mf = _h4()
+    run = OOADAPTOBDF(mf, 4, 4)
+    run.verbose = 0
+    run.oo_check = True
+    run.final_solver = 'fci'
+    run.kernel()
+    assert run.oo_converged
+    assert abs(run.e_oo - run.e_casscf) < 1e-6

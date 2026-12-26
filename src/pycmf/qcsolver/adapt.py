@@ -292,6 +292,38 @@ def sector_operator(fop, norb, sec):
     return _restrict(get_sparse_operator(fop, n_qubits=2 * norb), sec)
 
 
+_POOL_CACHE = {}
+_POOL_CACHE_SIZE = 4
+
+
+def pool_matrices(pool, norb, nelec):
+    """(FermionOperators, sector, sector matrices, stacked matrix) of a pool.
+
+    Building the pool and its sparse matrices through OpenFermion dominates a
+    short ADAPT run, and OO-ADAPT calls ADAPT once per CASSCF macro iteration
+    with the same pool, so the result is cached per (pool, norb, nelec).  The
+    stacked matrix (all generators on top of each other, shape
+    (npool * dim, dim)) gives every A_k |psi> in one sparse product.  The
+    cached matrices must not be modified in place."""
+    nelec = tuple(int(x) for x in _as_nelec(nelec))
+    key = (pool, int(norb), nelec)
+    hit = _POOL_CACHE.get(key)
+    if hit is None:
+        if pool == 'GSD':
+            fops = singlet_gsd_pool(norb)
+        elif pool == 'SD':
+            fops = singlet_sd_pool(norb, nelec[0])
+        else:
+            raise ValueError(f'Unknown pool: {pool}')
+        sec = sector_basis(norb, nelec)
+        gens = [sector_operator(op, norb, sec) for op in fops]
+        stack = scipy.sparse.vstack(gens, format='csr')
+        if len(_POOL_CACHE) >= _POOL_CACHE_SIZE:
+            _POOL_CACHE.pop(next(iter(_POOL_CACHE)))
+        hit = _POOL_CACHE[key] = (fops, sec, gens, stack)
+    return hit
+
+
 def active_fock(h1, h2, nocc):
     """Fock matrix of the active Hamiltonian at the closed-shell reference."""
     o = slice(0, nocc)
@@ -343,11 +375,74 @@ def operator_quantities(a, psi, sig, hmat):
     return g, n, hkk
 
 
+def _onenorm(a):
+    """1-norm of a sparse matrix, cached on the matrix (generators are reused)."""
+    nrm = getattr(a, '_pycmf_onenorm', None)
+    if nrm is None:
+        nrm = float(abs(a).sum(axis=0).max()) if a.nnz else 0.0
+        try:
+            a._pycmf_onenorm = nrm
+        except AttributeError:  # pragma: no cover - not a scipy sparse matrix
+            pass
+    return nrm
+
+
+try:  # direct CSR product: the generic scipy dispatch dominates for small sectors
+    from scipy.sparse import _sparsetools
+
+    def _matvec(a, x):
+        if x.ndim != 1 or a.format != 'csr' or a.dtype != numpy.float64 or x.dtype != numpy.float64:
+            return a.dot(x)
+        y = numpy.zeros(a.shape[0])
+        _sparsetools.csr_matvec(a.shape[0], a.shape[1], a.indptr, a.indices, a.data, x, y)
+        return y
+
+except ImportError:  # pragma: no cover
+
+    def _matvec(a, x):
+        return a.dot(x)
+
+
+def _taylor_terms(x, tol):
+    """Smallest m with x^m / m! <= tol (x <= 1/2)."""
+    m, b = 0, 1.0
+    while b > tol:
+        m += 1
+        b *= x / m
+    return m
+
+
+def expmv(a, t, v, tol=2.0**-53):
+    """exp(t a) v by a Taylor series with scaling, x = |t| ||a||_1 / s <= 1/2.
+
+    The series is cut after the first term whose bound x^m / m! (relative to
+    ||v||_1) is below ``tol``, so no norm is evaluated inside the loop.  Same
+    result as ``expm_multiply(t * a, v)`` to round-off for the amplitudes of
+    ADAPT-VQE, without its norm estimation and without forming t * a, which
+    dominate the cost for sector dimensions of a few thousand."""
+    nrm = abs(t) * _onenorm(a)
+    if nrm == 0.0:
+        return v
+    s = max(1, int(numpy.ceil(2.0 * nrm)))
+    h = t / s
+    m = _taylor_terms(nrm / s, tol)
+    v = numpy.ascontiguousarray(v, dtype=float)
+    for _ in range(s):
+        out = v.copy()
+        term = v
+        for j in range(1, m + 1):
+            term = _matvec(a, term)
+            term *= h / j
+            out += term
+        v = out
+    return v
+
+
 def prepare_state(gens, theta, ref):
     """exp(theta[0] G[0]) ... exp(theta[-1] G[-1]) |ref>."""
     v = ref
     for k in reversed(range(len(theta))):
-        v = expm_multiply(theta[k] * gens[k], v)
+        v = expmv(gens[k], theta[k], v)
     return v
 
 
@@ -360,8 +455,8 @@ def energy_and_gradient(theta, gens, hmat, ref):
     bra, ket = hpsi, psi
     for k in range(len(theta)):
         if k:
-            bra = expm_multiply(-theta[k - 1] * gens[k - 1], bra)
-            ket = expm_multiply(-theta[k - 1] * gens[k - 1], ket)
+            bra = expmv(gens[k - 1], -theta[k - 1], bra)
+            ket = expmv(gens[k - 1], -theta[k - 1], ket)
         grad[k] = 2.0 * bra.dot(gens[k].dot(ket))
     return e, grad
 
@@ -957,7 +1052,7 @@ class ADAPTVQE(lib.StreamObject):
                 )
         nocc = nelec[0]
 
-        fops = singlet_gsd_pool(norb) if self.pool == 'GSD' else singlet_sd_pool(norb, nocc)
+        fops, sec, gens, gstack = pool_matrices(self.pool, norb, nelec)
         self.pool_ops = fops
         self.mo_rotation = self.orbsym_active = self.no_occ = None
         if self.orbitals != 'obdf':
@@ -970,9 +1065,7 @@ class ADAPTVQE(lib.StreamObject):
             log.info('active orbitals: %s, irreps %s', self.orbitals, self.orbsym_active)
             if self.no_occ is not None:
                 log.info('natural occupations %s', self.no_occ)
-        sec = sector_basis(norb, nelec)
         hmat = sector_hamiltonian(h1, h2, sec)
-        gens = [sector_operator(op, norb, sec) for op in fops]
         ref = numpy.zeros(sec.size)
         ref[numpy.searchsorted(sec, reference_index(norb, nelec))] = 1.0
         log.info(
@@ -1011,16 +1104,20 @@ class ADAPTVQE(lib.StreamObject):
             raise ValueError("shot noise is implemented for select='grad'")
         rng = numpy.random.default_rng(self.shot_seed)
 
+        npool, dim = len(gens), sec.size
+
         def measure(idx, psi, sig):
-            """(gradients of the generators idx, sum of their shot-noise variances)"""
+            """(gradients of the generators idx, sum of their shot-noise variances).
+            The statevector evaluates all generators in one stacked sparse product;
+            only ``idx`` count as measured."""
+            idx = numpy.asarray(idx, dtype=int)
+            apsi = gstack.dot(psi).reshape(npool, dim)[idx]  # A_k |psi>
             if self.shots is None:
-                return numpy.array([2.0 * sig.dot(gens[k].dot(psi)) for k in idx]), 0.0
-            g = numpy.empty(len(idx))
-            var = numpy.empty(len(idx))
-            for n, k in enumerate(idx):
-                v = hmat.dot(gens[k].dot(psi)) - gens[k].dot(sig)  # [H, A_k] |psi>
-                g[n] = psi.dot(v)
-                var[n] = max(v.dot(v) - g[n] ** 2, 0.0) / self.shots
+                return 2.0 * apsi.dot(sig), 0.0
+            asig = gstack.dot(sig).reshape(npool, dim)[idx]  # A_k H |psi>
+            v = numpy.asarray(hmat.dot(apsi.T)).T - asig  # [H, A_k] |psi>
+            g = v.dot(psi)
+            var = numpy.maximum(numpy.einsum('kd,kd->k', v, v) - g**2, 0.0) / self.shots
             return g + rng.normal(size=len(idx)) * numpy.sqrt(var), float(var.sum())
 
         psi = ref
