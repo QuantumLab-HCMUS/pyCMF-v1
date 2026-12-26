@@ -116,15 +116,21 @@ def _evaluate(sys, frame, orders, ops):
     return out
 
 
+REAL_NODES_MAX_M = 4  # real nodes up to |lam| = 3: at most ~2 digits lost
+
+
 def interpolation_nodes(m, radius=1.0, nodes='real'):
     """K = m + 1 nodes lam_k and weights w_k with p(0) = sum_k w_k p(lam_k) for deg p <= m.
 
     'real': lam = radius * (1, -1, 2, -2, 3, ...), Lagrange weights at 0 (real arithmetic, about
     3x cheaper than complex).  |lam| >= radius > zero_tol keeps every perturbed singular value
-    sv_k + lam away from zero.  'circle': K points on |lam| = radius, weights 1/K (the original
-    route, kept for checking).
+    sv_k + lam away from zero.  The real nodes lose about log10(max|lam|^m) digits, so for
+    m > REAL_NODES_MAX_M they fall back to the circle.  'circle': K points on |lam| = radius,
+    weights 1/K (the original route, kept for checking; complex arithmetic, no loss of digits).
     """
     K = m + 1
+    if nodes == 'real' and m > REAL_NODES_MAX_M:
+        nodes = 'circle'
     if nodes == 'circle':
         lam = radius * np.exp(2j * np.pi * (np.arange(K) + 0.5) / K)
         return lam, np.full(K, 1.0 / K)

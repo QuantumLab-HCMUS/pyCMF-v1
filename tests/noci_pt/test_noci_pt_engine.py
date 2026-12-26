@@ -171,3 +171,9 @@ def test_interpolation_nodes_reproduce_polynomials(m):
     for deg in range(m + 1):
         coef = np.arange(1.0, deg + 2)
         assert abs(sum(wk * np.polyval(coef, x) for x, wk in zip(lam, w)) - coef[-1]) < 1e-12
+
+
+def test_interpolation_nodes_fall_back_to_circle_for_large_m():
+    m = wick_pair.REAL_NODES_MAX_M + 1
+    lam, w = wick_pair.interpolation_nodes(m)
+    assert np.iscomplexobj(lam) and np.allclose(abs(lam), 1.0) and np.allclose(w, 1.0 / (m + 1))
