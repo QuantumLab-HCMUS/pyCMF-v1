@@ -5,7 +5,16 @@ import shutil
 import tempfile
 
 import numpy
-from pyblock2.driver.core import DMRGDriver, SymmetryTypes
+
+
+def _driver(**kw):
+    '''block2 SU(2) driver; block2 is imported here so that spinfree() works without it.'''
+    try:
+        from pyblock2.driver.core import DMRGDriver, SymmetryTypes
+    except ImportError as err:                     # pragma: no cover
+        raise ImportError('the DMRG solver needs block2 (pip install block2, or put pyblock2 on '
+                          'PYTHONPATH)') from err
+    return DMRGDriver(symm_type=SymmetryTypes.SU2, **kw)
 
 
 def spinfree(c, h_so, v_so, n):
@@ -31,7 +40,7 @@ def solve(h1, g2, ecore, norb, nelec, orbsym, M=1000, tag='gs', scratch=None, re
     own = scratch is None
     scratch = scratch or os.path.join(tempfile.gettempdir(), 'eobdf_dmrg', '%s_%d' % (tag, os.getpid()))
     os.makedirs(scratch, exist_ok=True)
-    drv = DMRGDriver(scratch=scratch, symm_type=SymmetryTypes.SU2, n_threads=n_threads,
+    drv = _driver(scratch=scratch, n_threads=n_threads,
                      stack_mem=3 << 30, min_mpo_mem=lowmem)
     orbsym = numpy.asarray(orbsym)
     drv.initialize_system(n_sites=norb, n_elec=nelec, spin=spin, pg_irrep=wfnsym, orb_sym=orbsym.tolist())
@@ -87,7 +96,7 @@ def solve_track(h1, g2, ecore, norb, nelec, orbsym, ref_dm, nroots=4, M=1000, ta
     of the norm overwrites the Hamiltonian on disk (test of 18/12: every root came out at the same energy).'''
     scratch = os.path.join(tempfile.gettempdir(), 'eobdf_dmrg', '%s_%d' % (tag, os.getpid()))
     os.makedirs(scratch, exist_ok=True)
-    drv = DMRGDriver(scratch=scratch, symm_type=SymmetryTypes.SU2, n_threads=n_threads,
+    drv = _driver(scratch=scratch, n_threads=n_threads,
                      stack_mem=3 << 30, min_mpo_mem=False)
     orbsym = numpy.asarray(orbsym)
     drv.initialize_system(n_sites=norb, n_elec=nelec, spin=spin, pg_irrep=wfnsym, orb_sym=orbsym.tolist())

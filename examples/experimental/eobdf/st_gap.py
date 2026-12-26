@@ -1,6 +1,8 @@
 '''Singlet-triplet gaps of small diradicals (cc-pVDZ, frozen core): eOBDF2/eOBDF3 (one-shot gamma
 from CASCI on RHF/ROHF orbitals, s=1) and SC-NEVPT2 vs frozen-core FCI (or DMRG).
-    python st_gap.py NAME out.json [ref=fci|dmrg|none] [geom=opt|-] [M=1500 (DMRG bond dimension)]
+    python st_gap.py NAME out.json [ref=fci|dmrg|shci|none] [geom=opt|-] [M=1500 (DMRG bond dimension)]
+ref=shci: the extrapolated frozen-core SHCI energy of st_shci/NAME.json (st_shci_fc.py; O2 and NF, where FCI
+is impossible in cc-pVDZ, Lan 20/12), checked to be the same state, geometry, frozen core and SCF.
 Triplets: ROHF orbitals, high-spin.  Closed-shell singlets: RHF.  Open-shell singlets (1Delta):
 ROHF orbitals of the triplet of the same configuration (same geometry).'''
 import copy
@@ -36,34 +38,38 @@ C2V_AH2 = dict(group='C2v', cas_irrep={'A1': 3, 'B1': 1, 'B2': 2})
 C2V_AH = dict(group='C2v', cas_irrep={'A1': 3, 'B1': 1, 'B2': 1}, core_irrep={'A1': 1}, nfz=1, nact=(6, 5))
 D2H = {'Ag': 2, 'B1u': 2, 'B2u': 1, 'B3u': 1, 'B2g': 1, 'B3g': 1}
 # states: label -> (spin, geometry args, SCF occupation (irrep_nelec), target irrep)
+# Geometries (Lan 20/12, one protocol): every state optimized at the frozen-core FCI/cc-pVDZ level
+# (opt_geoms.py / st_gap.optimise); O2 and NF (paper 1, Lan 20/12) at the frozen-core SHCI/cc-pVDZ level
+# (st_shci_fc.py --geom opt, quartic fit of E_tot(eps1 5e-5)).  C2 (paper 2) keeps the experimental r_e.
 MOL = {
     'CH2': dict(C2V_AH2, geom=ah2('C'), charge=0, nfz=1, core_irrep={'A1': 1}, nact=(6, 6),
-                states={'3B1': (2, (1.0753, 133.93), None, None),
-                        '1A1': (0, (1.1089, 101.89), None, 'A1')}),
+                states={'3B1': (2, (1.0960161870, 132.2048122), None, None),
+                        '1A1': (0, (1.1291677797, 100.6867435), None, 'A1')}),
     'NH2+': dict(C2V_AH2, geom=ah2('N'), charge=1, nfz=1, core_irrep={'A1': 1}, nact=(6, 6),
-                 states={'3B1': (2, (1.03, 150.), None, None), '1A1': (0, (1.05, 108.), None, 'A1')}),
+                 states={'3B1': (2, (1.0456033056, 151.1559492), None, None),
+                         '1A1': (0, (1.0608104662, 106.6431317), None, 'A1')}),
     'SiH2': dict(C2V_AH2, geom=ah2('Si'), charge=0, nfz=5, core_irrep={'A1': 3, 'B1': 1, 'B2': 1},
-                 nact=(6, 6), states={'3B1': (2, (1.48, 118.), None, None),
-                                      '1A1': (0, (1.52, 92.), None, 'A1')}),
+                 nact=(6, 6), states={'3B1': (2, (1.4942054054, 118.5899380), None, None),
+                                      '1A1': (0, (1.5337468778, 92.3119774), None, 'A1')}),
     'PH2+': dict(C2V_AH2, geom=ah2('P'), charge=1, nfz=5, core_irrep={'A1': 3, 'B1': 1, 'B2': 1},
-                 nact=(6, 6), states={'3B1': (2, (1.41, 122.), None, None),
-                                      '1A1': (0, (1.43, 93.), None, 'A1')}),
+                 nact=(6, 6), states={'3B1': (2, (1.4230508769, 122.5178683), None, None),
+                                      '1A1': (0, (1.4367722878, 92.8181988), None, 'A1')}),
     'NH': dict(C2V_AH, geom=diat('N', 'H'), charge=0,
-               states={'3Sigma-': (2, (1.0362,), {'A1': (3, 3), 'B1': (1, 0), 'B2': (1, 0)}, None),
-                       '1Delta': (0, (1.0362,), {'A1': (3, 3), 'B1': (1, 0), 'B2': (1, 0)}, 'A1')}),
+               states={'3Sigma-': (2, (1.0564676939,), {'A1': (3, 3), 'B1': (1, 0), 'B2': (1, 0)}, None),
+                       '1Delta': (0, (1.0518530211,), {'A1': (3, 3), 'B1': (1, 0), 'B2': (1, 0)}, 'A1')}),
     'OH+': dict(C2V_AH, geom=diat('O', 'H'), charge=1,
-                states={'3Sigma-': (2, (1.0289,), {'A1': (3, 3), 'B1': (1, 0), 'B2': (1, 0)}, None),
-                        '1Delta': (0, (1.0289,), {'A1': (3, 3), 'B1': (1, 0), 'B2': (1, 0)}, 'A1')}),
+                states={'3Sigma-': (2, (1.0383287720,), {'A1': (3, 3), 'B1': (1, 0), 'B2': (1, 0)}, None),
+                        '1Delta': (0, (1.0351877147,), {'A1': (3, 3), 'B1': (1, 0), 'B2': (1, 0)}, 'A1')}),
     'NF': dict(group='C2v', geom=diat('N', 'F'), charge=0, nfz=2, nact=(12, 8),
                cas_irrep={'A1': 4, 'B1': 2, 'B2': 2}, core_irrep={'A1': 2},
                states={'3Sigma-': (2, (1.3170,), {'A1': (5, 5), 'B1': (2, 1), 'B2': (2, 1)}, None),
                        '1Delta': (0, (1.3170,), {'A1': (5, 5), 'B1': (2, 1), 'B2': (2, 1)}, 'A1')}),
     'O2': dict(group='D2h', geom=diat('O', 'O'), charge=0, nfz=2, nact=(12, 8), cas_irrep=D2H,
                core_irrep={'Ag': 1, 'B1u': 1},
-               states={'3Sigmag-': (2, (1.2075,), {'Ag': (3, 3), 'B1u': (2, 2), 'B2u': (1, 1), 'B3u': (1, 1),
-                                                   'B2g': (1, 0), 'B3g': (1, 0)}, None),
-                       '1Deltag': (0, (1.2075,), {'Ag': (3, 3), 'B1u': (2, 2), 'B2u': (1, 1), 'B3u': (1, 1),
-                                                  'B2g': (1, 0), 'B3g': (1, 0)}, 'Ag')}),
+               states={'3Sigmag-': (2, (1.2191242075271929,), {'Ag': (3, 3), 'B1u': (2, 2), 'B2u': (1, 1),
+                                                         'B3u': (1, 1), 'B2g': (1, 0), 'B3g': (1, 0)}, None),
+                       '1Deltag': (0, (1.2312747945177038,), {'Ag': (3, 3), 'B1u': (2, 2), 'B2u': (1, 1),
+                                                        'B3u': (1, 1), 'B2g': (1, 0), 'B3g': (1, 0)}, 'Ag')}),
     'C2': dict(group='D2h', geom=diat('C', 'C'), charge=0, nfz=2, nact=(8, 8), cas_irrep=D2H,
                core_irrep={'Ag': 1, 'B1u': 1},
                states={'3Piu': (2, (1.3119,), {'Ag': (3, 2), 'B1u': (2, 2), 'B2u': (1, 1), 'B3u': (1, 0)},
@@ -194,6 +200,14 @@ def run(name, label, ref=None, geo=None, M=1500):
                            tag='%s_%s' % (name, label), spin=spin, wfnsym=wfnsym,
                            reverse=[int(M * f) for f in (.9, .8, .7, .6)], lowmem=True)
         res['ref'], res['ref_M'], res['dmrg'] = info['E_extrap'], e, info
+    elif ref == 'shci':
+        import os
+        f = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'st_shci', '%s.json' % name)
+        x = {y['state']: y for y in json.load(open(f))}[label]
+        assert x['nfz'] == nfz and x['basis'] == 'cc-pvdz' and x['spin'] == spin, (f, label)
+        assert numpy.allclose(x['geom'], res['geom'], atol=1e-9, rtol=0), (x['geom'], res['geom'])
+        assert abs(x['E_scf'] - mf.e_tot) < 1e-7, (x['E_scf'], mf.e_tot)
+        res['ref'], res['ref_unc'], res['ref_eps1'] = (x['shci'][k] for k in ('E_extrap', 'unc', 'eps1'))
     res['t_ref'] = time.time() - t0
     # CASCI on SCF orbitals -> gamma -> active natural orbitals
     cas = mcscf.CASCI(mf, ncas, nel)

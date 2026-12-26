@@ -12,6 +12,7 @@ from pyscf import ao2mo, gto, lib, mcscf, scf, symm
 import run3
 from dmrg_eff import solve, spinfree
 from obdf2 import Downfold
+from cas_select import lambda_pairs
 from obdf3 import build_exact, sym_eigh
 from oodf import build3
 
@@ -27,7 +28,7 @@ def run(r, M):
     hf.irrep_nelec = {'Ag': 6, 'B1u': 4, 'B2u': 2, 'B3u': 2}
     hf.run(conv_tol=1e-11)
     cas = mcscf.CASCI(hf, NCAS, NEL)
-    C = mcscf.sort_mo_by_irrep(cas, hf.mo_coeff, CAS_IRREP, {'Ag': 1, 'B1u': 1})
+    C, swaps = lambda_pairs(cas, hf.mo_coeff, CAS_IRREP, {'Ag': 1, 'B1u': 1})   # complete delta pairs (19/12)
     orbsym = numpy.asarray(symm.label_orb_symm(mol, mol.irrep_id, mol.symm_orb, C))
     osa = orbsym[2:2 + NCAS]
     # bare CASCI(10,20) by DMRG -> gamma
@@ -40,7 +41,8 @@ def run(r, M):
     C[:, 2:2 + NCAS] = C[:, 2:2 + NCAS].dot(U)
     df = Downfold(mol, C, 2, NCAS, NEL)
     df.frozen_idx = numpy.array([0, 1])
-    res = {'R': r, 'ref': run3.FCI_N2FC.get(r), 'CASCI(10,20)': e_cas, 'n': occ.tolist()}
+    res = {'R': r, 'ref': run3.FCI_N2FC.get(r), 'CASCI(10,20)': e_cas, 'n': occ.tolist(),
+           'cas_rule': 'lambda_pairs', 'swaps': swaps}
     for key, build in (('eOBDF2', lambda: build_exact(df, occ, s=1., keep3=False)[:3]),
                        ('eOBDF3', lambda: build3(df, occ, 1., singles1=True, singles2=True)[:3])):
         c, h, v = build()

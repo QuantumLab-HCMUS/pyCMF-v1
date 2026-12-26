@@ -290,7 +290,11 @@ if __name__ == '__main__':
 
     import pycmf
     warnings.simplefilter('ignore')
-    mol = gto.M(atom='O 0 0 0.1173; H 0 0.7572 -0.4692; H 0 -0.7572 -0.4692',
+    # experimental equilibrium structure (CCCBDB: r_e(OH) 0.958 A, HOH 104.4776 deg; Hoy and Bunker,
+    # J. Mol. Spectrosc. 74, 1 (1979)); coordinates written at full precision (21/12, provenance rule)
+    r, th = 0.958, numpy.radians(104.4776 / 2)
+    y, z = r * numpy.sin(th), r * numpy.cos(th)
+    mol = gto.M(atom='O 0 0 0; H 0 %r %r; H 0 %r %r' % (float(y), float(-z), float(-y), float(-z)),
                 basis='6-31g', verbose=0)
     mf = scf.RHF(mol).run()
     mp = pycmf.OBMP2(mf).run()

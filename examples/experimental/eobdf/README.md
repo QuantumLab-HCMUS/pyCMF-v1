@@ -2,8 +2,9 @@
 
 Prototype of eOBDF2 / eOBDF3, the extension of OBDF to strongly correlated systems.
 This is research code that runs dense spin orbitals on small molecules. It is not
-part of the `pycmf` package API. A spin-adapted, density-fitted implementation inside
-`pycmf` is planned.
+part of the `pycmf` package API. `sadf.py` is the spin-adapted, block-sparse, density-fitted
+implementation of the same eOBDF3 algebra (see "Spin-adapted builder" below); it is still
+experimental and lives here, not in `pycmf`.
 
 ## Method in brief
 
@@ -119,6 +120,41 @@ python large_cas2.py 20 1.412,2.0 f2_cas20.json 1000
 python large_cas_nf.py 20 3Sigma-,1Delta nf_cas20.json 1000
 ```
 
+## Spin-adapted builder, OBMP2 γ and multi-space eOBDF (2026-12-24 to 26)
+
+| file | content |
+|---|---|
+| `sadf.py` | eOBDF3 `H_eff` (`build3`) with spin-free operators (two-body part stored as its αβ block), blocks labelled core/active/virtual and only the blocks the active projection needs (dry run), exact or DF integrals; equals `oodf.build3` (singles on) to ≤ 1e-11 Eh. The AO integrals are held once in memory when they fit; blocks above `block_mb` ((vv\|vv)) are contracted in slices and never stored. Solvers: `fci_state` (PySCF `direct_nosym`, any 2S; singlets in the transposition-symmetric subspace), `solve` (FCI or block2 DMRG). Driver `kernel(mf, ncas, nelecas, gamma='casci'\|'obmp2'\|array, sc=, diis=)`: γ from a bare CASCI, from the OBMP2 correlated 1-RDM (pyCMF), or given; optionally γ ← γ(H_eff) to self-consistency (DIIS, CI warm start) |
+| `check_sadf.py` | `sadf.comm` against `ncomm.comm` on random operators; `sadf.build3` against `oodf.build3` (H2O, N2, H6; singles variants, frozen core); lowest triplets; sliced vs stored (vv\|vv). `python check_sadf.py big` adds cc-pVDZ cases |
+| `check_sadf_df.py`, `check_sadf_df2.py` | DF error against exact integrals (RI vs JK-fit, aux basis size, along a PES). Use the RI basis one cardinal number above the orbital basis (cc-pVDZ → cc-pVTZ-RI): ≤ 0.1 mEh absolute and along the PES |
+| `flow/mflow.py` | eOBDF over several active spaces (fragment masks, block-γ ensemble, product and incremental/MBE forms). Includes the 2026-12-25 fix (`DEDUP`) of the double counting of all-active excitations outside one fragment and their reverses |
+| `flow/hchain.py`, `flow/n2setup.py` | H-chain model systems (IAO valence space, unit localisation) and the N2 geometries of the Li–Evangelista grid |
+| `flow/t2_mbe.py`, `flow/t3_hchain.py`, `flow/t4_pes.py` | per-space MBE (N2 around CAS(10,8), H chains), product and incremental eOBDF over units, FCI reference curves |
+| `flow/t5_gmbe.py`, `flow/t6_dedup.py` | MBE with one global γ; the exact check of the `DEDUP` fix (integer occupations: global e0 = per-space MBE(0)) |
+| `flow/t7_dz.py` – `flow/t10_proto.py` | H6/cc-pVDZ CAS(6,6) diagnostics: CASSCF orbitals, s, NEVPT2 (`t7`); AO-projected correlating 2s/2pz orbitals, CAS(6,12)/(6,18) (`t8`); ⟨W3⟩, keep3, λ2 (`t9`); basis vs orbital protocol (`t10`) |
+| `flow/t11_tz.py`, `flow/t11_shci.py` | H6/cc-pVTZ (84 MO) vs active-space size up to (6,30) with DMRG; Dice SHCI reference (needs `dice_run.py` on `DICE_RUN_DIR`) |
+| `flow/t12_obmp2.py`, `flow/t13_sc.py`, `flow/t14_sc_shell.py`, `flow/t15_tz.py` | γ from OBMP2 instead of a bare CASCI: one shot, one γ update, self-consistent; on OBMP2 natural orbitals and on the AO-shell spaces of `t8`; cc-pVTZ |
+
+Validity: product (direction-1) and global-γ MBE numbers computed before the `DEDUP` fix of
+2026-12-25 are wrong (the reverse pair cancels the second-order energy); the code here is the
+fixed one and those runs must be redone. Per-space MBE, union eOBDF3 and the paper code are
+not affected. `t1_*` (pre-fix product runs) is not included.
+
+`H_eff` from `sadf` is Hermitian but lacks the (pr\|qs) = (rp\|qs) symmetry: solve it with
+`sadf.fci_state`/`direct_nosym` or block2, never with `direct_spin0/1` (their `restore(4)` is
+wrong by mEh) or with an FCIDUMP-based solver that assumes 8-fold symmetry (dropping the
+non-8-fold part shifts H6/cc-pVDZ CAS(6,12) energies by 0.06–0.27 mEh).
+
+```
+# protocol driver: gamma from OBMP2, one gamma update (two H_eff solves, no bare CASCI)
+python -c "from pyscf import gto, scf; import sadf; \
+  mf = scf.RHF(gto.M(atom='N 0 0 0; N 0 0 1.12', basis='cc-pvdz')).run(); \
+  print(sadf.kernel(mf, 6, 6, gamma='obmp2', sc=True, maxit=2, frozen=(0, 1))['e_tot'])"
+# H6 scans (flow/; FCI references from t4_pes.py, written next to the scripts)
+python flow/t13_sc.py t13_sc.json 1.0,2.0,3.0 6,12
+python flow/t14_sc_shell.py t14.json 1.0,2.0,3.0 s,sz
+```
+
 ## Which script gives which table
 
 The paper is the JCP Communication and its SM; Tables I–II are in the paper, Tables S* in the SM.
@@ -203,11 +239,14 @@ Reference data:
 | `check_obdf3.py` | the three-body commutator and `bare3` against exact Fock space; `ActiveSpace` against PySCF CASCI |
 | `check_lam2.py` | `delta1` against a brute-force contraction |
 | `check_dmrg_eff.py` | DMRG on an eOBDF3 `H_eff` of N2 CAS(6,6) against exact diagonalisation (~1e-10 Eh; needs block2) |
+| `check_sadf.py` | spin-adapted builder against the spin-orbital one (≤ 1e-11 Eh), triplets, sliced (vv\|vv) |
+| `check_sadf_df.py`, `check_sadf_df2.py` | density-fitting error of `sadf` |
 
 `python obdf2.py` runs a separate check: the OBMP2 limit for integer occupations.
 
-The checks stay here and are not collected by pytest (`testpaths = tests`). Two of them need
-block2, and the dense Fock-space checks take minutes.
+The checks stay here and are not collected by pytest (`testpaths = tests`). Run them from this
+directory, e.g. `python check_sadf.py` (about 40 s, < 1 GB); on a shared machine, through its job
+gate. Two of them need block2, and the dense Fock-space checks take minutes.
 
 ## Requirements and limits
 
@@ -228,6 +267,7 @@ block2, and the dense Fock-space checks take minutes.
   `forte_local_changes_a6fa5f02.diff` holds all local changes against that commit.
 * **Memory:** two-body operators are dense spin-orbital tensors of size (2n)⁴ over the
   non-frozen orbitals. A run with about 28 orbitals peaks at about 1.7 GB, so in
-  practice n ≲ 40.
+  practice n ≲ 40. `sadf.py` has no spin-orbital tensors: H6/cc-pVTZ (84 orbitals) with
+  CAS(6,18) builds `H_eff` in seconds within 1 GB.
 * **Ensemble:** the ensemble is spin averaged (n_α = n_β). High-spin states need a
   spin-resolved ensemble, which is not implemented yet.

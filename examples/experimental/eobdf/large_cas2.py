@@ -20,6 +20,7 @@ from pyscf import ao2mo, gto, lib, mcscf, scf, symm
 
 from dmrg_eff import solve, solve_track, spinfree
 from obdf2 import Downfold
+from cas_select import lambda_pairs
 from obdf3 import sym_eigh
 from oodf import build3
 
@@ -42,7 +43,7 @@ def run(ncas, r, M):
     hf.irrep_nelec = OCC
     hf.run(conv_tol=1e-11)
     cas = mcscf.CASCI(hf, ncas, NEL)
-    C = mcscf.sort_mo_by_irrep(cas, hf.mo_coeff, CAS_IRREP[ncas], CORE)
+    C, swaps = lambda_pairs(cas, hf.mo_coeff, CAS_IRREP[ncas], CORE)   # complete delta pairs (19/12)
     orbsym = numpy.asarray(symm.label_orb_symm(mol, mol.irrep_id, mol.symm_orb, C))
     act = slice(NFZ, NFZ + ncas)
     osa = orbsym[act]
@@ -73,7 +74,8 @@ def run(ncas, r, M):
         e3t, trk = es[k], dict(dg, E=es, dev=dev, isel=k, ok=bool(dev[k] <= TRK and k < NTRK - 1))
     ref = REF.get(round(r, 4))
     res = {'R': r, 'NCAS': ncas, 'M': M, 'ref_DMRG_fc': ref, 'E_RHF': hf.e_tot, 'CASCI': e_cas, 'eOBDF3': e3,
-           'dev0': dev0, 'eOBDF3_trk': e3t, 'trk': trk, 'n': occ.tolist(), 't': time.time() - t0}
+           'dev0': dev0, 'eOBDF3_trk': e3t, 'trk': trk, 'n': occ.tolist(), 't': time.time() - t0,
+           'cas_rule': 'lambda_pairs', 'swaps': swaps}
     tx = '' if trk is None else ' (root %d of %d, dev %.3f, overlap %.3f, Lz2 %.2f%s; roots %s)' % (
         trk['isel'] + 1, NTRK, trk['dev'][trk['isel']], trk['ovlp'][trk['isel']], trk['lz2'][trk['isel']],
         '' if trk['ok'] else ', NOT OK', ' '.join('%+.2f/%.3f/%.2f' % ((e - ref) * 1e3, o, x) for e, o, x in
