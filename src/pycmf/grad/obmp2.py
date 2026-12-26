@@ -41,8 +41,9 @@ and the nuclear derivative at fixed orbital coefficients collects hcore, J/K, XC
 and 2c) integral derivatives, -1/2 <Y, S^R_MO> for the symmetric connection and V_nn^R.
 
 Scope: the correlation part uses the auxiliary basis of ``mp.with_df``; the mean-field part
-uses exact integrals.  No frozen core, no Laplace path, no grid response of the DFT
-quadrature; global hybrid GGA (or LDA) functionals only.
+uses exact integrals.  Frozen core follows the energy code (amplitudes with a frozen
+occupied index are zero; the frozen orbitals are still relaxed by fbar).  No FNO or Laplace
+path, no grid response of the DFT quadrature; global hybrid GGA (or LDA) functionals only.
 '''
 
 import numpy
@@ -129,10 +130,12 @@ class _Correlation:
     amplitude arrays (spin blocks (x, y, t, tbar)).'''
 
     def __init__(self, Bs, Fs, eps, nocc, c_os=1., c_ss=1., bch_order=2, shift=0.,
-                 restricted=True):
+                 restricted=True, ncore=None):
         if bch_order not in (1, 2):
             raise ValueError('bch_order must be 1 or 2')
         self.Bs, self.Fs, self.eps, self.nocc = Bs, Fs, eps, nocc
+        # frozen core: no amplitude carries one of the ncore[s] lowest occupied orbitals
+        self.ncore = list(ncore) if ncore is not None else [0] * len(Bs)
         self.c_os, self.c_ss, self.order, self.shift = c_os, c_ss, bch_order, shift
         self.restricted = restricted
         self.w = 2. if restricted else 1.
@@ -145,7 +148,12 @@ class _Correlation:
     def _raw(self, x, y):
         g = lib.einsum('Qia,Qjb->iajb', self.ov[x], self.ov[y])
         d = self.eia[x][:, :, None, None] + self.eia[y][None, None] - self.shift
-        return g / d
+        return self._mask(x, y, g / d)
+
+    def _mask(self, x, y, t):
+        t[:self.ncore[x]] = 0.
+        t[:, :, :self.ncore[y]] = 0.
+        return t
 
     def _amplitudes(self):
         '''self.raw: {(x, y): g/D}; self.items: [(x, y, t, tbar, kind)].'''
@@ -353,7 +361,7 @@ class _Correlation:
                 raw_bar[0, 1] += co * (a_bar[k] + bb).transpose(2, 3, 0, 1)
         # raw = (ov_x ov_y) / D
         for (x, y), r in self.raw.items():
-            rb = raw_bar[x, y]
+            rb = self._mask(x, y, raw_bar[x, y])
             d = self.eia[x][:, :, None, None] + self.eia[y][None, None] - self.shift
             gb = rb / d
             db = -(rb * r) / d
@@ -453,8 +461,7 @@ class Gradients(lib.StreamObject):
         self.restricted = isinstance(mp, ROBMP2)
         self.occ = 2. if self.restricted else 1.
         e, c, nocc = mp._channels()
-        if any(mp._ncore(nocc)):
-            raise NotImplementedError('analytic gradient with frozen core')
+        self.ncore = list(mp._ncore(nocc))
         self.eps = [numpy.asarray(x) for x in e]
         self.c = [numpy.asarray(x) for x in c]
         self.nocc = list(nocc)
@@ -473,7 +480,8 @@ class Gradients(lib.StreamObject):
         else:
             self.ac, self.kref = 1., 1.
         self.opts = dict(c_os=float(mp.c_os), c_ss=float(mp.c_ss), bch_order=int(mp.bch_order),
-                         shift=float(mp.level_shift), restricted=self.restricted)
+                         shift=float(mp.level_shift), restricted=self.restricted,
+                         ncore=self.ncore)
 
     def _densities(self):
         return [self.occ * c[:, :o].dot(c[:, :o].T) for c, o in zip(self.c, self.nocc)]

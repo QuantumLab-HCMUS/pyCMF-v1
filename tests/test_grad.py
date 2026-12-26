@@ -19,6 +19,12 @@ def _method(mol, kind, grid=None):
     mf = (scf.RHF if mol.spin == 0 else scf.UHF)(mol).run(conv_tol=1e-12)
     if kind == 'OBMP2':
         mp = pycmf.OBMP2(mf)
+    elif kind == 'OBMP2-fc':
+        mp = pycmf.OBMP2(mf, frozen=1)
+    elif kind == 'O2BMP2-fc':
+        mp = pycmf.O2BMP2(mf, c_os=1.2, frozen=1)
+    elif kind == 'OBDH-fc':
+        mp = pycmf.OBDH(mf, frozen=1)
     elif kind == 'O2BMP2':
         mp = pycmf.O2BMP2(mf, c_os=1.2)
     elif kind == 'OBMP2-bch1':
@@ -40,12 +46,13 @@ def _method(mol, kind, grid=None):
 
 @pytest.mark.parametrize('atom, spin, kind', [
     (H2O, 0, 'OBMP2'), (H2O, 0, 'O2BMP2'), (H2O, 0, 'OBMP2-bch1'), (NH2, 1, 'OBMP2'),
-    (NH2, 1, 'O2BMP2'), (H2O, 0, 'OBDH'), (NH2, 1, 'O2BDH')])
+    (NH2, 1, 'O2BMP2'), (H2O, 0, 'OBDH'), (NH2, 1, 'O2BDH'), (H2O, 0, 'OBMP2-fc'),
+    (NH2, 1, 'O2BMP2-fc'), (H2O, 0, 'OBDH-fc')])
 def test_finite_difference(atom, spin, kind):
     mol = gto.M(atom=atom, basis='6-31g*', spin=spin, verbose=0)
     mp = _method(mol, kind)
     grid = None
-    if kind in ('OBDH', 'O2BDH'):
+    if 'DH' in kind:
         g = mp.get_ks().grids
         grid = (g.coords.copy(), g.weights.copy())
         mp = _method(mol, kind, grid)
@@ -89,12 +96,10 @@ def test_not_available():
     mf = scf.RHF(mol).run()
     with pytest.raises(NotImplementedError):
         pycmf.OBMP2(mf).nuc_grad_method()
-    mp = pycmf.OBMP2(mf, frozen=1).density_fit()
-    mp.verbose = 0
-    mp.kernel()
+    mp = pycmf.OBMP2(mf).density_fit()
+    mp.fno_thresh = 1e-4
     with pytest.raises(NotImplementedError):
-        mp.nuc_grad_method().kernel()
-
+        mp.nuc_grad_method()
 
 
 def test_geometry_optimization():
