@@ -311,6 +311,7 @@ class OBMP2Base(lib.StreamObject):
         self._t_last = None
         self._fno_nva = None
         self._fno_cache = None
+        self._fno_off = False
 
     # ---- spin handling: implemented by the restricted/unrestricted classes
     def _pack(self, chan):
@@ -393,6 +394,7 @@ class OBMP2Base(lib.StreamObject):
             self.mol = mol
         self._ints = self._hf = self._last = self._thc = None
         self._t_last = self._fno_nva = self._fno_cache = None
+        self._fno_off = False
         self._laplace_quad = {}
         self._ks = self._jk = None
         return self
@@ -460,6 +462,8 @@ class OBMP2Base(lib.StreamObject):
     _fno_own = False
 
     def _fno_on(self):
+        if getattr(self, '_fno_off', False):
+            return False
         return self.fno_thresh is not None or self.fno_nvir is not None
 
     def _active_path(self, nocc):
@@ -578,6 +582,11 @@ class OBMP2Base(lib.StreamObject):
                              for (_, w, _), m in zip(spaces, nno)]
             logger.info(self, 'FNO: %s of %s natural virtuals kept (plus %s protected)',
                         self._fno_nva, nno, [len(p) for p, _, _ in spaces])
+            if self._fno_nva == nno and self._split_cas is None:
+                # nothing is frozen: the later cycles take the path without FNO
+                logger.info(self, 'FNO: no virtual orbital below fno_thresh = %g; FNO is '
+                            'switched off after this cycle', self.fno_thresh)
+                self._fno_off = True
         return list(self._fno_nva)
 
     def _build_active(self, ints, mo_energy, mo_coeff, nocc, fock_hf):
@@ -877,6 +886,7 @@ class OBMP2Base(lib.StreamObject):
             raise ValueError('occupation must be one of %s' % (occupation.SCHEMES,))
         self._fno_nva = None
         self._fno_cache = None
+        self._fno_off = False
         if self._fno_on() and type(self).build is not OBMP2Base.build and not self._fno_own:
             raise NotImplementedError('fno_thresh/fno_nvir are not available for %s.'
                                       % self.__class__.__name__)
