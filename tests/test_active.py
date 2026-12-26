@@ -97,6 +97,20 @@ def test_fno_keeping_every_virtual_is_exact(mf_cache, kind):
     assert abs(m.kernel() - e_ref) < 1e-8
 
 
+
+@pytest.mark.parametrize('kind', ['rhf', 'uhf'])
+def test_fno_threshold_keeping_every_virtual_switches_off(mf_cache, kind):
+    '''A threshold below every NO occupation freezes nothing: FNO is switched off after
+    the first cycle, and the energy is the full-space one.'''
+    mf = mf_cache('h2o', kind, df=True)
+    e_ref = pycmf.OBMP2(mf, conv_tol=1e-10, verbose=0).kernel()
+    m = pycmf.OBMP2(mf, conv_tol=1e-10, verbose=0, fno_thresh=1e-30)
+    assert abs(m.kernel() - e_ref) < 1e-8
+    assert m._fno_off
+    m.fno_thresh = 1e-2
+    m.kernel()
+    assert not m._fno_off
+
 def test_fno_error_decreases_and_correction_helps(mf_cache):
     mf = mf_cache('h2o', 'uhf', df=True, basis='cc-pvdz')
     e_ref = pycmf.O2BMP2(mf, c_os=1.2, conv_tol=1e-9, verbose=0).kernel()
