@@ -9,6 +9,14 @@ and this project adheres to Semantic Versioning.
 
 Rewrite of the molecular methods on a common core, prepared for publication.
 
+### Changed (speed, 26/12/2026)
+* `bch.second_order`: for opposite-spin blocks (tbar = t: O2BMP2, O2BDH and their
+  restricted forms) with a symmetric Fock matrix, the F_vv transform of the amplitudes is
+  computed once instead of twice per block, and the symmetric products r_occ, r_vir and
+  `_right_oo(t, t)` use dsyrk (half the GEMM work, one transposed copy instead of two).
+  Same results (tests/test_bch_fast.py against the einsum form, 1e-12; O2BDH S0 of a
+  16-atom molecule/cc-pVDZ unchanged to 1e-10 Eh), 8-12 % less time per O2BDH cycle.
+
 ### Added (analytic gradients, 25/12/2026)
 * `nuc_grad_method()` (`pycmf.grad.Gradients`): analytic nuclear gradient of R/U OBMP2,
   O2BMP2, OBDH and O2BDH with density fitting in the correlation part.  Lagrangian of the

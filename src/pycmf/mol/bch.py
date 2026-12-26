@@ -33,6 +33,7 @@ References:
 
 import numpy
 from pyscf import lib
+from scipy.linalg import blas
 
 from pycmf.core.amplitudes import get_tbar
 
@@ -63,6 +64,37 @@ def _right_vv(a, b):
     return lib.dot(a.reshape(-1, v).T, b.reshape(-1, v))
 
 
+def _sym(c):
+    '''Full symmetric matrix from the upper triangle written by dsyrk.'''
+    return numpy.triu(c) + numpy.triu(c, 1).T
+
+
+def _left_oo_sym(a):
+    '''_left_oo(a, a) = A A^T with A = a as an (o, v o v) matrix, by dsyrk.'''
+    x = a.reshape(a.shape[0], -1)            # C (o, k) is F (k, o)
+    return _sym(blas.dsyrk(1., x.T, trans=1))
+
+
+def _left_vv_sym(a):
+    '''_left_vv(a, a) = sum_i a[i] a[i]^T, by dsyrk.'''
+    o, v = a.shape[:2]
+    c = numpy.zeros((v, v), order='F')
+    for i in range(o):
+        x = a[i].reshape(v, -1)
+        c = blas.dsyrk(1., x.T, beta=1., c=c, trans=1, overwrite_c=1)
+    return _sym(c)
+
+
+def _right_vv_sym(a):
+    '''_right_vv(a, a) = A^T A with A = a as an (o v o, v) matrix, by dsyrk.'''
+    x = a.reshape(-1, a.shape[3])            # C (n, v) is F (v, n)
+    return _sym(blas.dsyrk(1., x.T, trans=0))
+
+
+def _is_symmetric(f):
+    return numpy.allclose(f, f.T, rtol=0, atol=1e-12 * (abs(f).max() + 1e-300))
+
+
 def _right_oo(a, b, max_memory=None):
     '''sum_{iab} a[i,a,j,b] b[i,a,k,b], in chunks of the pair (i,a) so that
     the transposed copies stay small.'''
@@ -72,8 +104,16 @@ def _right_oo(a, b, max_memory=None):
     nov = o1 * v1
     a2 = a.reshape(nov, o, v)
     b2 = b.reshape(nov, o, v)
-    out = numpy.zeros((o, o))
     blk = max(1, min(nov, int(max_memory * 1e6 / 16 / (o * v))))
+    if a is b:
+        # symmetric: one transposed copy per chunk and dsyrk
+        c = numpy.zeros((o, o), order='F')
+        for p0 in range(0, nov, blk):
+            p1 = min(nov, p0 + blk)
+            x = numpy.ascontiguousarray(a2[p0:p1].transpose(1, 0, 2)).reshape(o, -1)
+            c = blas.dsyrk(1., x.T, beta=1., c=c, trans=1, overwrite_c=1)
+        return _sym(c)
+    out = numpy.zeros((o, o))
     for p0 in range(0, nov, blk):
         p1 = min(nov, p0 + blk)
         x = numpy.ascontiguousarray(a2[p0:p1].transpose(1, 0, 2)).reshape(o, -1)
@@ -239,6 +279,9 @@ def second_order(blocks, fock, nocc, weight=1., plan=None):
         # Fock-transformed temporaries stay small (_CHUNK_MB each)
         n0 = a.shape[0]
         blk = max(1, min(n0, int(_CHUNK_MB * 1e6 / 8 / max(1, a[0].size))))
+        # a is b for opposite-spin blocks (tbar = t: O2BMP2, O2BDH); with a
+        # symmetric Fock matrix F^T a = F b and the r products are symmetric
+        same = a is b and _is_symmetric(f_vv)
         if side == 'L':
             # the Fock matrix of channel x acts on the first pair:
             # fv[i,a,j,d] = F[a,c] b[i,c,j,d], fo[i,a,j,d] = F[i,k] b[k,a,j,d]
@@ -250,8 +293,11 @@ def second_order(blocks, fock, nocc, weight=1., plan=None):
                 # sum_{ajb} a[i,a,j,b] fv[k,a,j,b] = sum (F^T a)[i,c,j,b] b[k,c,j,b]
                 fa = numpy.matmul(f_vv.T, ac.reshape(i1 - i0, v1, -1))
                 c1[x][i0:i1, :ox] += lib.dot(fa.reshape(i1 - i0, -1), bm.T)
+                if same:
+                    fv = fa.reshape(ac.shape)
+                else:
+                    fv = numpy.matmul(f_vv, bc.reshape(i1 - i0, v1, -1)).reshape(ac.shape)
                 fa = None
-                fv = numpy.matmul(f_vv, bc.reshape(i1 - i0, v1, -1)).reshape(ac.shape)
                 g = lib.dot(f_oo[i0:i1], bm).reshape(ac.shape)
                 c1[x][ox:, ox:] += _left_vv(ac, g)
                 g -= fv                                # fo - fv
@@ -260,8 +306,12 @@ def second_order(blocks, fock, nocc, weight=1., plan=None):
                 c1[y][oy:, oy:] += _right_vv(ac, g)
                 c0 += weight * numpy.dot(ac.ravel(), g.ravel())
                 g = None
-            r_occ[x] = r_occ[x] + _left_oo(a, b)
-            r_vir[x] = r_vir[x] + _left_vv(a, b)
+            if same:
+                r_occ[x] = r_occ[x] + _left_oo_sym(a)
+                r_vir[x] = r_vir[x] + _left_vv_sym(a)
+            else:
+                r_occ[x] = r_occ[x] + _left_oo(a, b)
+                r_vir[x] = r_vir[x] + _left_vv(a, b)
         else:
             # stored as [j_y,b_y,i_x,a_x]: the Fock matrix of channel x acts
             # on the second pair of the stored arrays
@@ -277,18 +327,21 @@ def second_order(blocks, fock, nocc, weight=1., plan=None):
                 c1[x][:ox, :ox] += _right_oo(ac, fv)
                 c1[x][ox:, ox:] += _right_vv(ac, g)
                 g -= fv
-                fv = None
                 c1[y][oy:, oy:] += _left_vv(ac, g)
                 c0 += weight * numpy.dot(ac.ravel(), g.ravel())
                 g = None
                 # sum_{bia} a[j,b,i,a] (fo - fv)[l,b,i,a]
                 #   = sum ((F_oo^T a) - a F_vv)[j,b,k,d] b[l,b,k,d]
                 fa = numpy.matmul(f_oo.T, ac.reshape(n1, o2, v2))
-                fa -= lib.dot(ac.reshape(-1, v2), f_vv).reshape(fa.shape)
+                if same:
+                    fa -= fv.reshape(fa.shape)          # a F_vv = b F_vv^T
+                else:
+                    fa -= lib.dot(ac.reshape(-1, v2), f_vv).reshape(fa.shape)
+                fv = None
                 c1[y][j0:j1, :oy] -= lib.dot(fa.reshape(j1 - j0, -1), bm.T)
                 fa = None
             r_occ[x] = r_occ[x] + _right_oo(a, b)
-            r_vir[x] = r_vir[x] + _right_vv(a, b)
+            r_vir[x] = r_vir[x] + (_right_vv_sym(a) if same else _right_vv(a, b))
 
     for x in {b[0] for b in blocks}:
         # channels without amplitudes (e.g. no beta electron) get zero arrays
