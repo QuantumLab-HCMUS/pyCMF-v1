@@ -4,9 +4,10 @@ One-body double hybrids: OBDH and O2BDH.
 
 The Kohn-Sham Fock matrix of a double-hybrid functional is augmented with the
 scaled OBMP2 correlation potential and diagonalised self-consistently.  The
-functional is B2PLYP by default; other double hybrids are chosen by name, by
-the four parameters, or by a PySCF functional string.  The published
-parameters have not been re-optimised for the self-consistent scheme.
+default is (a_x, a_c) = (0.5, 0.4) with B88 and LYP; published double hybrids
+are chosen by name, other ones by the four parameters or by a PySCF functional
+string.  The published parameters have not been re-optimised for the
+self-consistent scheme.
 '''
 
 from pyscf import gto, scf, dft

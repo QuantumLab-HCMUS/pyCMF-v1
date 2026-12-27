@@ -133,6 +133,8 @@ class KROBDH(_OBDHMixin, KOBMP2):
     determinant and ``e_corr`` = a_c E_c^OBMP2.
     '''
 
+    ax = 0.53   # B2PLYP (the molecular pycmf.OBDH defaults to 0.5, 0.4)
+    ac = 0.27
     _keys = KOBMP2._keys | _OBDHMixin._obdh_keys | {'grids', 'cache_ao', 'cache_ao_mb', 'omega_c', 'cderi_sr',
                                                     'sr_exchange'}
 

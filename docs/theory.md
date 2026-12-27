@@ -220,7 +220,8 @@ with amplitudes whose denominators are the eigenvalues of $\bar f$. With
 $a_x=a_c=1$ the method is OBMP2; with $a_c=0$ it is the hybrid functional.
 O2BDH uses opposite-spin amplitudes only, scaled by $c_{\rm OS}$.
 
-The Kohn–Sham part is evaluated by PySCF. The default is B2PLYP; the global
+The Kohn–Sham part is evaluated by PySCF. The default is $(a_x, a_c) = (0.5, 0.4)$
+with B88 exchange and LYP correlation (B2PLYP before 27/12/2026); the global
 double hybrids below are available by name (`xc='B2GP-PLYP'`), any other
 combination through the four parameters or a functional string:
 

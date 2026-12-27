@@ -37,7 +37,7 @@ Functionals.  The two levels are independent, as in wave-function-in-DFT
 embedding: the environment and the embedding potential use ``xc_env``; the
 high level is Hartree-Fock plus the OBMP2 correlation (EmbeddedOBMP2) or the
 double hybrid of the subsystem, defined as in :mod:`pycmf.mol.obdh` by
-``xc`` or (``ax``, ``ac``, ``xc_x``, ``xc_c``), B2PLYP by default
+``xc`` or (``ax``, ``ac``, ``xc_x``, ``xc_c``), (0.5, 0.4, B88, LYP) by default
 (EmbeddedOBDH).  Two limits are exact and are part of the test suite: with
 all atoms in the subsystem the embedded energy is the energy of the high-level
 method for the full system, and DFT-in-DFT embedding with the same functional
@@ -286,7 +286,7 @@ class EmbeddedOBMP2(_EmbedMixin, UOBMP2):
 class EmbeddedOBDH(_EmbedMixin, UOBDH):
     '''OBDH embedded in DFT (experimental).  Arguments as for
     :class:`EmbeddedOBMP2`; the double hybrid of the subsystem is chosen with
-    ``xc`` or ``ax``, ``ac``, ``xc_x``, ``xc_c`` (default B2PLYP).'''
+    ``xc`` or ``ax``, ``ac``, ``xc_x``, ``xc_c`` (default 0.5, 0.4, B88, LYP).'''
     _keys = UOBDH._keys | _EmbedMixin._embed_keys
 
     def __init__(self, mf, active_atoms=None, **kwargs):

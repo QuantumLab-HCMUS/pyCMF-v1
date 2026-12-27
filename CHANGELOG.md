@@ -9,6 +9,14 @@ and this project adheres to Semantic Versioning.
 
 Rewrite of the molecular methods on a common core, prepared for publication.
 
+### Changed (OBDH default, 27/12/2026)
+* `pycmf.OBDH` / `O2BDH` (and `ROOBDH`, `EmbeddedOBDH`, the excited-state RO
+  classes): the default functional is now (a_x, a_c) = (0.5, 0.4) with B88 exchange
+  and LYP correlation instead of B2PLYP (0.53, 0.27).  cc-pVTZ bond lengths of 12
+  molecules against CCSD(T)/cc-pVTZ (16 bonds): MAE 3.1 mÅ instead of 9.1 mÅ.
+  This changes the default results: to reproduce earlier OBDH/O2BDH numbers, pass
+  `xc='B2PLYP'`.  `OODH` and the periodic `KOBDH` keep B2PLYP as their default.
+
 ### Added (sparse-wavefunction ADAPT-VQE; 27/12/2026, experimental)
 * `pycmf.qcsolver.sparse_adapt` (needs numba, optional extra `sparse`): ADAPT-VQE with the state
   stored as a sparse determinant vector (int64 keys, norb <= 31), numba kernels for the ladder

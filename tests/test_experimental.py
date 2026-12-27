@@ -151,8 +151,8 @@ def test_embedding_dft_in_dft_is_exact(dimer_ks):
 @pytest.mark.filterwarnings('ignore::pycmf.core.status.ExperimentalWarning')
 def test_embedding_double_hybrid_in_dft(dimer, dimer_ks):
     from pycmf.embed import EmbeddedOBDH
-    # default: B2PLYP for the subsystem, PBE for the environment
-    m = EmbeddedOBDH(dimer, active_atoms=[0, 1, 2], conv_tol=1e-9)
+    # B2PLYP for the subsystem, PBE (default) for the environment
+    m = EmbeddedOBDH(dimer, active_atoms=[0, 1, 2], xc='B2PLYP', conv_tol=1e-9)
     assert abs(m.kernel() - REF_EMB_B2PLYP_IN_PBE) < 1e-7
     assert m.get_xc() == '0.53*HF + 0.47*B88, 0.73*LYP' and m.get_xc_env() == 'pbe'
     # the same from a converged Kohn-Sham calculation of the full system

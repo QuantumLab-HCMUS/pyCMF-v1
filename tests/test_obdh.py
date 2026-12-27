@@ -17,15 +17,38 @@ TOL = 2e-8
 @pytest.mark.parametrize('name', ['h2o', 'ch2', 'nh2'])
 def test_regression(mf_cache, name):
     mf = mf_cache(name, df=True)
-    m = pycmf.OBDH(mf, conv_tol=1e-10).run()
+    m = pycmf.OBDH(mf, xc='B2PLYP', conv_tol=1e-10).run()
     assert m.converged and (m.ax, m.ac) == (0.53, 0.27)
     assert abs(m.e_tot - REF[name][0]) < TOL
-    assert abs(pycmf.O2BDH(mf, c_os=1.2, conv_tol=1e-10).kernel() - REF[name][1]) < TOL
+    assert abs(pycmf.O2BDH(mf, c_os=1.2, xc='B2PLYP', conv_tol=1e-10).kernel()
+               - REF[name][1]) < TOL
     assert abs(pycmf.OBDH(mf, ax=0.5, ac=0.5, conv_tol=1e-10).kernel() - REF[name][2]) < TOL
 
 
+def test_default_parameters(mf_cache):
+    '''Default (since 27/12/2026): a_x = 0.5, a_c = 0.4, B88, LYP; O2BDH, the
+    embedded OBDH and the excited-state classes share it; OO-DH and the
+    periodic KOBDH keep B2PLYP.'''
+    from pycmf.embed.projection import EmbeddedOBDH
+    from pycmf.mol.oodh import UOODH
+    from pycmf.mol.roexcited import ESROOBDH
+    from pycmf.pbc.kobdh import KROBDH
+    mf = mf_cache('h2o', 'rhf', df=True)
+    m = pycmf.OBDH(mf)
+    assert (m.ax, m.ac, m.xc_x, m.xc_c, m.xc) == (0.5, 0.4, 'B88', 'LYP', None)
+    assert m.get_xc() == '0.5*HF + 0.5*B88, 0.6*LYP'
+    assert (pycmf.O2BDH(mf, c_os=1.2).ax, pycmf.O2BDH(mf, c_os=1.2).ac) == (0.5, 0.4)
+    for cls in (EmbeddedOBDH, ESROOBDH):
+        assert (cls.ax, cls.ac) == (0.5, 0.4)
+    for cls in (UOODH, KROBDH):
+        assert (cls.ax, cls.ac) == (0.53, 0.27)
+    e = pycmf.OBDH(mf, conv_tol=1e-10).kernel()
+    assert abs(e - pycmf.OBDH(mf, ax=0.5, ac=0.4, xc_x='B88', xc_c='LYP',
+                              conv_tol=1e-10).kernel()) < 1e-10
+
+
 def test_restricted_equals_unrestricted(mf_cache):
-    m = pycmf.OBDH(mf_cache('h2o', 'rhf', df=True), conv_tol=1e-10).run()
+    m = pycmf.OBDH(mf_cache('h2o', 'rhf', df=True), xc='B2PLYP', conv_tol=1e-10).run()
     assert isinstance(m, pycmf.ROBDH)
     assert abs(m.e_tot - REF['h2o'][0]) < TOL
 
@@ -46,11 +69,11 @@ def test_no_correlation_weight_is_hybrid_dft(mf_cache):
 
 def test_kohn_sham_starting_orbitals(mf_cache):
     ks = dft.RKS(make_mol('h2o'), xc='0.53*HF + 0.47*B88, 0.73*LYP').density_fit().run()
-    assert abs(pycmf.OBDH(ks, conv_tol=1e-10).kernel() - REF['h2o'][0]) < 1e-6
+    assert abs(pycmf.OBDH(ks, xc='B2PLYP', conv_tol=1e-10).kernel() - REF['h2o'][0]) < 1e-6
 
 
 def test_exact_integrals(mf_cache):
-    e = pycmf.OBDH(mf_cache('h2o', 'rhf'), conv_tol=1e-9).kernel()
+    e = pycmf.OBDH(mf_cache('h2o', 'rhf'), xc='B2PLYP', conv_tol=1e-9).kernel()
     assert abs(e - REF['h2o'][0]) < 1e-3
 
 
