@@ -1,0 +1,12 @@
+H4 R=2.00 cc-pVDZ OBDF(4e,4o): dim 36  E_FCI -2.03316624  HF err 172.852 mHa  SPA-OO err 6.331 mHa  pairs [(0, 3), (1, 2)]  [11s]
+  reference  solver    start/mHa | ops, grads to 1.6 mHa | ops, grads to 0.1 mHa | final/mHa  ops   grads  ndet    |V|    t/s
+  HF         full       172.852 |    7,    462          |   11,    726          |   0.0000   11     792    20   None      0
+  HF         screen     172.852 |    7,    278          |   11,    450          |   0.0000   11     516    20   None      0
+  HF         space      172.852 |    8,    344          |   11,    407          |   0.0000   11     473    20     24      0
+  HF/SPAorb  full       176.948 |   10,    660          |   13,    858          |   0.0000   19    1320    36   None      0
+  HF/SPAorb  screen     176.948 |   10,    246          |   13,    398          |   0.0000   19     860    36   None      0
+  HF/SPAorb  space      176.948 |   10,    246          |   14,    464          |   0.0000   19     819    36     36      0
+  SPA-OO     full         6.331 |    8,    544          |   11,    748          |   0.0000   17    1224    36   None      0
+  SPA-OO     screen       6.331 |   10,    248          |   11,    316          |   0.0000   17     708    36   None      0
+  SPA-OO     space        6.331 |    9,    229          |   12,    386          |   0.0000   17     794    36     36      0
+done H4_2.00_4 in 14 s

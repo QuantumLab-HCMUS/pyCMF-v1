@@ -15,6 +15,8 @@ cứu, không phải API của `pycmf`; nó chỉ dùng `pycmf.qcsolver` (`lucj`
 | `check_spa_is_ucj.py` | Kiểm tra trạng thái SPA có phải là một trạng thái uCJ một lớp hay không |
 | `run_sqd_study.py` | Mẫu từ SPA-OO, SPA+Jastrow, SPA+uCJ, HF+Jastrow, HF+uCJ, LUCJ/UCJ(CCSD) đưa vào SQD thường |
 | `run_obdf_guide_spa.py` | Cùng các nguồn mẫu đưa vào OBDF-Guide SQD (`pycmf.qcsolver.sqd`) trên H_OBDF |
+| `run_spa_sparse_adapt.py` | **SPA-OO làm trạng thái xuất phát cho ADAPT hàm sóng thưa** (`pycmf.qcsolver.sparse_adapt`: sàng lọc toán tử, không gian định thức), so với xuất phát từ HF |
+| `check_fci_support.py` | Số định thức của nghiệm chính xác trong orbital HF và orbital SPA-OO (giải thích cột `ndet`) |
 | `test_dressing.py`, `test_fastsim.py` | Tự kiểm tra: Hamiltonian so với CASCI của PySCF, phổ S², gradient so với sai phân hữu hạn, bản nhanh so với bản dày |
 | `results/` | Log và JSON của các lần chạy đã hoàn tất (xem bên dưới) |
 
@@ -29,10 +31,13 @@ python run_dressing.py H4_2.0            # khoá: H4_{1.0,2.0,3.0}, H6_{1.0,2.0}
 python run_ucj_study.py N2_1.75
 python run_sqd_study.py H6_2.0           # H6, H8 (minimal active space của chuỗi hydro)
 python run_obdf_guide_spa.py H6 2.0 6 10000 95        # SYSTEM R NCAS SHOTS SEEDS [full]
+python run_spa_sparse_adapt.py N2 1.75 6              # SYSTEM R NCAS [MAX_OPS]; H4, H6, N2; cần numba
+python check_fci_support.py N2 1.75 6
 ```
 
 Thời gian trên laptop (1 lõi): `run_dressing.py` H4 khoảng 30 s, H6/N2 (6 orbital, 400 định thức) 25–50 phút, phần
-lớn là ADAPT; `run_sqd_study.py` H8 (4900 định thức) khoảng 30–40 phút, bộ nhớ đỉnh 160 MB.
+lớn là ADAPT; `run_sqd_study.py` H8 (4900 định thức) khoảng 30–40 phút, bộ nhớ đỉnh 160 MB;
+`run_spa_sparse_adapt.py` H4 15 s, N2 (6 orbital) 2–10 phút, H6 2.0 Å khoảng 4 giờ (máy đang chạy việc khác).
 
 ## ADAPT từ SPA-OO (phần liên quan tới thử nghiệm ADAPT-VQE)
 
@@ -61,7 +66,60 @@ hơn. Mỗi hệ mới chạy một lần, một pool, không nhiễu.
 
 Giới hạn khi mở rộng: `dressing.py` lưu toán tử trên toàn sector (mảng `E[n, n, ds, ds]` và ma trận pool), nên
 ADAPT ở đây chỉ dùng được tới khoảng 6–8 orbital. Để thử hệ lớn hơn cần chuyển ADAPT sang toán tử không lưu ma
-trận của `fastsim.py`, hoặc dùng `pycmf.qcsolver.ADAPTVQE` với trạng thái tham chiếu SPA (chưa làm ở đây).
+trận của `fastsim.py`, hoặc dùng ADAPT hàm sóng thưa của `pycmf` như ở mục kế tiếp.
+
+## SPA-OO + ADAPT hàm sóng thưa (`pycmf.qcsolver.sparse_adapt`)
+
+`run_spa_sparse_adapt.py` ghép SPA vào `SparseADAPT` / `SpaceADAPT` mà không sửa mã trong `src/`. Hai lớp này
+luôn xuất phát từ định thức đóng vỏ của bộ orbital được đưa vào, nên:
+- Hamiltonian H_OBDF được quay sang orbital của SPA-OO (`m.h1, m.h2, m.e_core`);
+- K toán tử sinh cặp `P†_a P_i − h.c.` được thêm vào pool và nạp sẵn vào `a.ops` với góc `θ_k / 2`. Trạng thái
+  trước bước ADAPT đầu tiên khi đó đúng bằng trạng thái SPA-OO (script kiểm tra năng lượng tới 1e-8 Ha); ADAPT
+  tối ưu lại K góc này cùng các tham số của nó;
+- với `SpaceADAPT`, các định thức của trạng thái SPA được thêm vào không gian V ban đầu.
+
+Ba tham chiếu: `HF` (orbital tự nhiên của OBMP2, cách xuất phát thông thường), `HF/SPAorb` (định thức đóng vỏ
+trong orbital SPA-OO, để tách riêng tác dụng của orbital), `SPA-OO` (orbital SPA-OO + trạng thái SPA nạp sẵn).
+Ba chế độ: `full` (đo mọi gradient của pool ở mỗi bước), `screen` (sàng lọc toán tử bằng T2, giữ 30% pool),
+`space` (`SpaceADAPT`, quy tắc t2 + proj, eta = 1e-3, cùng sàng lọc). Pool: GSD singlet của `pycmf.qcsolver.adapt`
+(330 toán tử cho 6 orbital). T2 là biên độ bậc một của Hamiltonian hoạt động trong chính bộ orbital của lần chạy.
+
+Số toán tử ADAPT / số lần tính gradient của pool để đạt 1.6 mHa và 0.1 mHa so với FCI của H_OBDF (cc-pVDZ;
+số toán tử của `SPA-OO` không gồm K toán tử cặp nạp sẵn):
+
+| Hệ (sai số HF / SPA-OO, mHa) | ngưỡng | HF, full | HF, screen | HF/SPAorb, screen | SPA-OO, screen |
+|---|---|---|---|---|---|
+| H4 2.0 Å (172.9 / 6.3) | 1.6 | 7 / 462 | 7 / 278 | 10 / 246 | 10 / 248 |
+| | 0.1 | 11 / 726 | 11 / 450 | 13 / 398 | 11 / 316 |
+| H6 2.0 Å (255.7 / 12.8) | 1.6 | 32 / 10560 | 32 / 3641 | 19 / 2112 | 16 / 1600 |
+| | 0.1 | 62 / 20460 | 61 / 6541 | 93 / 10593 | 90 / 9306 |
+| N2 1.10 Å (128.2 / 60.2) | 1.6 | 20 / 6600 | 20 / 2211 | 11 / 1320 | 8 / 1033 |
+| | 0.1 | 26 / 8580 | 26 / 3036 | 18 / 2244 | 14 / 1866 |
+| N2 1.75 Å (320.8 / 80.1) | 1.6 | 27 / 8910 | 27 / 3366 | 17 / 2145 | 15 / 1966 |
+| | 0.1 | 41 / 13530 | 40 / 5351 | 22 / 3103 | 20 / 2932 |
+| N2 2.40 Å (504.5 / 78.7) | 1.6 | 16 / 5280 | 22 / 2885 | 13 / 2211 | 12 / 1666 |
+| | 0.1 | 43 / 14190 | 41 / 5031 | 26 / 3960 | 21 / 2799 |
+
+Nhận xét (mỗi hệ một lần chạy, không nhiễu, 36–400 định thức):
+- Sàng lọc toán tử giảm số gradient 2–4 lần ở mọi tham chiếu (1.7 lần ở H4); số toán tử thay đổi ít và không
+  theo một chiều (ví dụ N2 2.40 Å từ HF: 22 thay cho 16 toán tử ở ngưỡng 1.6 mHa).
+- N2: SPA-OO + sàng lọc cần ít hơn HF + sàng lọc 1.7–2.1 lần về gradient và 1.8–2.5 lần về toán tử ở 1.6 mHa
+  (1.6–1.8 lần và 1.9–2.0 lần ở 0.1 mHa); so với ADAPT thông thường từ HF (full) là 3–6 lần về gradient.
+- Phần lớn lợi ích đến từ orbital của SPA-OO: `HF/SPAorb` đã thu được gần hết, và nếu tính cả K = 3 toán tử cặp
+  nạp sẵn thì tổng số toán tử của `SPA-OO` xấp xỉ `HF/SPAorb`.
+- Chuỗi hydro thì ngược lại ở độ chính xác cao: H6 2.0 Å đạt 1.6 mHa nhanh gấp đôi với SPA-OO (16 so với 32
+  toán tử), nhưng cần 90 thay cho 61 toán tử để đạt 0.1 mHa và không hội tụ tới gtol trong 120 toán tử. Điểm giao
+  nằm quanh 1 mHa (36 so với 35 toán tử).
+- Chế độ `space` cho kết quả trùng `screen` ở N2 và kém hơn ở H6 trong orbital SPA-OO (109–116 toán tử cho 0.1
+  mHa): ở cỡ 400 định thức việc giới hạn không gian định thức chưa có tác dụng.
+- Cột `ndet` của trạng thái hội tụ là tính chất của nghiệm chính xác trong bộ orbital đang dùng
+  (`check_fci_support.py`, `results/fci_support.txt`): N2 có 96 định thức trong orbital HF và 56 trong orbital
+  SPA-OO; H6 2.0 Å có 200 trong orbital HF và 392 trong orbital SPA-OO, và cần 305 thay cho 191 định thức để giữ
+  1 − 1e-5 trọng số. Tức là orbital SPA-OO làm hàm sóng của N2 gọn hơn và của chuỗi H6 loãng hơn, cùng chiều
+  với số toán tử ADAPT ở 0.1 mHa.
+
+Chưa làm: H6 1.0 Å, hệ lớn hơn 400 định thức (nơi `SpaceADAPT` mới có ý nghĩa), nhiễu lấy mẫu, pool khác, và
+các biến thể SPA khác (SPA nhiều lớp, SPA + Jastrow) làm trạng thái xuất phát.
 
 ## Kết quả chính khác (sai số so với FCI, mHa; 6 orbital)
 
@@ -80,7 +138,9 @@ rõ nhất ở N2 kéo giãn. Số CNOT trong log là ước lượng sách giá
 ## `results/`
 
 `log_*.txt`, `results_*.json` (run_dressing); `ucjlog_*.txt`, `ucj_*.json` (run_ucj_study); `sqdlog_*.txt`,
-`sqd_*.json` (run_sqd_study: H6, H8); `obdflog_*.txt`, `obdfguide_*.json` (run_obdf_guide_spa).
+`sqd_*.json` (run_sqd_study: H6, H8); `obdflog_*.txt`, `obdfguide_*.json` (run_obdf_guide_spa);
+`spadaptlog_*.txt`, `spa_sparse_adapt_*.json` (run_spa_sparse_adapt; JSON có sai số và số gradient sau từng toán
+tử); `fci_support.txt` (check_fci_support).
 
 Ghi chú về khả năng tái lập:
 - `obdflog_H6_2.00_8.txt` là lần chạy ngày 27/12/2026 bằng đúng mã trong thư mục này và `qcsolver/sqd.py` dạng

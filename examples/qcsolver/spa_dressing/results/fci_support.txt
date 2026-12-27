@@ -1,0 +1,16 @@
+N2 R=1.75 OBDF(6e,6o)
+  basis      E_FCI            |c|>1e-8  >1e-4  >1e-3 | dets for weight 1-1e-3, 1-1e-5
+  HF        -108.96298311         96     96     96 |     85     96
+  SPA-OO    -108.96298311         56     56     56 |     47     56
+N2 R=2.40 OBDF(6e,6o)
+  basis      E_FCI            |c|>1e-8  >1e-4  >1e-3 | dets for weight 1-1e-3, 1-1e-5
+  HF        -108.80861114         96     96     96 |     79     92
+  SPA-OO    -108.80861114         56     56     56 |     45     56
+H6 R=2.00 OBDF(6e,6o)
+  basis      E_FCI            |c|>1e-8  >1e-4  >1e-3 | dets for weight 1-1e-3, 1-1e-5
+  HF          -3.05051249        200    200    196 |    138    191
+  SPA-OO      -3.05051249        392    380    276 |    149    305
+H4 R=2.00 OBDF(4e,4o)
+  basis      E_FCI            |c|>1e-8  >1e-4  >1e-3 | dets for weight 1-1e-3, 1-1e-5
+  HF          -2.03316624         20     20     20 |     15     20
+  SPA-OO      -2.03316624         36     36     28 |     24     28

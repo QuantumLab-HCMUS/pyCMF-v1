@@ -1,0 +1,12 @@
+N2 R=2.40 cc-pVDZ OBDF(6e,6o): dim 400  E_FCI -108.80861114  HF err 504.523 mHa  SPA-OO err 78.688 mHa  pairs [(0, 5), (1, 4), (2, 3)]  [19s]
+  reference  solver    start/mHa | ops, grads to 1.6 mHa | ops, grads to 0.1 mHa | final/mHa  ops   grads  ndet    |V|    t/s
+  HF         full       504.523 |   16,   5280          |   43,  14190          |   0.0004   48   16170   104   None    111
+  HF         screen     504.523 |   22,   2885          |   41,   5031          |   0.0069   47    6432   104   None    119
+  HF         space      504.523 |   22,   2885          |   41,   5031          |   0.0069   47    6432   104    122    139
+  HF/SPAorb  full       504.523 |   13,   4290          |   26,   8580          |   0.0003   30   10230    56   None     42
+  HF/SPAorb  screen     504.523 |   13,   2211          |   26,   3960          |   0.0003   30    4917    56   None     42
+  HF/SPAorb  space      504.523 |   13,   2211          |   26,   3960          |   0.0003   30    4917    56     74     39
+  SPA-OO     full        78.688 |   12,   3996          |   21,   6993          |   0.0012   24    8325    56   None     27
+  SPA-OO     screen      78.688 |   12,   1666          |   21,   2799          |   0.0010   23    3332    56   None     28
+  SPA-OO     space       78.688 |   12,   1666          |   21,   2799          |   0.0010   23    3332    56     74     21
+done N2_2.40_6 in 588 s
