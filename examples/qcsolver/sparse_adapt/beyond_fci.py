@@ -1,7 +1,7 @@
 """Sparse ADAPT (FastADAPT) beyond FCI: N2/cc-pVDZ in the full orbital space, bare Hamiltonian, against
 DMRG reference energies computed in the group with block2 (SU2, D2h orbital symmetry):
   n2_ae  : R = 1.0977 A, all electrons (14e, 28o, FCI dim 1.4e12); DMRG M=1000 (SU2, D2h)
-  n2_fc  : R = 1.905 A, N 1s frozen (10e, 26o, FCI dim 4.4e10); DMRG M=1500,
+  n2_fc  : R = 1.905 A, N 1s frozen (10e, 26o, FCI dim 4.3e9); DMRG M=1500,
            RHF irrep_nelec Ag 6, B1u 4, B2u 2, B3u 2
 DMRG energies are unextrapolated (upper bounds).  The space rule is T2 (MP2 amplitudes of H in the RHF
 orbitals) + heat-bath; operator screen from t_V; local optimisation.
