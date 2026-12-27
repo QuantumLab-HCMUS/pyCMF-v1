@@ -34,7 +34,7 @@ afterwards. A ROHF reference is converted to UHF form.
 | `with_df` | from `mf` | density-fitting object; `None` = exact integrals |
 | `laplace`, `laplace_nquad` | `False`, 8 (OO-DH: 10) | off by default (amplitude path); `True` turns it on, DF and `c_ss=0` only (O2BMP2, ROO2BMP2, O2BDH, OO-DH): O(N⁴) Laplace-transformed loop without amplitudes, minimax quadrature (experimental) |
 | `laplace_naf` | `None` | with `laplace=True`, O2BMP2 and O2BDH: threshold of the natural auxiliary functions in the Laplace factors (1e-5: 72% of the basis, 4e-8 Ha for 6 waters/cc-pVDZ) |
-| OBDH: `xc`, `ax`, `ac`, `xc_x`, `xc_c`, `grids_level` | B2PLYP | functional definition, see below |
+| OBDH: `xc`, `ax`, `ac`, `xc_x`, `xc_c`, `grids_level` | 0.5, 0.4, B88, LYP | functional definition, see below |
 
 Results: `converged`, `e_tot`, `e_corr` (relative to the input mean field),
 `e_ref` (HF or KS energy of the final determinant), `mo_energy`, `mo_coeff`,
@@ -44,7 +44,7 @@ modified.
 ## Double-hybrid functionals
 
 ```python
-pycmf.OBDH(mf)                                          # B2PLYP
+pycmf.OBDH(mf)                                          # (0.5, 0.4), B88, LYP
 pycmf.OBDH(mf, xc='B2GP-PLYP')                          # by name
 pycmf.OBDH(mf, ax=0.6, ac=0.3, xc_x='PBE', xc_c='PBE')  # by parameters
 pycmf.OBDH(mf, xc='0.5*HF + 0.5*B88, 0.75*LYP', ac=0.25)   # PySCF string + a_c

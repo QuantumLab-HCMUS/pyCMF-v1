@@ -50,7 +50,7 @@ of pyCMF diagonalizes
 
 so that the converged fbar_ai is half the orbital gradient.
 
-The functional is chosen as for OBDH (B2PLYP by default).  ``ax = ac = 1``
+The functional is chosen as for OBDH, but the default is B2PLYP.  ``ax = ac = 1``
 with ``xc_x = xc_c = ''`` is OO-MP2; ``ac = 0`` is hybrid DFT.  ``c_os`` and
 ``c_ss`` scale the two spin components (spin-component-scaled OO-DH).
 Integrals are exact (four-index blocks in memory) or density fitted.
@@ -348,6 +348,8 @@ class UOODH(_OBDHMixin, UOBMP2):
     # the Laplace cost is linear in the number of points here (n_q^2 for the
     # OBMP2 potential): 10 points, 3e-8 Ha in E_os for six waters/cc-pVDZ
     laplace_nquad = 10
+    ax = 0.53   # B2PLYP, the standard OO-DH (pycmf.OBDH defaults to 0.5, 0.4)
+    ac = 0.27
     _keys = UOBMP2._keys | _OBDHMixin._obdh_keys | {'e_pt2', 'e_dh'}
 
     _fno_own = True
@@ -563,7 +565,7 @@ def OODH(mf, ax=None, ac=None, mo_coeff=None, mo_occ=None, xc=None, **kwargs):
     :class:`pyscf.gto.Mole`, the Kohn-Sham equations of the hybrid part of
     the functional are solved first, so that ``e_dh`` is the usual
     (non-optimized) double-hybrid energy.  The functional is chosen as for
-    :func:`pycmf.OBDH` (B2PLYP by default).
+    :func:`pycmf.OBDH`; the default is B2PLYP.
     '''
     mol = mf if isinstance(mf, gto.MoleBase) else None
     if mol is not None:

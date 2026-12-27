@@ -9,6 +9,14 @@ and this project adheres to Semantic Versioning.
 
 Rewrite of the molecular methods on a common core, prepared for publication.
 
+### Changed (OBDH default, 27/12/2026)
+* `pycmf.OBDH` / `O2BDH` (and `ROOBDH`, `EmbeddedOBDH`, the excited-state RO
+  classes): the default functional is now (a_x, a_c) = (0.5, 0.4) with B88 exchange
+  and LYP correlation instead of B2PLYP (0.53, 0.27).  cc-pVTZ bond lengths of 12
+  molecules against CCSD(T)/cc-pVTZ (16 bonds): MAE 3.1 mÅ instead of 9.1 mÅ.
+  This changes the default results: to reproduce earlier OBDH/O2BDH numbers, pass
+  `xc='B2PLYP'`.  `OODH` and the periodic `KOBDH` keep B2PLYP as their default.
+
 ### Changed (speed, 26/12/2026)
 * `bch.second_order`: for opposite-spin blocks (tbar = t: O2BMP2, O2BDH and their
   restricted forms) with a symmetric Fock matrix, the F_vv transform of the amplitudes is

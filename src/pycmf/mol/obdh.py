@@ -39,9 +39,11 @@ in one of three ways:
     OBDH(mf, xc='0.5*HF + 0.5*B88, 0.75*LYP', ac=0.25)   any PySCF functional
                                                          string and a_c
 
-The default is B2PLYP.  The parameters of the published double hybrids were
-fitted with a perturbative second-order energy on Kohn-Sham orbitals; they
-have not been re-optimised for the self-consistent scheme.
+The default is (a_x, a_c) = (0.5, 0.4) with B88 exchange and LYP
+correlation, the OBDH parameters of pyCMF.  The parameters of the published
+double hybrids (``xc='B2PLYP'`` and the others of FUNCTIONALS) were fitted
+with a perturbative second-order energy on Kohn-Sham orbitals; they have not
+been re-optimised for the self-consistent scheme.
 '''
 
 import numpy
@@ -101,8 +103,8 @@ class _OBDHMixin:
             by 1 - ac; ``ac`` is taken from the attribute)
         grids_level : DFT integration grid level (default: that of PySCF)
     '''
-    ax = 0.53
-    ac = 0.27
+    ax = 0.5
+    ac = 0.4
     xc_x = 'B88'
     xc_c = 'LYP'
     xc = None
@@ -269,9 +271,10 @@ def OBDH(mf, ax=None, ac=None, frozen=None, mo_coeff=None, mo_occ=None, xc=None,
     '''One-body double hybrid.  ``mf`` is a converged HF or KS object that
     provides the starting orbitals.
 
-    ``xc`` names a double hybrid (default 'B2PLYP') or is a PySCF functional
-    string of the Kohn-Sham part; ``ax`` and ``ac`` given explicitly override
-    the parameters of the named functional.  Further keyword arguments are
+    ``xc`` names a double hybrid or is a PySCF functional string of the
+    Kohn-Sham part (default: none, i.e. ``ax = 0.5``, ``ac = 0.4``, B88, LYP);
+    ``ax`` and ``ac`` given explicitly override the parameters of the named
+    functional.  Further keyword arguments are
     set as attributes.
 
     A ROHF ``mf`` gives the unrestricted method started from the ROHF
