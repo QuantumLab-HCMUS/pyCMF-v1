@@ -1,0 +1,13 @@
+H6 R=2.0: n=6 K=3  E_FCI(singlet)=-3.008200
+  SPA-OO (pairs [(0, 3), (1, 4), (2, 5)]) err 15.465 mHa  [6s]
+  SPA + full k=1    err     0.218 mHa  <S2> -0.0000  circ.params  60  CNOT~ 201  [384s]
+  SPA + real k=1    err     0.604 mHa  <S2>  0.0000  circ.params  39  CNOT~ 201  [519s]
+  SPA + loc-sf k=1  err     0.467 mHa  <S2> -0.0000  circ.params  50  CNOT~ 121  [765s]
+  SPA + LUCJ k=1    err     1.048 mHa  <S2>  0.0016  circ.params  50  CNOT~ 101  [949s]
+  SPA + full k=2    err     0.050 mHa  <S2> -0.0000  circ.params 117  CNOT~ 393  [1497s]
+  HF  + full k=1    err     5.246 mHa  <S2>  0.0000  circ.params  57  CNOT~ 168  [1544s]
+  HF  + real k=1    err     6.051 mHa  <S2>  0.0000  circ.params  36  CNOT~ 168  [1581s]
+  HF  + loc-sf k=1  err     6.402 mHa  <S2>  0.0000  circ.params  47  CNOT~  88  [1646s]
+  HF  + LUCJ k=1    err     6.699 mHa  <S2>  0.0015  circ.params  47  CNOT~  68  [1693s]
+  HF  + full k=2    err     0.171 mHa  <S2>  0.0000  circ.params 114  CNOT~ 360  [1880s]
+done H6 R=2.0 in 1880 s

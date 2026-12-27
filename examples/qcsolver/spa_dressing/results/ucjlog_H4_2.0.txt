@@ -1,0 +1,13 @@
+H4 R=2.0: n=4 K=2  E_FCI(singlet)=-2.004579
+  SPA-OO (pairs [(0, 2), (1, 3)]) err 7.660 mHa  [1s]
+  SPA + full k=1    err     0.004 mHa  <S2>  0.0000  circ.params  28  CNOT~  86  [15s]
+  SPA + real k=1    err     0.042 mHa  <S2>  0.0000  circ.params  18  CNOT~  86  [22s]
+  SPA + loc-sf k=1  err     0.008 mHa  <S2> -0.0000  circ.params  25  CNOT~  62  [39s]
+  SPA + LUCJ k=1    err     0.006 mHa  <S2>  0.0001  circ.params  25  CNOT~  50  [62s]
+  SPA + full k=2    err     0.000 mHa  <S2>  0.0000  circ.params  54  CNOT~ 166  [69s]
+  HF  + full k=1    err     2.431 mHa  <S2> -0.0000  circ.params  26  CNOT~  72  [77s]
+  HF  + real k=1    err     2.770 mHa  <S2>  0.0000  circ.params  16  CNOT~  72  [81s]
+  HF  + loc-sf k=1  err     2.431 mHa  <S2>  0.0000  circ.params  23  CNOT~  48  [88s]
+  HF  + LUCJ k=1    err     2.791 mHa  <S2>  0.0007  circ.params  23  CNOT~  36  [96s]
+  HF  + full k=2    err     0.000 mHa  <S2> -0.0000  circ.params  52  CNOT~ 152  [102s]
+done H4 R=2.0 in 102 s

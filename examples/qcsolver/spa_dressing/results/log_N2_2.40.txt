@@ -1,0 +1,22 @@
+N2 R=2.40: n=6 K=3  E_FCI(singlet)=-108.721557  (pyscf CASCI -108.721557)
+  SPA                    err   108.587 mHa  <S2>  0.0000  Omega>0 0.000  circ.params   3  CNOT~   3  pairs [(0, 5), (1, 3), (2, 4)]  [39s]
+  SPA-OO                 err    81.299 mHa  <S2> -0.0000  Omega>0 0.000  circ.params   3  CNOT~   3  pairs [(0, 3), (1, 4), (2, 5)]  [39s]
+  DOCI                   err   103.814 mHa   (ceiling of seniority-zero dressings without OO)
+  OO-DOCI                err    81.288 mHa   (ceiling of seniority-zero dressings with OO)  [49s]
+  SPA+hop                err    81.288 mHa  <S2>  0.0000  Omega>0 0.000  circ.params  15  CNOT~  27    [95s]
+  SPA+J(sen0)            err    81.299 mHa  <S2>  0.0000  Omega>0 0.000  circ.params  24  CNOT~  33    [110s]
+  SPA+uCJ(spin-free)     err    10.714 mHa  <S2> -0.0000  Omega>0 0.994  circ.params  60  CNOT~ 201    [384s]
+  SPA+uCJ(spin-res.)     err     2.538 mHa  <S2>  2.7508  Omega>0 1.000  circ.params  75  CNOT~ 201    [521s]
+  HF+uCJ(spin-free)      err   136.784 mHa  <S2> -0.0000  Omega>0 0.901  circ.params  57  CNOT~ 168  no SPA layer  [562s]
+  SPA 2 layers           err    59.357 mHa  <S2> -0.0000  Omega>0 0.903  circ.params  21  CNOT~ 108    [621s]
+  SPA 3 layers           err    13.715 mHa  <S2> -0.0000  Omega>0 0.975  circ.params  39  CNOT~ 207    [901s]
+  SPA+SC                 err    13.212 mHa  <S2>  0.0000  Omega>0 0.301  circ.params   9  CNOT~ 321    [916s]
+  SPA+hop+SC             err    11.339 mHa  <S2>  0.0000  Omega>0 0.323  circ.params  21  CNOT~ 345    [1015s]
+  ADAPT pool size 380  [1023s]
+  ADAPT from HF      start  582.029 mHa | ops to 1.6 mHa: 25 | to 0.1 mHa: 38 | final 0.0079 mHa with 40 ops  [1200s]
+     first operators: ['D(13|24)', 'D(05|05)', 'D(05|24)', 'D(05|13)', 'D(23|23)', 'D(14|14)', 'D(24|24)', 'D(13|13)']
+     error path (mHa): 582.03 336.68 220.03 218.61 211.86 205.75 154.38 154.00 101.88 91.56 80.65 68.09 60.08 54.08 48.06 25.36 21.43 17.63 11.28 9.68 8.01 4.99 3.35 2.69 2.04
+  ADAPT from SPA-OO  start   81.299 mHa | ops to 1.6 mHa: 16 | to 0.1 mHa: 23 | final 0.0015 mHa with 24 ops  [1307s]
+     first operators: ['D(05|23)', 'D(03|25)', 'D(03|03)', 'D(25|25)', 'D(15|24)', 'D(14|25)', 'D(14|14)', 'D(04|13)']
+     error path (mHa): 81.30 76.97 68.55 66.81 63.82 59.89 52.18 50.24 41.45 24.21 15.44 7.20 4.73 3.36 1.89 1.61 1.51 1.23 1.22 1.19 1.19 1.17 1.12 0.01 0.00
+done N2 R=2.40 in 1307 s

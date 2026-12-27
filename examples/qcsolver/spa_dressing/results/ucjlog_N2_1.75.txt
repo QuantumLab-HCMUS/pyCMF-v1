@@ -1,0 +1,13 @@
+N2 R=1.75: n=6 K=3  E_FCI(singlet)=-108.756681
+  SPA-OO (pairs [(0, 3), (1, 4), (2, 5)]) err 51.394 mHa  [7s]
+  SPA + full k=1    err    10.165 mHa  <S2> -0.0000  circ.params  60  CNOT~ 201  [236s]
+  SPA + real k=1    err    14.820 mHa  <S2>  0.0000  circ.params  39  CNOT~ 201  [323s]
+  SPA + loc-sf k=1  err    12.818 mHa  <S2> -0.0000  circ.params  50  CNOT~ 121  [485s]
+  SPA + LUCJ k=1    err    13.646 mHa  <S2>  0.0161  circ.params  50  CNOT~ 101  [678s]
+  SPA + full k=2    err     1.469 mHa  <S2>  0.0000  circ.params 117  CNOT~ 393  [1187s]
+  HF  + full k=1    err    18.753 mHa  <S2>  0.0000  circ.params  57  CNOT~ 168  [1214s]
+  HF  + real k=1    err    24.477 mHa  <S2>  0.0000  circ.params  36  CNOT~ 168  [1228s]
+  HF  + loc-sf k=1  err    23.157 mHa  <S2> -0.0000  circ.params  47  CNOT~  88  [1257s]
+  HF  + LUCJ k=1    err    32.766 mHa  <S2>  0.0302  circ.params  47  CNOT~  68  [1284s]
+  HF  + full k=2    err     5.051 mHa  <S2>  0.0000  circ.params 114  CNOT~ 360  [1395s]
+done N2 R=1.75 in 1395 s
