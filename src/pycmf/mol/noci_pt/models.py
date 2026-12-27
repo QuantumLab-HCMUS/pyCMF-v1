@@ -77,12 +77,35 @@ def fci_groups(e_eV, s2, tol_eV=1e-3, s2_max=0.1):
     return groups
 
 
-def evaluate(name, S, H, M, energies, ov_fci, fci_e, fci_mu, fci_s2, lindep=1e-7):
+def state_dipoles(c, m, nuc_dip=None):
+    """Permanent dipoles <Psi_k|mu|Psi_k> of S-orthonormal model roots c (columns), shape (3, n).
+
+    m is the model's electronic dipole matrix (M convention: -r, origin 0).  This is Tr(D_k mu)
+    with D_k the 1-RDM of root k; for a NOCI root it contains the nonorthogonal transition
+    densities between all pairs of basis functions.  With nuc_dip (sum_A Z_A R_A, same origin)
+    the total dipole is returned (c^T S c = 1, so the nuclear part enters once).
+    """
+    mu = np.einsum('pk,xpq,qk->xk', c, m, c)
+    return mu if nuc_dip is None else mu + np.asarray(nuc_dip)[:, None]
+
+
+def model_state_dipoles(name, S, H, M, energies, nuc_dip, lindep=1e-7):
+    """Roots of a model: energies (Eh) and total permanent dipoles (3, n) in a.u."""
+    h, s, m, _ = build(name, S, H, M, energies)
+    e, c = solve(h, s, lindep)
+    return e, state_dipoles(c, m, nuc_dip)
+
+
+def evaluate(name, S, H, M, energies, ov_fci, fci_e, fci_mu, fci_s2, lindep=1e-7, nuc_dip=None, fci_dip=None):
     """Solve a model and match its roots to the FCI singlet groups by subspace projection.
 
     ov_fci: (nroots, 2N) overlaps <FCI_r | basis function>.  For pt2_* models the eigenvectors
     are interpreted as coefficients of Phi_I (the first-order dressing is not a basis function),
     so the FCI overlaps of the Phi part are used for matching.
+
+    With nuc_dip, each row also carries the permanent dipole of the matched roots ('dip', mean
+    vector over the group, a.u.) and the ground-state dipole is returned ('dip0'); with fci_dip
+    ((nroots, 3) total FCI dipoles, same origin) the FCI values are added ('fci_dip', 'fci_dip0').
     """
     h, s, m, emb = build(name, S, H, M, energies)
     e, c = solve(h, s, lindep)
@@ -91,6 +114,7 @@ def evaluate(name, S, H, M, energies, ov_fci, fci_e, fci_mu, fci_s2, lindep=1e-7
     nrm = np.sqrt(np.einsum('pk,pq,qk->k', coef, S2N, coef))
     ov = (ov_fci @ coef) / nrm
     dip = np.einsum('p,xpq,qk->xk', c[:, 0], m, c)
+    sdip = None if nuc_dip is None else state_dipoles(c, m, nuc_dip)
     rows = []
     for g in fci_groups(fci_e, fci_s2):
         proj = (ov[g] ** 2).sum(axis=0)
@@ -98,15 +122,23 @@ def evaluate(name, S, H, M, energies, ov_fci, fci_e, fci_mu, fci_s2, lindep=1e-7
         ks = list(np.argsort(proj)[::-1][: len(g)])
         de = [(e[k] - e[0]) * HARTREE2EV for k in ks]
         mus = [float(np.linalg.norm(dip[:, k])) for k in ks]
-        rows.append(
-            dict(
-                fci_roots=g,
-                model_roots=[int(k) for k in ks],
-                overlap2=float(np.mean(proj[ks])),
-                e=float(np.mean(de)),
-                mu=float(np.sqrt(np.mean(np.square(mus)))),
-                fci_e=float(np.mean([fci_e[r] for r in g])),
-                fci_mu=float(np.sqrt(np.mean([fci_mu[r] ** 2 for r in g]))),
-            )
+        row = dict(
+            fci_roots=g,
+            model_roots=[int(k) for k in ks],
+            overlap2=float(np.mean(proj[ks])),
+            e=float(np.mean(de)),
+            mu=float(np.sqrt(np.mean(np.square(mus)))),
+            fci_e=float(np.mean([fci_e[r] for r in g])),
+            fci_mu=float(np.sqrt(np.mean([fci_mu[r] ** 2 for r in g]))),
         )
-    return dict(model=name, e0=float(e[0]), rows=rows)
+        if sdip is not None:
+            row['dip'] = sdip[:, ks].mean(axis=1).tolist()
+        if fci_dip is not None:
+            row['fci_dip'] = np.asarray(fci_dip)[g].mean(axis=0).tolist()
+        rows.append(row)
+    out = dict(model=name, e0=float(e[0]), rows=rows)
+    if sdip is not None:
+        out['dip0'] = sdip[:, 0].tolist()
+    if fci_dip is not None:
+        out['fci_dip0'] = np.asarray(fci_dip)[0].tolist()
+    return out
