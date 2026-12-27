@@ -256,3 +256,85 @@ def test_occupied_window(c222):
     for k in range(nk):
         for ka in range(nk):
             assert abs(ints.ov(k, ka) - kept[k][ka]).max() < 1e-12
+
+
+def test_frequency_quadrature():
+    from pycmf.pbc import klaplace
+    om, wt, err = klaplace.frequency_quadrature(.3, 4., tol=1e-10)
+    assert err < 1e-10
+    x = numpy.linspace(.15, 2., 9)
+    xx, yy = numpy.meshgrid(x, x)
+    f = sum(c * (1 / ((-xx + 1j * o) * (-yy - 1j * o)) + 1 / ((-xx - 1j * o) * (-yy + 1j * o)))
+            for o, c in zip(om, wt)).real / (2 * numpy.pi)
+    assert abs(f * (xx + yy) - 1).max() < 1e-9
+
+
+def test_ring_zero_potential(c222):
+    '''ring = 0 (frequency route, first-order amplitudes) = the amplitude potential (c_ss = 0).'''
+    from pycmf.pbc import klaplace
+    diffs = []
+
+    def both(*args, **kw):
+        ref = kbch.correlation_potential(*args, **kw)
+        kw.pop('kappa', None)
+        fr = klaplace.correlation_potential(*args, tol=1e-11, ring=0., **kw)
+        diffs.append((max(abs(x - y).max() for x, y in zip(ref[0], fr[0])), abs(ref[1] - fr[1])))
+        return ref
+
+    mp = KOBMP2(c222)
+    mp.c_ss, mp.c_os = 0., 1.2
+    mp.max_cycle = 2
+    mp._cp_function = lambda: both
+    mp.kernel()
+    assert max(d[0] for d in diffs) < 1e-8
+    assert max(d[1] for d in diffs) < 1e-9
+
+
+def test_ring_factors_sylvester(c222):
+    '''The ring factors reproduce the dense solution of the linearized direct-ring equation
+    X t + t Y = conj(g) of every momentum-transfer group.'''
+    import scipy.linalg
+    from pycmf.pbc import klaplace
+    mf = c222
+    nk = len(mf.kpts)
+    mo = [numpy.asarray(c, dtype=complex) for c in mf.mo_coeff]
+    no = mf.cell.nelectron // 2
+    occ = [numpy.arange(no)] * nk
+    vir = [numpy.arange(no, c.shape[1]) for c in mo]
+    ints = kintegrals.KDFInts(mf.with_df, mf.kpts, 2000)
+    ints.update(mo, occ, vir)
+    e = [numpy.asarray(x) for x in mf.mo_energy]
+    eo, ev = [x[:no] for x in e], [x[no:] for x in e]
+    from pyscf.pbc.lib.kpts_helper import get_kconserv
+    kc = get_kconserv(mf.cell, mf.kpts)
+    om, wt, _ = klaplace.frequency_quadrature(2 * min(ev[k][0] - eo[k][-1] for k in range(nk)),
+                                              2 * max(ev[k][-1] - eo[k][0] for k in range(nk)), tol=1e-11)
+    for q, (left, right) in klaplace._groups(kc, nk).items():
+        A = numpy.hstack([ints.ov(i, a).reshape(ints.ov(i, a).shape[0], -1) for i, a in left])
+        B = numpy.hstack([ints.ov(j, b).reshape(ints.ov(j, b).shape[0], -1) for j, b in right])
+        eI = numpy.concatenate([(eo[i][:, None] - ev[a][None]).ravel() for i, a in left])
+        eJ = numpy.concatenate([(eo[j][:, None] - ev[b][None]).ravel() for j, b in right])
+        for r in (0., 1.):
+            L, R, sw = klaplace._ring_factors(A, B, eI, eJ, nk, om, wt, r)
+            t = (L * sw[:, None]).T.dot(R)
+            X = numpy.diag(eI) - 2 * r * A.T.dot(A.conj()).conj() / nk
+            Y = numpy.diag(eJ) - 2 * r * B.T.dot(B.conj()) / nk
+            ref = scipy.linalg.solve_sylvester(X, Y, (A.T.dot(B) / nk).conj())
+            assert abs(t - ref).max() < 1e-10 * max(1., abs(ref).max())
+
+
+def test_ring_scf(c222):
+    '''Screened KO2BMP2 (ring = 1) converges and differs from the unscreened solution;
+    ring needs laplace and kappa = 0.'''
+    ref = run(c222, c_ss=0., c_os=1., laplace=True, laplace_tol=1e-10)
+    scr = run(c222, c_ss=0., c_os=1., laplace=True, laplace_tol=1e-10, ring=1.)
+    assert scr.converged
+    assert abs(scr.e_tot - ref.e_tot) > 1e-6
+    mp = KOBMP2(c222)
+    mp.c_ss, mp.ring = 0., 1.
+    with pytest.raises(ValueError):
+        mp._cp_function()
+    mp.laplace, mp.kappa = True, 1.5
+    with pytest.raises(NotImplementedError):
+        mp.max_cycle = 1
+        mp.kernel()

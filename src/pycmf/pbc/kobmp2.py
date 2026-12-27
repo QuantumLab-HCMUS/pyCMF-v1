@@ -132,6 +132,10 @@ class KOBMP2(lib.StreamObject):
     laplace = False
     laplace_tol = 1e-9
     laplace_nquad = None
+    #: ring screening of the amplitudes (needs laplace=True, kappa = 0): None, or the strength r of the
+    #: linearized direct-ring (RPA) terms, t = conj(g) + 2r(conj(A) t + t A) over e, solved by frequency
+    #: quadrature without four-index amplitudes (r = 1: screened KO2BMP2).  The self-energy is not screened.
+    ring = None
     #: orbital window of the correlation part: virtual orbitals more than
     #: ``vir_window`` Hartree above the conduction-band minimum of the starting
     #: orbitals are left out of the amplitudes (the sets of orbitals are fixed
@@ -153,7 +157,7 @@ class KOBMP2(lib.StreamObject):
              'e_corr', 'e_ref', 'e_hf', 'fock_hf', 'ip', 'ea', 'single_precision',
              'direct_exchange', 'little_group', 'vir_window', 'occ_window', 'window_env', 'threads',
              'fock_shift', 'diis_start_grad', 'ao_cache', 'laplace', 'laplace_tol',
-             'laplace_nquad'}
+             'laplace_nquad', 'ring'}
 
     def __init__(self, mf, frozen=None, kpt_symmetry=None):
         status.experimental(self.__class__.__name__)
@@ -223,13 +227,15 @@ class KOBMP2(lib.StreamObject):
     def _cp_function(self):
         '''kbch.correlation_potential, or its Laplace form (same arguments).'''
         if not self.laplace:
+            if self.ring is not None:
+                raise ValueError('ring screening needs laplace=True')
             return kbch.correlation_potential
         if self.c_ss != 0:
             raise ValueError('laplace=True needs c_ss = 0')
         from functools import partial
         from pycmf.pbc import klaplace
         return partial(klaplace.correlation_potential, nquad=self.laplace_nquad, tol=self.laplace_tol,
-                       cache=self._cache.setdefault('laplace_quad', {}))
+                       cache=self._cache.setdefault('laplace_quad', {}), ring=self.ring)
 
     def get_ovlp(self):
         '''Overlap matrices of the irreducible k-points (channels of the

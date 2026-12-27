@@ -70,6 +70,61 @@ def quadrature(xmin, xmax, kappa=0., nquad=None, tol=1e-9, cache=None, log=None)
     return t, w, err
 
 
+def frequency_quadrature(xmin, xmax, nquad=None, tol=1e-9):
+    '''Points w_n > 0 and weights for  1/(x + y) = (1/2 pi) int dw 1/((-x + i w)(-y - i w))  (x, y > 0),
+    evaluated at +-w_n: Gauss-Legendre in u on (0, 1), w = w0 u / (1 - u), w0 = sqrt(xmin xmax) / 2.
+    Returns (w, weights, max relative error on [xmin/2, xmax/2]^2); the integral of f is
+    sum_n weights_n [f(w_n) + f(-w_n)] / (2 pi).'''
+    w0 = .5 * numpy.sqrt(xmin * xmax)
+    x = numpy.geomspace(.5 * xmin, .5 * xmax, 40)
+    xx, yy = numpy.meshgrid(x, x)
+    ns = [nquad] if nquad else range(4, 129, 2)
+    for n in ns:
+        u, wu = numpy.polynomial.legendre.leggauss(n)
+        u, wu = .5 * (u + 1), .5 * wu
+        om = w0 * u / (1 - u)
+        wt = wu * w0 / (1 - u)**2
+        f = 0.
+        for o, c in zip(om, wt):
+            f = f + c * (1. / ((-xx + 1j * o) * (-yy - 1j * o)) + 1. / ((-xx - 1j * o) * (-yy + 1j * o)))
+        approx = f.real / (2 * numpy.pi)
+        err = abs(approx * (xx + yy) - 1).max()
+        if err < tol:
+            break
+    return om, wt, err
+
+
+def _ring_factors(A, B, eI, eJ, nk, om, wt, ring):
+    '''Stacked factors of the linearized direct-ring (RPA-screened) amplitudes of one momentum-transfer group,
+    t = sum_n s_n Lf_n^T Rf_n (same form as the Laplace factors), from the Sylvester equation of kdrccd.py
+    with the quadratic term dropped:  X t + t Y = conj(g),
+    X = diag(eI) - 2 r conj(A_S),  Y = diag(eJ) - 2 r A_S',
+    A_S = A^T conj(A) / Nk,  A_S' = B^T conj(B) / Nk,  g = A^T B / Nk  (eI, eJ < 0; r = ring).
+    t = -(1/2 pi) int dw (X + i w)^-1 conj(g) (Y - i w)^-1, and by Woodbury
+    Lf(w) = [(1 - 2 r P(w))^-1]^T conj(A) G(w),  P(w) = A G(w) A^H / Nk,  G(w) = (eI + i w)^-1,
+    Rf(w) = (1 - 2 r P'(w))^-1 conj(B) G'(w),    P'(w) = conj(B) G'(w) B^T / Nk,  G'(w) = (eJ - i w)^-1,
+    s = -weight / (2 pi Nk).  ring = 0 gives the first-order amplitudes conj(g)/(eI + eJ).'''
+    naux = A.shape[0]
+    Ac, Bc = A.conj(), B.conj()
+    eye = numpy.eye(naux)
+    Ls, Rs, ss = [], [], []
+    for o, c in zip(om, wt):
+        for w in (o, -o):
+            g_l = 1. / (eI + 1j * w)
+            g_r = 1. / (eJ - 1j * w)
+            lf = Ac * g_l[None, :]
+            rf = Bc * g_r[None, :]
+            if ring:
+                p_l = lib.dot(A * g_l[None, :], A.conj().T) / nk
+                p_r = lib.dot(rf, B.T) / nk
+                lf = numpy.linalg.solve((eye - 2 * ring * p_l).T, lf)
+                rf = numpy.linalg.solve(eye - 2 * ring * p_r, rf)
+            Ls.append(lf)
+            Rs.append(rf)
+            ss.append(-c / (2 * numpy.pi * nk))
+    return numpy.vstack(Ls), numpy.vstack(Rs), numpy.repeat(numpy.asarray(ss), naux)
+
+
 class _Acc:
     '''Partial sums on all k-points of the full zone.'''
 
@@ -124,13 +179,16 @@ def _ff(x, y):
 
 def correlation_potential(ints, sym, kconserv, mo_energy, mo_coeff, s1e, fock, occ, vir,
                           c_os=1., c_ss=0., shift=0., bch_order=2, log=None, little_group=True,
-                          kappa=0., threads=1, nquad=None, tol=1e-9, cache=None):
+                          kappa=0., threads=1, nquad=None, tol=1e-9, cache=None, ring=None):
     '''Arguments and results as :func:`pycmf.pbc.kbch.correlation_potential` (c_ss = 0 only).
 
     Args:
         nquad : number of quadrature points (None: chosen for ``tol``)
         tol : maximum relative error of the quadrature of the denominators
         cache : dict kept between calls for the minimax fit (kappa = 0)
+        ring : None (Laplace factors of the first-order amplitudes), or the strength r of the linearized
+            direct-ring (RPA) screening of the amplitudes, frequency quadrature (r = 0: first-order amplitudes
+            by the frequency route, a check; r = 1: screened KO2BMP2, formulation B of the design note)
         little_group : with symmetry, compute only the irreducible momentum
             transfers (requires active spaces closed under the symmetry)
     '''
@@ -159,9 +217,15 @@ def correlation_potential(ints, sym, kconserv, mo_energy, mo_coeff, s1e, fock, o
     xmax = 2 * max(g.max() for g in gaps) + shift
     if not xmin > 0:
         raise ValueError('Laplace correlation potential: denominators without a gap (%.3g)' % xmin)
-    tq, wq, qerr = quadrature(xmin, xmax, kappa, nquad, tol, cache, log)
-    sq = -wq * numpy.exp(-shift * tq) / nk
-    nq = len(tq)
+    if ring is None:
+        tq, wq, qerr = quadrature(xmin, xmax, kappa, nquad, tol, cache, log)
+        sq = -wq * numpy.exp(-shift * tq) / nk
+        nq = len(tq)
+    else:
+        if kappa:
+            raise NotImplementedError('ring screening with kappa regularization')
+        om, wom, qerr = frequency_quadrature(xmin, xmax, nquad, tol)
+        nq = 2 * len(om)
 
     groups = _groups(kconserv, nk)
     if little_group and not sym.trivial:
@@ -191,13 +255,16 @@ def correlation_potential(ints, sym, kconserv, mo_energy, mo_coeff, s1e, fock, o
         naux = A.shape[0]
         if A.shape[1] == 0 or B.shape[1] == 0:
             return
-        exI = numpy.exp(numpy.outer(tq, eI))      # (nq, nI)
-        exJ = numpy.exp(numpy.outer(tq, eJ))
-        Ac, Bc = A.conj(), B.conj()
-        # stacked over the points: rows (q, Q)
-        L = (Ac[None] * exI[:, None]).reshape(nq * naux, -1)      # conj(A) e_q
-        R = (Bc[None] * exJ[:, None]).reshape(nq * naux, -1)
-        sw = numpy.repeat(sq, naux)                                 # weight of every row
+        if ring is None:
+            exI = numpy.exp(numpy.outer(tq, eI))      # (nq, nI)
+            exJ = numpy.exp(numpy.outer(tq, eJ))
+            Ac, Bc = A.conj(), B.conj()
+            # stacked over the points: rows (q, Q)
+            L = (Ac[None] * exI[:, None]).reshape(nq * naux, -1)      # conj(A) e_q
+            R = (Bc[None] * exJ[:, None]).reshape(nq * naux, -1)
+            sw = numpy.repeat(sq, naux)                                 # weight of every row
+        else:
+            L, R, sw = _ring_factors(A, B, eI - .5 * shift, eJ - .5 * shift, nk, om, wom, ring)
 
         # ---- terms linear in the amplitudes
         la = lib.dot(L, A.T)          # (nq naux, naux)
