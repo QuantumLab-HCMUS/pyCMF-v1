@@ -31,6 +31,7 @@ mpi = ["mpi4py>=3.1"]
 geomopt = ["geometric"]
 qc = ["openfermion", "qiskit>=1.0", "qiskit-aer"]
 sqd = ["qiskit-addon-sqd", "ffsim"]
+sparse = ["numba", "openfermion"]
 dev = ["pytest>=7", "ruff>=0.5", "pre-commit>=3.6.0", "geometric"]
 
 [project.urls]

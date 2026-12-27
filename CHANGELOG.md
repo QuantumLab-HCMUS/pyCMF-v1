@@ -9,6 +9,19 @@ and this project adheres to Semantic Versioning.
 
 Rewrite of the molecular methods on a common core, prepared for publication.
 
+### Added (sparse-wavefunction ADAPT-VQE; 27/12/2026, experimental)
+* `pycmf.qcsolver.sparse_adapt` (needs numba, optional extra `sparse`): ADAPT-VQE with the state
+  stored as a sparse determinant vector (int64 keys, norb <= 31), numba kernels for the ladder
+  operators, exp(theta A) by a Taylor series and Slater-Condon H psi (target-driven `sigma_at`).
+  Same singlet GSD/SD pools as `qcsolver.adapt`; energies, parameter gradients, pool gradients
+  and the OBMP2 (T2) screen importance agree with the state-vector code to 1e-13-1e-15.
+  OBDF in three roles: H_OBDF, the T2 operator screen, and the determinant space V selected
+  from exp(T2)|HF> (`T2SparseADAPT`, `SpaceADAPT` with space rules t2 / heat-bath / PT2 / proj;
+  the state is projected on V after every exponential, so energies stay variational).
+  `FastADAPT` adds the T2 screen inside V, local re-optimisation of the last parameters and
+  several additions per iteration; `SPARSE_MAX_DET` caps every intermediate vector
+  (`TooManyDeterminants`).  Examples in examples/qcsolver/sparse_adapt.
+
 ### Changed (qcsolver OBDF-Guide SQD; 27/12/2026)
 * `qcsolver/sqd.py` rewritten in vectorised form.  The recovery draws every repaired half
   from P(t|h) = lam1 P_occ + lam2 P_ref computed for all wrong halves and all target strings
