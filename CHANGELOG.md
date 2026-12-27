@@ -9,6 +9,23 @@ and this project adheres to Semantic Versioning.
 
 Rewrite of the molecular methods on a common core, prepared for publication.
 
+### Changed (qcsolver OBDF-Guide SQD; 27/12/2026)
+* `qcsolver/sqd.py` rewritten in vectorised form.  The recovery draws every repaired half
+  from P(t|h) = lam1 P_occ + lam2 P_ref computed for all wrong halves and all target strings
+  at once (log flip probabilities by matrix products; the reference term depends on t only),
+  data rows are integer pairs (alpha, beta), the T.Psi reference is walked with XOR masks and
+  the subspace is diagonalised without the 2-RDM, warm-started from the previous Psi together
+  with the default lowest-H_DD guess (a warm vector alone can stay in an excited symmetry
+  sector).  Same distributions as the loop implementation (checked in the tests); the random
+  stream differs, so single runs agree with the reference script only statistically.
+  Defaults follow the December 2026 production runs (`ref0='hf'`).
+* `prior_trust=0` removes the reference from both phases ('pt1np': recovery by the
+  occupancies only).
+* `hamstring_sqd`: CIPSI-EN-SQD of Ham et al. (seed by original SQD, broad expansion,
+  EN selection with forced singles; optional scan of decreasing EN cut-offs).
+* Example `examples/qcsolver/obdf_guide_sqd.py`: 2-phase variants, original SQD, Hamstring
+  and SCI on the same H_OBDF, data and seeds, with D/D_FCI and E_SCI at the same D.
+
 ### Added (RO excited-state gradients, THC-Laplace; 26/12/2026, experimental)
 * `pycmf.grad.roexcited`: analytic nuclear gradients (density fitting, all electrons) of
   high-spin RO-OBMP2 / RO-O2BMP2 and ES-RO-OBMP2 / ES-RO-OBDH (`ROGradients`, also

@@ -55,7 +55,8 @@ oo_adapt
     gradient screening (closed shells and high-spin open shells).
 sqd
     OBDF-Guide SQD (two-phase configuration recovery guided by the OBMP2
-    amplitudes) and the original SQD baseline; needs ``qiskit-addon-sqd``.
+    amplitudes, vectorised) with the original SQD, Hamstring (CIPSI-EN-SQD)
+    and selected-CI baselines; needs ``qiskit-addon-sqd``.
     Import it as ``from pycmf.qcsolver import sqd``.
 lucj
     LUCJ circuits, noise model and Aer sampling for SQD; needs ``ffsim``.
