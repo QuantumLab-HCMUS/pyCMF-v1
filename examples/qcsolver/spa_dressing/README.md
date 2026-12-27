@@ -80,5 +80,14 @@ rõ nhất ở N2 kéo giãn. Số CNOT trong log là ước lượng sách giá
 ## `results/`
 
 `log_*.txt`, `results_*.json` (run_dressing); `ucjlog_*.txt`, `ucj_*.json` (run_ucj_study); `sqdlog_*.txt`,
-`sqd_*.json` (run_sqd_study: H6, H8); `obdflog_*.txt`, `obdfguide_*.json` (run_obdf_guide_spa). Thời gian ghi
-trong `sqdlog_H8_*` và `obdflog_H6_2.00_8.txt` gồm cả khoảng tiến trình bị tạm dừng, không phải thời gian tính.
+`sqd_*.json` (run_sqd_study: H6, H8); `obdflog_*.txt`, `obdfguide_*.json` (run_obdf_guide_spa).
+
+Ghi chú về khả năng tái lập:
+- `obdflog_H6_2.00_8.txt` là lần chạy ngày 27/12/2026 bằng đúng mã trong thư mục này và `qcsolver/sqd.py` dạng
+  vector hoá. Chạy lại với `sqd.py` cũ (dạng vòng lặp) cho cùng kết quả ở mọi dòng trừ `SPA+locJ 2pha_pt1np`
+  (0.0024 mHa, D = 3024 thay cho 0.0006 mHa, D = 3025): hai bản dùng dòng số ngẫu nhiên khác nhau.
+- Tối ưu biến phân trên tham chiếu HF (`HF+locJ`, `HF+uCJ`) phụ thuộc điểm xuất phát. Ở H6 8 orbital, mã hiện
+  tại (3 điểm xuất phát) dừng ở sai số trạng thái 66.5 mHa; một lần chạy trước đó, với phiên bản cũ hơn của hàm
+  `optimise`, đạt 9.3 mHa. Các dòng trên tham chiếu SPA tái lập đúng từng chữ số.
+- `sqdlog_H8_*` được tạo bởi phiên bản `run_sqd_study.py` trước lần sửa sáng 27/12/2026 và chưa được chạy lại
+  với mã hiện tại; thời gian ghi trong hai log này gồm cả khoảng tiến trình bị tạm dừng.
