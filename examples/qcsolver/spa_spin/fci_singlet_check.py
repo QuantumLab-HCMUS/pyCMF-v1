@@ -33,6 +33,7 @@ for label, atoms, ncas, ne in cases:
     H0 = P0.T @ Hs @ P0
     e_singlet = np.linalg.eigvalsh(H0)[0] + ec
     print(
-        f'{label}: E_min(all spins)={e_all:.6f}  E_min(S=0)={e_singlet:.6f}  diff={(e_singlet - e_all) * 1e3:.3f} mHa',
+        f'{label}: E_min(all spins)={e_all:.6f}  E_min(S=0)={e_singlet:.6f}  '
+        f'diff={(e_singlet - e_all) * 1e3:.3f} mHa',
         flush=True,
     )

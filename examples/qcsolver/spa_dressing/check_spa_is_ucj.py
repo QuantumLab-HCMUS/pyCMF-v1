@@ -1,7 +1,8 @@
 """Is the SPA state a one-layer uCJ state on HF with pair-block rotations and on-site Jastrow only?
 Maximise |<SPA|uCJ_pair(x)|HF>|^2 for arbitrary SPA angles."""
 
-import numpy as np, dressing as dr
+import numpy as np
+import dressing as dr
 
 for n, K in ((4, 2), (6, 3)):
     sp = dr.Space(n, K)

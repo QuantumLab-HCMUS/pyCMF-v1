@@ -1,7 +1,9 @@
 """Checks of fastsim against the dense reference implementation (dressing.py)."""
 
-import numpy as np, time
-import dressing as dr, fastsim as fs
+import numpy as np
+import time
+import dressing as dr
+import fastsim as fs
 from run_dressing import SYSTEMS
 
 label, atoms, basis, ncas, nelecas = SYSTEMS['N2_1.75']

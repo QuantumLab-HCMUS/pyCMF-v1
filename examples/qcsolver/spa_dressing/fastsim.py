@@ -245,7 +245,8 @@ def sample_strings(sp, C, shots, rng):
 
 
 def sqd_curve(sp, C, h1, h2, nelec, shots_list, n_rep, seed, e_ref):
-    """Noiseless closed-shell SQD: sample, take the union U of alpha and beta strings, diagonalise in U x U."""
+    """Noiseless closed-shell SQD: sample, take the union U of alpha and beta strings,
+    diagonalise in U x U."""
     rng = np.random.default_rng(seed)
     cache, out = {}, []
     for M in shots_list:

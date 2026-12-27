@@ -1,4 +1,3 @@
-import sys
 from spa_spin_rot import study
 
 print('%-12s %-28s %14s %12s %10s' % ('system', 'ansatz', 'E (Ha)', 'E-FCI mHa', 'Omega>0'), flush=True)

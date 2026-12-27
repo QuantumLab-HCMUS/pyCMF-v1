@@ -1,4 +1,5 @@
-import sys, numpy as np, scipy.sparse as sp
+import numpy as np
+import scipy.sparse as sp
 from spa_spin_rot import active_integrals, Model, best_pairing, run_ansatz
 
 

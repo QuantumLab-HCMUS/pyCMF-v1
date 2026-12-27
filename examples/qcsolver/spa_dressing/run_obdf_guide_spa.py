@@ -16,7 +16,9 @@ and 'pt1np' (no OBMP2 reference).  Errors are against FCI of H_OBDF.
 pyCMF is imported read-only from the user's working tree; nothing there is modified.
 """
 
-import sys, json, time
+import sys
+import json
+import time
 import numpy as np
 from pyscf import gto, scf
 from qiskit.primitives import BitArray
@@ -97,7 +99,7 @@ bits = sqd.uniform_bit_array(shots, 2 * n, seed=86)
 data['uniform'] = (bits, None, None)
 
 t1, t2, _, conv = lucj.active_ccsd(h1, h2, nelec)
-import ffsim
+import ffsim  # noqa: E402  (optional dependency, needed only from here on)
 
 op = lucj.lucj_operator(t1, t2, n)
 vec = ffsim.apply_unitary(ffsim.hartree_fock_state(n, nelec), op, norb=n, nelec=nelec)

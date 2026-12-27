@@ -9,7 +9,10 @@ CNOT numbers are textbook estimates (no compilation, all-to-all connectivity):
   pair exchange in JW 13 CNOT         spin-free double    >= 52 CNOT (4 spin-orbital doubles, 1 Trotter step)
 """
 
-import sys, json, time, itertools
+import sys
+import json
+import time
+import itertools
 import numpy as np
 import dressing as dr
 
@@ -176,10 +179,12 @@ def main(key):
             return hit[0] if hit else None
 
         adapt_out[ref] = dict(
-            errs_mHa=[e_ * 1e3 for e_ in errs], labels=labels, n_1p6=first(1.6e-3), n_0p1=first(1e-4)
+            errs_mHa=[e_ * 1e3 for e_ in errs], labels=labels,
+            n_1p6=first(1.6e-3), n_0p1=first(1e-4)
         )
         print(
-            '  ADAPT from %-7s start %8.3f mHa | ops to 1.6 mHa: %s | to 0.1 mHa: %s | final %.4f mHa with %d ops  [%.0fs]'
+            '  ADAPT from %-7s start %8.3f mHa | ops to 1.6 mHa: %s | to 0.1 mHa: %s'
+            ' | final %.4f mHa with %d ops  [%.0fs]'
             % (ref, errs[0] * 1e3, first(1.6e-3), first(1e-4), errs[-1] * 1e3, len(labels), time.time() - t0),
             flush=True,
         )

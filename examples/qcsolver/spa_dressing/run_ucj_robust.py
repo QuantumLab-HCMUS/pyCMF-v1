@@ -1,7 +1,8 @@
 """Robustness of the k=1 optimisation at stretched N2: many more starts, wider start scales.
 Usage: python3 run_ucj_robust.py <key> <ref: SPA|HF> <variant: full|loc> <seed>"""
 
-import sys, json, time
+import sys
+import time
 import numpy as np
 import dressing as dr
 from run_dressing import SYSTEMS

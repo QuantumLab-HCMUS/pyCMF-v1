@@ -2,12 +2,14 @@
 Does an SPA reference give better samples for sample-based quantum diagonalisation (SQD)
 than a Hartree-Fock reference, under the same Jastrow dressing?
 
-Usage: python run_sqd_study.py <key>         (run with the pyCMF venv python: needs ffsim for the CCSD baseline)
+Usage: python run_sqd_study.py <key>
+       (run with the pyCMF venv python: needs ffsim for the CCSD baseline)
 
 Noiseless statevector study. For every circuit state:
   1. sample M determinants from |psi|^2;
   2. take the union U of the alpha and beta strings (closed-shell SQD);
-  3. diagonalise H in the space U x U (pyscf selected_ci.kernel_fixed_space, the solver used by qiskit-addon-sqd).
+  3. diagonalise H in the space U x U (pyscf selected_ci.kernel_fixed_space,
+     the solver used by qiskit-addon-sqd).
 Two sampling bases are compared:
   own  the orbital basis before the final real orbital rotation of the ansatz (H is rotated classically);
   MO   the canonical Hartree-Fock orbitals (the final rotation is part of the circuit).
@@ -16,12 +18,15 @@ Reference curves: 'oracle' = the m strings of largest marginal weight in the exa
 Circuit states
   LUCJ(CCSD), UCJ(CCSD)   standard practice: parameters from CCSD t2/t1 (ffsim), HF reference, MO basis only
   HF+locJ, HF+uCJ         variationally optimised, HF reference
-  SPA-OO                  the SPA state alone (K CNOT in the hard-core-boson register; K + n with the decode to JW)
+  SPA-OO                  the SPA state alone (K CNOT in the hard-core-boson register;
+                          K + n with the decode to JW)
   SPA+locJ, SPA+uCJ       variationally optimised, SPA reference
 locJ: on-site + nearest-neighbour spin-free Jastrow; uCJ: all pairs. One layer, complex inner rotation.
 """
 
-import sys, json, time
+import sys
+import json
+import time
 import numpy as np
 from scipy.optimize import minimize
 from pyscf import gto, scf, mcscf, ao2mo, cc

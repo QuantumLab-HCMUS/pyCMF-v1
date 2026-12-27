@@ -16,7 +16,9 @@ CNOT numbers are textbook estimates, all-to-all connectivity, no compilation:
   each n_p n_q phase 2 CNOT.
 """
 
-import sys, json, time
+import sys
+import json
+import time
 import numpy as np
 import dressing as dr
 from run_dressing import SYSTEMS
@@ -68,7 +70,6 @@ def main(key):
     )
 
     jfull, jloc, jlucj = dr.block_jsf(sp), block_j_local_sf(sp), block_j_lucj(sp)
-    npair2 = n * (n - 1) // 2
     c_gen, c_det = 2 * n * (n - 1), 4 * K * (n - K)
     c_jfull = 2 * (n * n + n * (n - 1))
     c_jloc = 2 * n + 8 * (n - 1)
