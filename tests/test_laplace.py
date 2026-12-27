@@ -224,3 +224,45 @@ def test_oodh_loop_matches_amplitudes(mf_cache):
         pycmf.OODH(mf, laplace=True).kernel()
     with pytest.raises(RuntimeError):
         pycmf.OODH(mf_cache('oh'), c_ss=0., laplace=True).kernel()
+
+
+@pytest.mark.parametrize('hole,particle', [(0, 5), (4, 5)])
+@pytest.mark.parametrize('kw', [{}, {'laplace_split': True}, {'laplace_split': True, 'bch_order': 1},
+                                {'laplace_split': True, 'frozen': 1}])
+def test_split_non_aufbau(mf_cache, hole, particle, kw):
+    '''Non-Aufbau determinants of H2O: the O1s hole has positive
+    denominators, which the split treats explicitly; the HOMO->LUMO state
+    is checked with the split forced.'''
+    from pycmf.mol import excited
+    if hole == 0 and 'frozen' in kw:
+        pytest.skip('the frozen orbital would be the core hole')
+    mfx = excited.mom_excitation(mf_cache('h2o', 'rhf', df=True), hole, particle, spin=0)
+    out = []
+    for lap in (False, True):
+        m = pycmf.O2BMP2(mfx, c_os=1.2, occupation='imom').density_fit()
+        m.verbose = 0
+        m.conv_tol = 1e-11
+        m.laplace = lap
+        m.laplace_nquad = 10
+        for k, v in kw.items():
+            if lap or k != 'laplace_split':
+                setattr(m, k, v)
+        m.kernel()
+        assert m.converged
+        out.append(m.e_tot)
+    assert abs(out[1] - out[0]) < 1e-8
+
+
+def test_special_pairs():
+    e = [numpy.array([-20.6, -1.3, -0.7, -0.6, 0.1, -20.5, 0.3, 0.5])]
+    m = laplace.special_pairs(e, [5], [0])[0]
+    # core hole: one special virtual (5 pairs) rather than five occupied
+    assert m[:, 0].all() and not m[:, 1:].any()
+    e = [numpy.array([-1.0, 0.5, 0.2, 0.3, 0.4, 0.9])]
+    m = laplace.special_pairs(e, [2], [0])[0]
+    # high particle: one special occupied (4 pairs) rather than three virtuals
+    assert m[1].all() and not m[0].any()
+    # frozen core orbitals are never special; Aufbau: nothing is special
+    m = laplace.special_pairs(e, [2], [1])[0]
+    assert not m[0].any()
+    assert not laplace.special_pairs([numpy.array([-1., -.5, .2, .4])], [2])[0].any()

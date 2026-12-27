@@ -126,6 +126,22 @@ def _quad_remez(t, w, r, k, maxiter=20):
     return best
 
 
+# number of least-squares starts tried before the exchange is given up
+_QUAD_NSTART = 8
+
+
+def _quad_equioscillates(t, w, r, k, rtol=1e-2):
+    '''Whether the error has 2k+1 alternating extrema of equal size (the
+    minimax solution has been reached).'''
+    if not (w > 0).all():
+        return False
+    xa, emax = _quad_extrema(t, w, r, k)
+    if len(xa) != 2 * k + 1:
+        return False
+    e = abs(_quad_resid(t, w, xa))
+    return e.min() >= (1 - rtol) * emax
+
+
 def laplace_quadrature(xmin, xmax, n):
     '''Exponents t and weights w with sum_k w_k exp(-x t_k) ~ 1/x on [xmin, xmax].
 
@@ -133,10 +149,13 @@ def laplace_quadrature(xmin, xmax, n):
     norm.  The fit is done on [1, R], R = xmax/xmin, and scaled.  First the
     exponents are fitted by least squares with the weights eliminated
     (variable projection, the weights being the linear least-squares
-    solution for given exponents), starting from the best of a few
-    logarithmically spaced (trapezoid-rule) sets of exponents; then a Remez
-    exchange moves the result to the minimax solution, in which the error
-    equioscillates at 2n+1 points.  For R = 42 the max relative error with
+    solution for given exponents), starting from logarithmically spaced
+    (trapezoid-rule) sets of exponents; then a Remez exchange moves the
+    result to the minimax solution, in which the error equioscillates at
+    2n+1 points.  The exchange converges only from a least-squares fit that
+    already alternates often enough, which depends on R and on rounding, so
+    up to ``_QUAD_NSTART`` starts (best first) are tried until the error
+    equioscillates.  For R = 42 the max relative error with
     6, 8 and 10 points is 9e-5, 2e-6 and 5e-8 (the former plain least-squares
     fit: 2e-4, 3e-5 and 8e-6).  Without positive weights or when the
     exchange fails, the least-squares result is kept.
@@ -147,29 +166,40 @@ def laplace_quadrature(xmin, xmax, n):
     if xmin <= 0:
         raise ValueError('The Laplace quadrature needs a positive gap.')
     r = max(xmax / xmin, 1. + 1e-8)
-    x = numpy.exp(numpy.linspace(0, numpy.log(r), 60 * n + 100))
 
-    def resid(lt):
-        t = numpy.exp(numpy.clip(lt, -60., 60.))
-        return _quad_resid(t, _quad_weights(t, x), x)
+    def fit(rr):
+        '''Least squares from the best few trapezoid starts, then Remez.'''
+        xx = numpy.exp(numpy.linspace(0, numpy.log(rr), 60 * n + 100))
 
-    start = None
-    for a in (.02, .05, .1, .2, .4):
-        for b in (1., 2., 4., 8., 16.):
-            lt = numpy.linspace(numpy.log(a / r), numpy.log(b), n)
-            e = abs(resid(lt)).max()
-            if start is None or e < start[0]:
-                start = (e, lt)
-    lt = least_squares(resid, start[1], method='lm', xtol=1e-15, ftol=1e-15, gtol=1e-15,
-                       max_nfev=300 * n).x
-    t = numpy.exp(numpy.clip(lt, -60., 60.))
-    w = _quad_weights(t, x)
-    xf = numpy.exp(numpy.linspace(0, numpy.log(r), 4000))
-    best = (abs(_quad_resid(t, w, xf)).max(), t, w)
-    if (w > 0).all():
-        rem = _quad_remez(t, w, r, n)
-        if rem is not None and rem[0] < best[0]:
-            best = rem
+        def res(lt):
+            tt = numpy.exp(numpy.clip(lt, -60., 60.))
+            return _quad_resid(tt, _quad_weights(tt, xx), xx)
+
+        starts = []
+        for a in (.02, .05, .1, .2, .4):
+            for b in (1., 2., 4., 8., 16.):
+                lt = numpy.linspace(numpy.log(a / rr), numpy.log(b), n)
+                starts.append((abs(res(lt)).max(), lt))
+        starts.sort(key=lambda z: z[0])
+        xf = numpy.exp(numpy.linspace(0, numpy.log(rr), 4000))
+        out = None
+        for _, lt0 in starts[:_QUAD_NSTART]:
+            lt = least_squares(res, lt0, method='lm', xtol=1e-15, ftol=1e-15, gtol=1e-15,
+                               max_nfev=300 * n).x
+            tt = numpy.exp(numpy.clip(lt, -60., 60.))
+            ww = _quad_weights(tt, xx)
+            cand = (abs(_quad_resid(tt, ww, xf)).max(), tt, ww)
+            if (ww > 0).all():
+                rem = _quad_remez(tt, ww, rr, n)
+                if rem is not None and rem[0] < cand[0]:
+                    cand = rem
+            if out is None or cand[0] < out[0]:
+                out = cand
+            if _quad_equioscillates(out[1], out[2], rr, n):
+                break
+        return out
+
+    best = fit(r)
     err, t, w = best
     order = numpy.argsort(t)
     return t[order] / xmin, w[order] / xmin, err
@@ -287,8 +317,90 @@ def os_energy(with_df, mo_energy, mo_coeff, nocc, nquad=10, verbose=None):
     return e
 
 
+def special_pairs(mo_energy, nocc, ncore=None):
+    """Occupied-virtual pairs that contain a "special" orbital, per channel.
+
+    For a non-Aufbau determinant some e_i - e_a are positive.  Either the
+    virtual orbitals below the highest correlated occupied orbital (e.g. a
+    core hole) or the occupied orbitals above the lowest virtual orbital
+    (e.g. a Rydberg particle) are made special, whichever choice touches
+    fewer pairs.  Without them every e_i - e_a is negative, so the Laplace
+    transform of the other denominators exists.  Frozen core orbitals are
+    never special.
+
+    Returns:
+        one boolean (nocc, nvir) mask per channel
+    """
+    if ncore is None:
+        ncore = [0] * len(nocc)
+    out = []
+    for e, o, nc in zip(mo_energy, nocc, ncore):
+        eo, ev = e[nc:o], e[o:]
+        mask = numpy.zeros((o, e.size - o), dtype=bool)
+        if eo.size and ev.size and eo.max() > ev.min():
+            sv = ev < eo.max()
+            so = eo > ev.min()
+            if sv.sum() * eo.size <= so.sum() * ev.size:
+                mask[nc:, sv] = True
+            else:
+                mask[nc:][so] = True
+        out.append(mask)
+    return out
+
+
+def _explicit_points(b, eia, special, ncore, c_os, shift, naux):
+    '''The amplitudes t[ia,jb] = c_os (ia|jb)/(e_ia + e_jb - shift) that touch
+    a special pair, as extra factor pairs t = sum_g F^0_g F^1_g^T (weight 1)
+    padded to ``naux`` rows: group A, rows special in channel 0 (all columns);
+    group B, columns special in channel 1 with rows not special in channel 0.
+
+    Returns:
+        [points of channel 0, points of channel 1], each a list of
+        (naux, o*v) arrays
+    '''
+    ov = [m.size for m in special]
+    bf = [x.reshape(x.shape[0], -1) for x in b]
+    sp = [numpy.flatnonzero(m.ravel()) for m in special]
+    act = []
+    for s, m in enumerate(special):
+        a = numpy.ones(m.shape, dtype=bool)
+        a[:ncore[s]] = False
+        act.append(a.ravel())
+    e = [x.ravel() for x in eia]
+    pts = [[], []]
+
+    def add(rows0, rows1):
+        # rows0, rows1: (r, ov0), (r, ov1) factor rows of one group
+        for r0 in range(0, rows0.shape[0], naux):
+            r1 = min(r0 + naux, rows0.shape[0])
+            for s, rows in ((0, rows0), (1, rows1)):
+                f = numpy.zeros((naux, ov[s]))
+                f[:r1 - r0] = rows[r0:r1]
+                pts[s].append(f)
+
+    # group A: rows (ia) special in channel 0
+    if sp[0].size:
+        g = lib.dot(bf[0][:, sp[0]].T, bf[1])
+        t = c_os * g / (e[0][sp[0], None] + e[1][None] - shift)
+        t[:, ~act[1]] = 0.
+        sel = numpy.zeros((sp[0].size, ov[0]))
+        sel[numpy.arange(sp[0].size), sp[0]] = 1.
+        add(sel, t)
+    # group B: columns (jb) special in channel 1, rows normal in channel 0
+    if sp[1].size:
+        g = lib.dot(bf[1][:, sp[1]].T, bf[0])
+        t = c_os * g / (e[1][sp[1], None] + e[0][None] - shift)
+        t[:, ~act[0]] = 0.
+        t[:, sp[0]] = 0.
+        sel = numpy.zeros((sp[1].size, ov[1]))
+        sel[numpy.arange(sp[1].size), sp[1]] = 1.
+        add(t, sel)
+    return pts
+
+
 def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order=2,
-                          weight=1., ncore=None, nquad=8, verbose=None, quad=None, naf=None):
+                          weight=1., ncore=None, nquad=8, verbose=None, quad=None, naf=None,
+                          split=None, split_gap=1e-2):
     '''O2BMP2 correlation potential (c_ss = 0) without the amplitudes.
 
     Same result as :func:`pycmf.mol.bch.correlation_potential` for the
@@ -314,6 +426,11 @@ def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order
             (:func:`cached_quadrature`)
         naf : threshold of the natural auxiliary functions used in the
             factors (:func:`natural_aux`); None keeps the whole basis
+        split : treat the pairs with special orbitals (:func:`special_pairs`)
+            with explicit amplitudes; None (default): only when the smallest
+            |D| is below ``split_gap`` (non-Aufbau states with a non-negative
+            denominator, e.g. core holes).  Exact: the explicit amplitudes
+            enter the same factorised contractions as extra points.
 
     Returns:
         v, c0, rdm  as :func:`pycmf.mol.bch.correlation_potential`
@@ -337,7 +454,27 @@ def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order
 
     eia = [e[:o, None] - e[None, o:] for e, o in zip(mo_energy, nocc)]
     emin = min(-(eia[x].max() + eia[y].max()) for x, y in pairs) + shift
-    emax = max(-(eia[x].min() + eia[y].min()) for x, y in pairs) + shift
+    special = None
+    if split or (split is None and emin < split_gap):
+        special = special_pairs(mo_energy, nocc, ncore)
+        if not any(m.any() for m in special):
+            special = None
+    if special is not None:
+        if nchan == 1:
+            raise NotImplementedError('Laplace with non-negative denominators needs an '
+                                      'unrestricted reference.')
+        # the quadrature only has to cover the pairs without special orbitals
+        hi = [numpy.where(m, -numpy.inf, e).max() for e, m in zip(eia, special)]
+        lo = [numpy.where(m, numpy.inf, e).min() for e, m in zip(eia, special)]
+        emin = min(-(hi[x] + hi[y]) for x, y in pairs) + shift
+        emax = max(-(lo[x] + lo[y]) for x, y in pairs) + shift
+        log.debug('Laplace: %s special occupied-virtual pairs treated explicitly; '
+                  'quadrature on [%.3g, %.3g]', [int(m.sum()) for m in special], emin, emax)
+    else:
+        emax = max(-(eia[x].min() + eia[y].min()) for x, y in pairs) + shift
+    if emin <= 0:
+        raise ValueError('The Laplace quadrature needs a positive gap '
+                         '(min |D| = %.3g after the split).' % emin)
     tq, wq, err = cached_quadrature(quad, emin, emax, nquad, log)
     sq = -c_os * wq * numpy.exp(-shift * tq)
     naux = ints._bov(0).shape[0]
@@ -350,10 +487,16 @@ def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order
         naux = b[0].shape[0]
         log.debug('Laplace: %d of %d natural auxiliary functions (threshold %g)',
                   naux, naux_full, naf)
+    extra = None
+    if special is not None:
+        # exact integrals (full auxiliary basis), padded to the factor rank
+        extra = _explicit_points(bfull, eia, special, ncore, c_os, shift, naux)
     ex = []
     for s in range(nchan):
         x = numpy.exp(eia[s][None] * tq[:, None, None])
         x[:, :ncore[s]] = 0.
+        if special is not None:
+            x[:, special[s]] = 0.
         # products of these factors would underflow to subnormal numbers,
         # which slow BLAS down by orders of magnitude
         x[x < 1e-50] = 0.
@@ -373,8 +516,15 @@ def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order
     else:
         qblk = int(min(nquad, max(1, mem * .5 / (naux * (4 * ovmax + 2 * naux)))))
 
+    # explicit amplitudes (special pairs) enter as extra points of weight 1
+    nextra = 0 if extra is None else len(extra[0])
+    npt = nquad + nextra
+
     def facs(s, q0, q1):
-        # factors of points q0..q1 stacked as ((q1 - q0) * naux, o*v)
+        # factors of points q0..q1 stacked as ((q1 - q0) * naux, o*v);
+        # an extra point is always alone in its batch
+        if q0 >= nquad:
+            return extra[s][q0 - nquad]
         if stored is not None:
             return stored[s][q0 * naux:q1 * naux]
         return (b[s][None] * ex[s][q0:q1, None]).reshape((q1 - q0) * naux, -1)
@@ -382,10 +532,15 @@ def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order
     def fac(s, q):
         return facs(s, q, q + 1)
 
+    def weight_of(q):
+        return sq[q] if q < nquad else 1.
+
     def batches():
         for q0 in range(0, nquad, qblk):
             q1 = min(q0 + qblk, nquad)
             yield q0, q1, numpy.repeat(sq[q0:q1], naux)
+        for q in range(nquad, npt):
+            yield q, q + 1, numpy.ones(naux)
 
     # first order: m^Q_kl = sum_ia B^Q_ia t[ia,kl] and f_ia t[ia,jb]
     m = [None] * nchan
@@ -429,7 +584,8 @@ def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order
         ox, vx, oy, vy = nocc[x], nvir[x], nocc[y], nvir[y]
         foo = fock[x][:ox, :ox]
         fvv = fock[x][ox:, ox:]
-        for p in range(nquad):
+        for p in range(npt):
+            sp = weight_of(p)
             lp = fac(x, p).reshape(naux, ox, vx)
             rp = fac(y, p)
             lv = numpy.matmul(lp, fvv.T)
@@ -446,16 +602,16 @@ def correlation_potential(ints, mo_energy, nocc, fock, c_os, shift=0., bch_order
                 sr *= sw[:, None]
                 lib.dot(sr.T, lq, 1., yl, 1.)
                 sd = sr = lq = rq = None
-            c0 -= weight * sq[p] * numpy.dot(yr.ravel(), rp.ravel())
+            c0 -= weight * sp * numpy.dot(yr.ravel(), rp.ravel())
             yr = yr.reshape(naux, oy, vy)
             rp = rp.reshape(naux, oy, vy)
-            c1[y][:oy, :oy] += sq[p] * lib.einsum('Qjb,Qkb->jk', yr, rp)
-            c1[y][oy:, oy:] -= sq[p] * lib.einsum('Qjb,Qjd->bd', yr, rp)
+            c1[y][:oy, :oy] += sp * lib.einsum('Qjb,Qkb->jk', yr, rp)
+            c1[y][oy:, oy:] -= sp * lib.einsum('Qjb,Qjd->bd', yr, rp)
             yl = yl.reshape(naux, ox, vx)
-            c1[x][:ox, :ox] += sq[p] * lib.einsum('Qia,Qka->ik', yl, lv)
-            c1[x][ox:, ox:] += sq[p] * lib.einsum('Qia,Qic->ac', yl, lo)
-            r_occ[x] += sq[p] * lib.einsum('Qia,Qka->ik', yl, lp)
-            r_vir[x] += sq[p] * lib.einsum('Qia,Qic->ac', yl, lp)
+            c1[x][:ox, :ox] += sp * lib.einsum('Qia,Qka->ik', yl, lv)
+            c1[x][ox:, ox:] += sp * lib.einsum('Qia,Qic->ac', yl, lo)
+            r_occ[x] += sp * lib.einsum('Qia,Qka->ik', yl, lp)
+            r_vir[x] += sp * lib.einsum('Qia,Qic->ac', yl, lp)
 
     for s in range(nchan):
         o = nocc[s]
@@ -475,7 +631,8 @@ def _divdiff_exp(x, t):
     return t * numpy.exp(numpy.maximum(x[:, None], x[None, :]) * t) * exprel(-abs(d) * t)
 
 
-def os_lagrangian(b, mo_energy, nocc, c_os=1., nquad=10, verbose=None, quad=None):
+def os_lagrangian(b, mo_energy, nocc, c_os=1., nquad=10, verbose=None, quad=None,
+                  ncore=None, extra=None):
     '''Opposite-spin MP2 energy, density correction and orbital-gradient
     intermediates of OO-DH (:func:`pycmf.mol.oodh.mp2_lagrangian` with
     c_ss = 0) from Laplace-transformed denominators.
@@ -494,18 +651,30 @@ def os_lagrangian(b, mo_energy, nocc, c_os=1., nquad=10, verbose=None, quad=None
     is a single sum over the points: O(n_q N_aux^2 o v + n_q N_aux o v (o + v)).
 
     Args:
-        b : per spin, a dict of density-fitted factors 'oo', 'ov', 'vv' of
-            shape (naux, p, q) (:class:`pycmf.mol.oodh._Blocks`)
+        b : per spin, a dict of density-fitted factors 'oo', 'ov' of shape
+            (naux, p, q) and 'vv' or the function 'vv_dot' (y -> sum_Qa
+            B^Q_ca y^Q_ka) (:class:`pycmf.mol.oodh._Blocks`)
         mo_energy : semicanonical orbital energies per spin
         nocc : occupied orbitals per spin
         verbose : a :class:`pyscf.lib.logger.Logger` or a verbosity level
         quad : dict that keeps the quadrature between calls
             (:func:`cached_quadrature`); the gradient is exact only while
             the quadrature is fixed
+        ncore : frozen core orbitals per spin (no amplitude carries them)
+        extra : dict; if given, w spans all occupied orbitals and
+            extra['gcore'] receives the core-active gradient term, as in
+            :func:`pycmf.mol.oodh.mp2_lagrangian`
 
     Returns:
         e_ss (0), e_os, gamma, w  as :func:`pycmf.mol.oodh.mp2_lagrangian`
     '''
+    if ncore is None:
+        ncore = [0, 0]
+    b_all, nocc_all = b, list(nocc)
+    if any(ncore):
+        b = [dict(x, ov=x['ov'][:, c:], oo=x['oo'][:, c:, c:]) for x, c in zip(b, ncore)]
+        mo_energy = [e[c:] for e, c in zip(mo_energy, ncore)]
+        nocc = [n - c for n, c in zip(nocc, ncore)]
     if isinstance(verbose, logger.Logger):
         log = verbose
     else:
@@ -515,6 +684,9 @@ def os_lagrangian(b, mo_energy, nocc, c_os=1., nquad=10, verbose=None, quad=None
     gamma = [(numpy.zeros((o.size,) * 2), numpy.zeros((v.size,) * 2)) for o, v in zip(eo, ev)]
     w = [numpy.zeros((v.size, o.size)) for o, v in zip(eo, ev)]
     if c_os == 0 or any(o.size * v.size == 0 for o, v in zip(eo, ev)):
+        if extra is not None:
+            extra['gcore'] = [numpy.zeros((c, o.size)) for c, o in zip(ncore, eo)]
+            w = [numpy.zeros((v.size, n)) for v, n in zip(ev, nocc_all)]
         return 0., 0., gamma, w
     # the shift mu cancels in every pair (i, a); with it all exponents are <= 0
     mu = [.5 * (o[-1] + v[0]) for o, v in zip(eo, ev)]
@@ -552,10 +724,27 @@ def os_lagrangian(b, mo_energy, nocc, c_os=1., nquad=10, verbose=None, quad=None
     for s in range(2):
         no, nv = eo[s].size, ev[s].size
         # w1[c,k] = 2 sum_Qa B_Q,ca Y_Q,ka ;  w2[c,k] = 2 sum_Qi B_Q,ik Y_Q,ic
-        w1 = lib.dot(b[s]['vv'].transpose(1, 0, 2).reshape(nv, -1),
-                     y[s].transpose(0, 2, 1).reshape(-1, no))
+        if 'vv' in b[s]:
+            w1 = lib.dot(b[s]['vv'].transpose(1, 0, 2).reshape(nv, -1),
+                         y[s].transpose(0, 2, 1).reshape(-1, no))
+        else:
+            # through the AO integrals, without the naux v^2 factors
+            w1 = b[s]['vv_dot'](y[s])
         w2 = lib.dot(y[s].transpose(2, 0, 1).reshape(nv, -1), b[s]['oo'].reshape(-1, no))
         w[s][:] = 2 * c_os * (w1 - w2)
+    if extra is not None:
+        gcore = []
+        for s in range(2):
+            c, nv = ncore[s], ev[s].size
+            wf = numpy.zeros((nv, nocc_all[s]))
+            wf[:, c:] = w[s]
+            if c:
+                # core columns: only the second term (the core carries no amplitude)
+                wf[:, :c] = -2 * c_os * lib.dot(y[s].transpose(2, 0, 1).reshape(nv, -1),
+                                                b_all[s]['oo'][:, c:, :c].reshape(-1, c))
+            w[s] = wf
+            gcore.append(2 * c_os * lib.einsum('Qcb,Qjb->cj', b_all[s]['ov'][:, :c], y[s]))
+        extra['gcore'] = gcore
     log.debug('Laplace OO-DH: %d points on [%.3g, %.3g], quadrature error %.1e',
               nquad, emin, emax, err)
     return 0., e_os, gamma, w

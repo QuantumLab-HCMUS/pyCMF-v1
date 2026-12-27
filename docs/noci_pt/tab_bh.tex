@@ -1,0 +1,33 @@
+\begin{table}[H]\centering\small
+\caption{BH/cc-pVDZ, sai số so với FCI: $\Delta E$ (eV) / $\Delta|\mu|$ (\mua). FCI: $\Pi$ 3,020~eV, 0,600; $^1\Sigma^+$ 9,992~eV, 1,719. Ma trận tính bằng engine Wick (trùng oracle, Bảng~\ref{tab:val}).}
+\begin{tabular}{llrrrr}
+\toprule
+Orbital & Mô hình & \multicolumn{2}{c}{$\Pi$} & \multicolumn{2}{c}{$^1\Sigma^+$ (R06)}\\
+ & & $\Delta E$ & $\Delta|\mu|$ & $\Delta E$ & $\Delta|\mu|$\\
+\midrule
+O2B & \texttt{bare} & -0.662 & +0.212 & -0.663 & +0.099\\
+ & \texttt{ovl\_sym} & -0.275 & +0.203 & -0.281 & +0.096\\
+ & \texttt{pt2\_half} & -0.231 & +0.197 & -0.208 & +0.081\\
+ & \texttt{pt2\_ovl} & -0.285 & +0.197 & -0.270 & +0.081\\
+ & \texttt{psi\_mu1} & -0.116 & +0.100 & -0.083 & -0.028\\
+ & \texttt{psi} & -0.116 & +0.136 & -0.083 & +0.047\\
+ & \texttt{ext} & -0.087 & +0.114 & -0.050 & +0.037\\
+\midrule
+OB & \texttt{bare} & -0.666 & +0.209 & -0.672 & +0.098\\
+ & \texttt{ovl\_sym} & -0.293 & +0.200 & -0.300 & +0.095\\
+ & \texttt{pt2\_half} & -0.303 & +0.194 & -0.274 & +0.084\\
+ & \texttt{pt2\_ovl} & -0.278 & +0.193 & -0.255 & +0.084\\
+ & \texttt{psi\_mu1} & -0.171 & +0.113 & -0.133 & +0.008\\
+ & \texttt{psi} & -0.171 & +0.142 & -0.133 & +0.061\\
+ & \texttt{ext} & -0.112 & +0.102 & -0.072 & +0.048\\
+\midrule
+HF & \texttt{bare} & -0.627 & +0.287 & -0.729 & +0.092\\
+ & \texttt{ovl\_sym} & -0.627 & +0.287 & -0.729 & +0.092\\
+ & \texttt{pt2\_half} & -0.255 & +0.239 & -0.266 & +0.080\\
+ & \texttt{pt2\_ovl} & -0.665 & +0.241 & -0.694 & +0.080\\
+ & \texttt{psi\_mu1} & -0.109 & +0.131 & -0.115 & -0.004\\
+ & \texttt{psi} & -0.109 & +0.166 & -0.115 & +0.053\\
+ & \texttt{ext} & -0.056 & +0.123 & -0.061 & +0.042\\
+\bottomrule
+\end{tabular}
+\end{table}

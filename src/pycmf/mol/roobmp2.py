@@ -34,6 +34,7 @@ from pyscf.lib import logger
 from pyscf.scf import rohf as pyscf_rohf
 
 from pycmf.core import status
+from pycmf.mol import active
 from pycmf.mol.obmp2 import UOBMP2
 
 
@@ -69,8 +70,8 @@ def kernel(mp, verbose=None):
         mo = numpy.asarray(mp.mo_coeff)
         dm = mf.make_rdm1(mo, mo_occ)
         focka, fockb = mf.get_hcore() + mf.get_veff(mp.mol, dm)
-        e_a = numpy.einsum('pi,pq,qi->i', mo, focka, mo)
-        e_b = numpy.einsum('pi,pq,qi->i', mo, fockb, mo)
+        e_a = numpy.einsum('pi,pi->i', mo, focka.dot(mo))
+        e_b = numpy.einsum('pi,pi->i', mo, fockb.dot(mo))
     e_a, e_b = numpy.asarray(e_a)[idx], numpy.asarray(e_b)[idx]
 
     occ_a = numpy.where(numpy.arange(nmo) < nocc[0], 1., 0.)
@@ -123,12 +124,14 @@ def kernel(mp, verbose=None):
             f0 = adiis.update(w.dot(f_eff).dot(w.T), xerr=err)
             f_eff = w.T.dot(f0).dot(w)
         e_eff, u = scipy.linalg.eigh(f_eff)
-        order = _fill_occ(e_eff, numpy.einsum('pi,pq,qi->i', u, fa, u), ncore, nopen)
+        order = _fill_occ(e_eff, numpy.einsum('pi,pi->i', u, fa.dot(u)), ncore, nopen)
         u = u[:, order]
-        e_a = numpy.einsum('pi,pq,qi->i', u, fa, u)
-        e_b = numpy.einsum('pi,pq,qi->i', u, fb, u)
+        e_a = numpy.einsum('pi,pi->i', u, fa.dot(u))
+        e_b = numpy.einsum('pi,pi->i', u, fb.dot(u))
         coeff = coeff.dot(u)
 
+    im = mp._fno_finish([e_a, e_b], [coeff, coeff], nocc, im)
+    e_tot = im.e_tot
     log.timer('ROOBMP2', *cput0)
     mo_energy = lib.tag_array(numpy.diag(f_eff).copy(), mo_ea=e_a, mo_eb=e_b)
     mo_occ = occ_a + occ_b
@@ -149,6 +152,7 @@ class ROOBMP2(UOBMP2):
             spin energies ``mo_ea`` and ``mo_eb``
     '''
     conv_tol_denom = 1e-6
+    _w_ok = True
     _keys = UOBMP2._keys | {'conv_tol_denom'}
 
     def __init__(self, mf, frozen=None, mo_coeff=None, mo_occ=None):
@@ -166,6 +170,9 @@ class ROOBMP2(UOBMP2):
     def kernel(self):
         if self.occupation != 'aufbau':
             raise NotImplementedError('State following is not available for ROOBMP2.')
+        if self.solver == 'sgm':
+            raise NotImplementedError("solver='sgm' is not available for ROOBMP2 (own loop).")
+        self._fno_nva = None
         self.dump_flags()
         (self.converged, self.e_tot, self.mo_energy, self.mo_coeff, self.mo_occ,
          im) = kernel(self)
@@ -175,6 +182,23 @@ class ROOBMP2(UOBMP2):
         self._last = im
         self._finalize()
         return self.e_tot
+
+    def _fno_spaces(self, dvir, nocc):
+        '''Frozen natural virtuals common to both spins: the NOs of the
+        spin-summed density over the virtuals of both channels.  The open
+        orbitals (virtual for beta only) stay unrotated and active, so the
+        alpha and beta correlation spaces span the same spatial orbitals.'''
+        nopen = nocc[0] - nocc[1]
+        w, u = active.natural_orbitals(dvir[0] + dvir[1][nopen:, nopen:])
+        return [(numpy.zeros(0, dtype=int), w, u), (numpy.arange(nopen), w, u)]
+
+    def nuc_grad_method(self):
+        '''Analytic nuclear gradient (:class:`pycmf.grad.roexcited.ROGradients`,
+        experimental; density fitting).'''
+        from pycmf.grad.roexcited import ROGradients
+        return ROGradients(self)
+
+    Gradients = nuc_grad_method
 
     def _channels(self):
         if self._last is None:
@@ -194,3 +218,10 @@ def ROO2BMP2(mf, c_os=None, frozen=None, mo_coeff=None, mo_occ=None, **kwargs):
     if c_os is None:
         raise ValueError('ROO2BMP2 needs an explicit c_os (e.g. c_os=1.2).')
     return ROOBMP2(mf, frozen, mo_coeff, mo_occ).set(c_os=c_os, c_ss=0., **kwargs)
+
+
+def ROOBLCCD(mf, frozen=None, mo_coeff=None, mo_occ=None, c_w=1., **kwargs):
+    '''High-spin RO-OBLCCD (experimental): the stationary-amplitude model of
+    :func:`pycmf.mol.obmp2.OBLCCD` on common restricted open-shell orbitals.
+    The amplitudes are unrestricted LCCD amplitudes in those orbitals.'''
+    return ROOBMP2(mf, frozen, mo_coeff, mo_occ).set(c_w=c_w, amplitudes='lccd', **kwargs)

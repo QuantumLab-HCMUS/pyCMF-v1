@@ -121,7 +121,7 @@ class Determinant:
 
 
 def make_basis(mf_gs, channels, method=None, spins=(0, 1), skip_unconverged=True,
-               accept_grad=1e-5, nproc=1, **kwargs):
+               accept_grad=1e-5, nproc=1, configurations=None, include_gs=True, **kwargs):
     '''Ground state and state-specific excited states for NOCI.
 
     Args:
@@ -152,6 +152,17 @@ def make_basis(mf_gs, channels, method=None, spins=(0, 1), skip_unconverged=True
             excited states are returned as :class:`Determinant` objects (the
             ground state stays a pyCMF object), and ``method`` and ``kwargs``
             must be picklable (a class or ``functools.partial`` of one).
+        configurations : extra configurations (label, moves) or
+            (label, moves, gap), e.g. from
+            :func:`pycmf.mol.excited.double_configurations` or
+            :func:`pycmf.mol.excited.triplet_configurations`; ``moves`` as in
+            :func:`pycmf.mol.excited.mom_configuration`.  They follow the
+            single excitations of ``channels`` (pass ``channels=[]`` for
+            configurations only).  All determinants of one NOCI must have
+            the same Ms.
+        include_gs : put the correlated ground state first (default).  Use
+            False for a basis with another Ms than the reference, such as
+            Ms = 1 triplets; the ground state is then not computed.
         kwargs : attributes of the correlated objects.  The defaults here are
             tighter than those of the methods: ``conv_tol=1e-10``,
             ``conv_tol_grad=1e-7``, ``max_cycle=1000``.  The diagonal of the
@@ -174,17 +185,22 @@ def make_basis(mf_gs, channels, method=None, spins=(0, 1), skip_unconverged=True
         from pycmf.mol.obmp2 import OBMP2 as method
     kwargs = dict(dict(conv_tol=1e-10, conv_tol_grad=1e-7, max_cycle=1000), **kwargs)
     log = logger.new_logger(mf_gs)
-    gs = method(mf_gs, **kwargs).run()
-    if not gs.converged:
-        raise RuntimeError('The ground state did not converge.')
-    tasks = [(ch[0], ch[1], spin) for ch in channels for spin in spins]
+    labels, states = [], []
+    if include_gs:
+        gs = method(mf_gs, **kwargs).run()
+        if not gs.converged:
+            raise RuntimeError('The ground state did not converge.')
+        labels, states = ['GS'], [gs]
+    tasks = excited.single_configurations(channels, spins)
+    tasks += [(c[0], excited._moves(c[1])) for c in (configurations or [])]
+    if len({t[0] for t in tasks}) != len(tasks):
+        raise ValueError('Duplicate configuration labels.')
     if nproc is None or nproc <= 1 or len(tasks) <= 1:
-        results = [_excited_branch(mf_gs, h, p, s, method, kwargs, accept_grad)
-                   for h, p, s in tasks]
+        results = [_excited_branch(mf_gs, task, method, kwargs, accept_grad)
+                   for task in tasks]
     else:
         results = _parallel_branches(mf_gs, tasks, method, kwargs, accept_grad, nproc)
 
-    labels, states = ['GS'], [gs]
     report = make_basis.report = []
     failed = make_basis.failed = []
     for state, rec in results:
@@ -213,14 +229,19 @@ def make_basis(mf_gs, channels, method=None, spins=(0, 1), skip_unconverged=True
     return labels, states
 
 
-def _excited_branch(mf_gs, hole, particle, spin, method, kwargs, accept_grad):
-    '''One state-specific excited state; returns (state or None, record).'''
+def _excited_branch(mf_gs, task, method, kwargs, accept_grad):
+    '''One state-specific excited state of the configuration task = (label,
+    moves); returns (state or None, record).'''
     from pycmf.core import occupation
-    label = excited.channel_label(hole, particle, spin)
+    label, moves = task
     rec = dict(label=label, status='failed', e_tot=numpy.nan, grad=numpy.nan, lost=None,
                mom_converged=False, error='')
     try:
-        mf_es = excited.mom_excitation(mf_gs, hole, particle, spin)
+        if len(moves) == 1 and moves[0][1] == moves[0][3]:
+            hole, spin, particle, _ = moves[0]
+            mf_es = excited.mom_excitation(mf_gs, hole, particle, spin)
+        else:
+            mf_es = excited.mom_configuration(mf_gs, moves)
         rec['mom_converged'] = bool(mf_es.converged)
         es = method(mf_es, occupation='imom', **kwargs).run()
     except (ValueError, numpy.linalg.LinAlgError, FloatingPointError) as err:
@@ -251,14 +272,21 @@ def _excited_branch(mf_gs, hole, particle, spin, method, kwargs, accept_grad):
 def _branch_worker(payload):
     '''Rebuild the reference in a worker process and run one branch.'''
     from pyscf import gto
-    (mol_json, verbose, mo, conv, method, kwargs, accept_grad, task) = payload
+    (mol_json, verbose, mo, conv, method, kwargs, accept_grad, task, df) = payload
     mol = gto.loads(mol_json)
     mol.verbose = verbose
     mf = scf.UHF(mol)
+    if df is not None:
+        # the same density fitting as the reference; a DF tensor on disk is
+        # read, not built again
+        auxbasis, cderi = df
+        mf = mf.density_fit(auxbasis=auxbasis)
+        if cderi is not None:
+            mf.with_df._cderi = cderi
     mf.mo_coeff, mf.mo_occ, mf.mo_energy = mo
     mf.conv_tol, mf.max_cycle = conv
     mf.converged = True
-    state, rec = _excited_branch(mf, *task, method, kwargs, accept_grad)
+    state, rec = _excited_branch(mf, task, method, kwargs, accept_grad)
     if state is not None:
         state = Determinant.from_state(state, rec['label'])
         state.converged = rec['status'] == 'converged'
@@ -304,13 +332,18 @@ def _parallel_branches(mf_gs, tasks, method, kwargs, accept_grad, nproc):
     common = (mf.mol.dumps(), min(mf.mol.verbose, logger.WARN), mo,
               (mf.conv_tol, mf.max_cycle), method, kwargs, accept_grad)
     cmd = [sys.executable, '-c', 'from pycmf.mol.noci import _worker_main; _worker_main()']
+    df = None
+    with_df = getattr(mf, 'with_df', None)
+    if with_df is not None:
+        cderi = with_df._cderi if isinstance(with_df._cderi, str) else None
+        df = (with_df.auxbasis, cderi)
 
     def run(task):
-        proc = subprocess.run(cmd, input=pickle.dumps(common + (task,)), env=env,
+        proc = subprocess.run(cmd, input=pickle.dumps(common + (task, df)), env=env,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if proc.returncode != 0:
             raise RuntimeError('make_basis worker for %s failed:\n%s'
-                               % (excited.channel_label(*task),
+                               % (task[0],
                                   proc.stderr.decode(errors='replace')[-2000:]))
         return pickle.loads(proc.stdout)
 
@@ -604,10 +637,10 @@ class _IncoreERI:
         # (ps|rq) as a matrix over (pq),(rs)
         self.exch = numpy.ascontiguousarray(eri.transpose(0, 3, 2, 1)).reshape(nao * nao, nao * nao)
 
-    def same_spin(self, q):
-        '''J[i,j] = (Q_i|Q_j), K[i,j] = exchange, Q_i[p,q] = r_i[p] l_i[q].'''
-        x = q.reshape(q.shape[0], -1)
-        return x.dot(self.coul).dot(x.T), x.dot(self.exch).dot(x.T)
+    def same_spin(self, a, b):
+        '''(A|B) and the exchange sum_{pqrs} A[p,q] B[r,s] (ps|rq).'''
+        a, b = a.ravel(), b.ravel()
+        return float(a.dot(self.coul).dot(b)), float(a.dot(self.exch).dot(b))
 
     def cross(self, pa, pb):
         return float(pa.ravel().dot(self.coul).dot(pb.ravel()))
@@ -619,10 +652,9 @@ class _DirectJK:
     def __init__(self, mol):
         self.mol = mol
 
-    def same_spin(self, q):
-        qt = q.transpose(0, 2, 1)
-        vj, vk = scf.hf.get_jk(self.mol, qt, hermi=0)
-        return (numpy.einsum('ipq,jpq->ij', q, vj), numpy.einsum('ipq,jpq->ij', q, vk))
+    def same_spin(self, a, b):
+        vj, vk = scf.hf.get_jk(self.mol, b.T, hermi=0)
+        return float(numpy.einsum('pq,pq->', a, vj)), float(numpy.einsum('pq,pq->', a, vk))
 
     def cross(self, pa, pb):
         vj = scf.hf.get_jk(self.mol, pb.T, hermi=0, with_k=False)[0]
@@ -640,11 +672,53 @@ def _spin_terms(cl, cr, s1e, eri):
     p = (r * w1).dot(l.T)
     e2 = 0.
     if n > 1:
-        w2 = phase * transition.cofactor_weights(sigma, 2)
-        q = numpy.einsum('pi,qi->ipq', r, l)
-        j, k = eri.same_spin(q)
-        e2 = .5 * float(numpy.sum(w2 * (j - k)))
+        e2 = phase * _same_spin_energy(sigma, l, r, eri)
     return phase * float(numpy.prod(sigma)), p, e2
+
+
+def _same_spin_energy(sigma, l, r, eri, small=1e-3):
+    '''1/2 sum_{i != j} w_ij [(Q_i|Q_j) - (Q_i|Q_j)_x], Q_i = r_i l_i^T and
+    w_ij = prod_{k != i,j} sigma_k (generalized Slater-Condon rules).
+
+    For the singular values in K (sigma >= small) the weights factorize,
+    w_ij = prod_Z * prod_K / (sigma_i sigma_j), and the i = j terms vanish
+    (Coulomb = exchange for a rank-one Q_i), so that the K-K part is one
+    Coulomb and one exchange contraction of M = sum_{i in K} Q_i / sigma_i.
+    The few small singular values Z (zero for orthogonal determinants) enter
+    through the K-Z and Z-Z pairs, without dividing by them.  Cost: 1 + |Z| +
+    |Z|(|Z|-1)/2 contractions instead of n.
+    '''
+    zset = numpy.flatnonzero(abs(sigma) < small)
+    kset = numpy.flatnonzero(abs(sigma) >= small)
+    p_k = float(numpy.prod(sigma[kset]))
+
+    def p_z(*skip):
+        return float(numpy.prod([sigma[z] for z in zset if z not in skip]))
+
+    def q(i):
+        return numpy.outer(r[:, i], l[:, i])
+
+    e = 0.
+    if len(kset) > 1:
+        m = (r[:, kset] / sigma[kset]).dot(l[:, kset].T)
+        f = p_z() * p_k
+        if f != 0.:
+            j, k = eri.same_spin(m, m)
+            e += .5 * f * (j - k)
+    if len(zset) and len(kset):
+        m = (r[:, kset] / sigma[kset]).dot(l[:, kset].T)
+        for z in zset:
+            f = p_z(z) * p_k
+            if f != 0.:
+                j, k = eri.same_spin(q(z), m)
+                e += f * (j - k)
+    for a, z1 in enumerate(zset):
+        for z2 in zset[a + 1:]:
+            f = p_z(z1, z2) * p_k
+            if f != 0.:
+                j, k = eri.same_spin(q(z1), q(z2))
+                e += f * (j - k)
+    return e
 
 
 def _pair(left, right, s1e, hcore, eri, r, e_nuc, dip_nuc, ms, nbeta):

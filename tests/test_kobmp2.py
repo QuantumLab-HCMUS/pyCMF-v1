@@ -579,3 +579,16 @@ def test_little_group_ewald():
     mf = krhf(cell, [2, 2, 2], exxdiv='ewald')
     e = [run(mf, max_cycle=3, little_group=flag).e_tot for flag in (True, False)]
     assert abs(e[0] - e[1]) < 1e-11
+
+
+def test_self_energy_needs_a_gap(c112):
+    '''A reference without a gap (here: shifted orbital energies) is refused
+    before any integrals are built, instead of failing inside the spline.'''
+    mp = KOBMP2(c112).init_from_scf()
+    nocc = [int((o > 0).sum()) for o in mp.mo_occ]
+    e = [numpy.array(x, copy=True) for x in mp.mo_energy]
+    top = max(x[:n].max() for x, n in zip(e, nocc))
+    for x, n in zip(e, nocc):
+        x[n:] = numpy.minimum(x[n:], top - 0.01)
+    with pytest.raises(ValueError, match='no gap'):
+        mp.self_energy(nvir=2, mo_energy=e)

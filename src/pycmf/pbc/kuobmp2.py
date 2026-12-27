@@ -13,10 +13,14 @@
 # limitations under the License.
 
 '''
-OBMP2 with k-point sampling, unrestricted reference.  EXPERIMENTAL.
+OBMP2 with k-point sampling, unrestricted reference: the four-index code of
+version 0.2.  DEPRECATED.
 
-Under development: for a closed-shell cell the total energy does not yet
-reproduce KOBMP2 (see docs/status.md).
+Use :class:`pycmf.pbc.kuobmp2_df.KUOBMP2`, exported as
+``pycmf.pbc.KUOBMP2``.  This class is kept for comparison with old results
+as ``pycmf.pbc.kuobmp2.KUOBMP2`` and ``pycmf.pbc.KUOBMP2_v02``.  For a
+closed-shell cell its total energy does not reproduce KOBMP2, and its IP/EA
+analysis uses fixed band indices (see docs/status.md).
 '''
 
 
@@ -1625,7 +1629,14 @@ def get_frozen_mask(mp):
 
 
 class KUOBMP2(lib.StreamObject):
+    '''Unrestricted k-point OBMP2 of version 0.2 (four-index).  DEPRECATED:
+    use :class:`pycmf.pbc.kuobmp2_df.KUOBMP2` (``pycmf.pbc.KUOBMP2``).'''
+
     def __init__(self, mf, frozen=0, mo_coeff=None, mo_occ=None):
+        import warnings
+        warnings.warn('pycmf.pbc.kuobmp2.KUOBMP2 (KUOBMP2_v02) is the deprecated four-index '
+                      'code of version 0.2; use pycmf.pbc.KUOBMP2 (pycmf.pbc.kuobmp2_df).',
+                      DeprecationWarning, stacklevel=2)
 
         if mo_coeff is None:
             mo_coeff = mf.mo_coeff

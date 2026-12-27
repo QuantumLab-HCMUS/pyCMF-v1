@@ -113,6 +113,11 @@ def kernel(mp, mo_energy, mo_coeff, nocc, verbose=None):
     e_tot = 0.
     im = None
     for cycle in range(mp.max_cycle):
+        if im is not None:
+            # the amplitudes of the previous cycle are not needed any more;
+            # dropping them before the build lowers the peak memory by one
+            # set of amplitudes
+            im.blocks = None
         im = mp.build(mo_energy, mo_coeff, nocc)
         e_last, e_tot = e_tot, im.e_tot
         de = e_tot - e_last
@@ -149,5 +154,9 @@ def kernel(mp, mo_energy, mo_coeff, nocc, verbose=None):
             mo_energy[s], mo_coeff[s] = occupation.select(
                 mo_energy[s], mo_coeff[s], nocc[s], scheme, ref_occ[s], s1e[s])
 
+    finish = getattr(mp, '_fno_finish', None)
+    if finish is not None:
+        im = finish(mo_energy, mo_coeff, nocc, im)
+        e_tot = im.e_tot
     log.timer(mp.__class__.__name__, *cput0)
     return converged, e_tot, mo_energy, mo_coeff, im

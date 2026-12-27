@@ -95,6 +95,13 @@ class IncoreInts(_IntsBase):
     def ovov(self, x, y):
         return self._e2(x, y, 0, self.nocc[y], self.nocc[y], self.nmo[y])
 
+    def full(self, x, y):
+        '''All MO integrals (pq|rs), p, q of channel x and r, s of channel y
+        (only for the W term, :mod:`pycmf.mol.bch_w`).'''
+        cx, cy = self.mo_coeff[x], self.mo_coeff[y]
+        eri = ao2mo.incore.general(self._eri, (cx, cx, cy, cy), compact=False)
+        return eri.reshape(self.nmo[x], self.nmo[x], self.nmo[y], self.nmo[y])
+
     def first_order(self, tbar, weight=1.):
         '''Amplitude-linear two-electron terms.
 
@@ -157,11 +164,35 @@ class DFInts(_IntsBase):
             p0 = p1
         return self
 
+    def rotate_virtuals(self, mo_coeff, rot):
+        '''New orbitals that differ from the current ones by a rotation
+        ``rot[s]`` (v, v) of the virtual orbitals: B^Q_ia is rotated instead
+        of transformed again from the AO basis.'''
+        for s, r in enumerate(rot):
+            o, n = self.nocc[s], self.nmo[s]
+            if o == 0 or o == n:
+                continue
+            b = self._bov_arr[s]
+            self._bov_arr[s] = lib.dot(b.reshape(-1, n - o), r).reshape(b.shape)
+        self._set_orbitals(mo_coeff, self.nocc)
+        return self
+
     def _bov(self, s):
         return self._bov_arr[s]
 
     def ovov(self, x, y):
         return lib.dot(self._bov(x).T, self._bov(y)).reshape(self._shape_ovov(x, y))
+
+    def full(self, x, y):
+        '''All MO integrals (pq|rs), see :meth:`IncoreInts.full`.'''
+        nx, ny = self.nmo[x], self.nmo[y]
+        out = numpy.zeros((nx * nx, ny * ny))
+        for eri1 in self.with_df.loop():
+            bx = _ao2mo.nr_e2(eri1, self.mo_coeff[x], (0, nx, 0, nx), aosym='s2')
+            by = bx if x == y else _ao2mo.nr_e2(eri1, self.mo_coeff[y], (0, ny, 0, ny),
+                                                aosym='s2')
+            lib.dot(bx.T, by, 1, out, 1)
+        return out.reshape(nx, nx, ny, ny)
 
     def first_order(self, tbar, weight=1.):
         ms = []
@@ -176,43 +207,64 @@ class DFInts(_IntsBase):
             ms.append(m)
         return self.first_order_from_m(ms, weight)
 
-    def first_order_from_m(self, ms, weight=1.):
+    def first_order_from_m(self, ms, weight=1., ncore=None, nva=None):
         '''``first_order`` from m^Q_kl = sum_{x,ia} B^Q_ia tbar[ia,kl], given as
         one (naux, o*v) array (or None) per spin channel y.  Used by the
         Laplace path (:mod:`pycmf.mol.laplace`), which builds m without the
-        amplitudes.'''
+        amplitudes.
+
+        With ``ncore`` and ``nva`` (per channel), m holds only the active
+        occupied orbitals k >= ncore and the first nva virtual orbitals l
+        (naux, (o - ncore) * nva), and the work scales with the active
+        dimensions.'''
         c0 = 0.
         c1 = [numpy.zeros((n, n)) for n in self.nmo]
+        # c1[p,k] += 2 sum_Ql B^Q_pl m^Q_kl and c1[p,l] -= 2 sum_Qk B^Q_kp m^Q_kl
+        # through the AO basis: with X^Q = [C_v m^Q.T | -C_o m^Q] (nao, n),
+        # c1 += 2 C^T sum_Q L^Q X^Q, one GEMM per chunk of L; all spin
+        # channels in one pass over the AO three-index tensor
+        work = []
+        nao = self.mo_coeff[0].shape[0]
         for y, m in enumerate(ms):
             if m is None:
                 continue
-            no, nv = self.nocc[y], self.nmo[y] - self.nocc[y]
-            c0 -= weight * numpy.dot(self._bov(y).ravel(), m.ravel())
-            # c1[p,k] += 2 sum_Ql B^Q_pl m^Q_kl and c1[p,l] -= 2 sum_Qk B^Q_kp m^Q_kl
-            # through the AO basis: with X^Q = [C_v m^Q.T | -C_o m^Q] (nao, n),
-            # c1 += 2 C^T sum_Q L^Q X^Q, one GEMM per chunk of L
-            m = m.reshape(-1, no, nv)
+            k0 = 0 if ncore is None else ncore[y]
+            nmo_v = self.nmo[y] - self.nocc[y]
+            no = self.nocc[y] - k0
+            nv = nmo_v if nva is None else nva[y]
+            bov = self._bov(y)
+            if k0 or nv != nmo_v:
+                bov = bov.reshape(-1, self.nocc[y], nmo_v)[:, k0:, :nv]
+            c0 -= weight * numpy.dot(bov.ravel(), m.ravel())
             c = self.mo_coeff[y]
-            nao = c.shape[0]
-            cv = numpy.ascontiguousarray(c[:, no:])
-            co = numpy.ascontiguousarray(c[:, :no])
-            y_occ = numpy.zeros((nao, no))
-            y_vir = numpy.zeros((nao, nv))
-            mem = max(200., self.max_memory - lib.current_memory()[0]) * .5e6 / 8
-            blksize = max(1, min(m.shape[0], int(mem / (2 * nao * nao + nao * (no + nv)))))
-            p0 = 0
-            for eri1 in self.with_df.loop(blksize):
-                p1 = p0 + eri1.shape[0]
-                nq = p1 - p0
-                low = lib.unpack_tril(eri1).reshape(nq * nao, nao)
+            n0 = self.nocc[y]
+            work.append((y, k0, n0, no, nv, m.reshape(-1, no, nv),
+                         numpy.ascontiguousarray(c[:, n0:n0 + nv]),
+                         numpy.ascontiguousarray(c[:, k0:n0]),
+                         numpy.zeros((nao, no)), numpy.zeros((nao, nv))))
+        if not work:
+            return c0, c1
+        naux = work[0][5].shape[0]
+        mem = max(200., self.max_memory - lib.current_memory()[0]) * .5e6 / 8
+        nx = max(w[3] + w[4] for w in work)
+        blksize = max(1, min(naux, int(mem / (2 * nao * nao + nao * nx))))
+        p0 = 0
+        for eri1 in self.with_df.loop(blksize):
+            p1 = p0 + eri1.shape[0]
+            nq = p1 - p0
+            low = lib.unpack_tril(eri1).reshape(nq * nao, nao)
+            for y, k0, n0, no, nv, m, cv, co, y_occ, y_vir in work:
                 x = numpy.matmul(cv, m[p0:p1].transpose(0, 2, 1))     # (nq, nao, no)
                 lib.dot(low.T, x.reshape(nq * nao, no), 1, y_occ, 1)
                 x = numpy.matmul(co, m[p0:p1])                        # (nq, nao, nv)
                 lib.dot(low.T, x.reshape(nq * nao, nv), -1, y_vir, 1)
-                low = x = None
-                p0 = p1
-            y_ao = numpy.hstack((y_occ, y_vir))
-            c1[y] += 2 * lib.dot(c.T, y_ao)
+                x = None
+            low = None
+            p0 = p1
+        for y, k0, n0, no, nv, m, cv, co, y_occ, y_vir in work:
+            c = self.mo_coeff[y]
+            c1[y][:, k0:n0] += 2 * lib.dot(c.T, y_occ)
+            c1[y][:, n0:n0 + nv] += 2 * lib.dot(c.T, y_vir)
         return c0, c1
 
 

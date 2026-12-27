@@ -1,0 +1,16 @@
+\begin{table}[H]\centering\small
+\caption{Kiểm chứng engine Wick với oracle FCI: sai số tuyệt đối lớn nhất trên \emph{mọi} phần tử của các khối $PP$, $PQ$, $QP$, $QQ$ (đơn vị nguyên tử). Vòng tròn: tỉ lệ cặp $I<J$ có giá trị kỳ dị $<10^{-2}$ của $M$ ở ít nhất một spin (tính bằng thác triển giải tích). Thời gian: dựng ma trận $2N\times2N$ (mọi khối), 1 luồng trên máy dùng chung, phụ thuộc tải máy. OB và HF có thêm khối biên độ cùng spin nên chậm hơn O2B.}
+\label{tab:val}
+\begin{tabular}{llrrrrrr}
+\toprule
+Hệ & Orbital & $N$ & vòng tròn & $\max|\Delta S|$ & $\max|\Delta H|$ & $\max|\Delta\mu|$ & phút\\
+\midrule
+BH/cc-pVDZ & O2B & 55 & 94\% & 1e-14 & 8e-12 & 1e-13 & 7\\
+BH/cc-pVDZ & OB & 53 & 94\% & 8e-14 & 2e-11 & 1e-11 & 30\\
+BH/cc-pVDZ & HF & 51 & 92\% & 6e-13 & 1e-11 & 1e-12 & 27\\
+H$_2$O/6-31G & O2B & 11 & 98\% & 5e-15 & 4e-13 & 1e-14 & 0\\
+H$_2$O/6-31G & OB & 11 & 98\% & 5e-15 & 3e-13 & 9e-15 & 1\\
+H$_2$O/6-31G & HF & 9 & 100\% & 4e-15 & 2e-13 & 1e-14 & 0\\
+\bottomrule
+\end{tabular}
+\end{table}

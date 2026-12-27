@@ -8,20 +8,30 @@ with respect to 0.2.
 
 | Method | Module | Checked against | Open points |
 | --- | --- | --- | --- |
-| OBMP2 (R, U; exact and DF integrals) | `mol/obmp2.py` | MP2 at the first cycle (also frozen-core MP2 with `frozen=n`); 0.2 energies to 1e-10 Ha; Γ-point KOBMP2 (also frozen core) | no analytic gradients |
+| OBMP2 (R, U; exact and DF integrals) | `mol/obmp2.py` | MP2 at the first cycle (also frozen-core MP2 with `frozen=n`); 0.2 energies to 1e-10 Ha; Γ-point KOBMP2 (also frozen core) | analytic nuclear gradient (R/U, DF correlation part, also O2BMP2/OBDH/O2BDH): finite differences to 1e-9 Eh/Bohr, also with frozen core; no FNO or Laplace path in the gradient |
 | O2BMP2 | `mol/obmp2.py` | 0.2 energies (amplitude scaling) | default: amplitude path; `laplace=True` (opt-in, experimental, DF only): O(N⁴) Laplace-DF correlation potential in the self-consistent loop; prefactor 4 n_q² N_aux², 2.7 times slower than the amplitudes for 12 waters/cc-pVDZ (1.8 times with `laplace_naf=1e-5`; see `mol/laplace.py`); no recommended `c_os` |
 | state-specific (MOM, IMOM) | `core/occupation.py` | 0.2 energies | open-shell singlets are spin-mixed determinants |
 | OBDF | `downfold/obdf.py` | FCI and OBMP2 limits; 0.2 energies | FCIDUMP for restricted references only |
 | OBDH, O2BDH | `mol/obdh.py` | OBMP2 and hybrid-DFT limits; 0.2 energies | parameters of the published double hybrids, not re-optimised; no published benchmark |
 | OO-DH (orbital-optimized double hybrid) | `mol/oodh.py` | orbital gradient = finite differences (1e-8); ORCA 4.1 OO-RI-MP2 (6e-8 Eh) and OO-RI-B2PLYP for H₂O and NH₂ (orbital-optimization lowering to 1e-8 Eh); hybrid-DFT limit; relaxed dipole = finite field | **experimental**: unrestricted only, four-index blocks in memory (no batching), no analytic nuclear gradients, no frozen core; `laplace=True` (opt-in; DF, `c_ss=0`): O(n_q N_aux² o v) without amplitudes, 5 times faster than the amplitudes for 12 waters/cc-pVDZ |
 | RO-OBMP2 | `mol/roobmp2.py` | 0.2 energies to 1e-10 Ha | **experimental**: no formal derivation, no DIIS, no benchmark |
+| RO / ES-RO / ROSS analytic gradients | `grad/roexcited.py` | central finite differences 1e-9-1e-8 Eh/Bohr (OB, O2B; DH on a fixed grid); ROHF limit = PySCF (5e-9) | **experimental**: DF, all electrons; no frozen core, freeze_pairs/freeze_virt, Laplace or DFT grid response; ROSS needs `pq_condition='fbar'` unless symmetry forbids p-q mixing; GMRES can fail for near-degenerate pi pairs (start from a bent geometry) |
+| THC-Laplace (`laplace='thc'`) | `mol/thc_laplace.py` | equal to DF-Laplace with the THC-represented tensor (tests); excitation energies within 0.003 eV of the amplitudes at c = 6 | **experimental**: O2BMP2 (c_ss = 0) only, no special pairs (core holes), no gradient; the THC build (`thc.py`) dominates small systems |
 | RO-O2BMP2 | `mol/roobmp2.py` (`ROO2BMP2`) | closed-shell limit = O2BMP2 (1e-11 Ha, BCH 1 and 2, with frozen core); ⟨S²⟩ = S(S+1); open-shell energies are regression values of this implementation | **experimental**: open shells not checked against an independent code |
 | embedding + concentric localization | `embed/` | 0.2 energies to 1e-10 Ha; whole system = high-level method; DFT-in-DFT = Kohn–Sham | **experimental**: unrestricted formulation only; no published benchmark |
 | k-point OBMP2 and O2BMP2 (closed shell) | `pbc/kobmp2.py`, `kbch.py`, `kintegrals.py`, `ksymm.py` | previous four-index implementation, cycle by cycle, to 1e-10 Ha; KMP2 at the first cycle; molecular code at the Γ point | **experimental**: rewritten (see [kpoints.md](kpoints.md)), no published benchmark yet |
-| k-point OBMP2 (unrestricted) | `pbc/kuobmp2.py` | — | **experimental**: known inconsistency, see below |
+| k-point OBMP2 (unrestricted, DF) | `pbc/kuobmp2_df.py`, `kubch.py`, `kuipea.py` | closed shell: KOBMP2 to 1e-12 Ha (BCH 1 and 2, SCS/SOS, k-point symmetry), bands and IPEA corrections to 1e-11 Ha; open shell (H₂+H chain, 2α/1β per cell): 3×1×1 k-mesh = Γ point of the supercell (correlation energy per cell 1e-11 Ha, total 2e-9 Ha from the HF density fitting), molecular UOBMP2 at the Γ point with the same integrals (1e-12 Ha), α↔β swap (1e-15) | **experimental**: exported as `pycmf.pbc.KUOBMP2`; no published benchmark; HF exchange not taken from the integral pass |
+| k-point OBMP2 (unrestricted, 0.2 code) | `pbc/kuobmp2.py` | — | **deprecated** (`pycmf.pbc.KUOBMP2_v02`, DeprecationWarning): known inconsistency, see below |
 | transition dipole between two state-specific determinants | `properties/transition.py`, `mol/excited.py` | full-CI expansion of the two determinants (Löwdin pair, 1e-9); unrelaxed single excitation = −⟨i\|r\|a⟩; OB-O2B-simple scripts with the 0.2 library (H₂O/cc-pVDZ, 1e-7) | **experimental**: determinant-level moment, no correlated transition density; `singlet=True` is the √2 approximation |
 | NOCI of state-specific OBMP2/O2BMP2 determinants | `mol/noci.py` | S, H, dipole, S² against full CI (1e-9), also with a singular orbital overlap; OB-O2B-simple scripts with the 0.2 library (matrices 1e-13, bare NOCI energies 1e-7) | **experimental**: the effective Hamiltonians are model choices, see known issue 8 |
 | Ziegler sum rule for open-shell singlets | `mol/excited.py` (`mom_triplet`, `ziegler`) | H₂O, CH₂, BH/6-31G against spin- and symmetry-resolved full CI: 14 states, mean absolute error 0.19 eV with UOBMP2; an independent script with symmetry-adapted orbitals to 1e-4 eV | **experimental**: energies only; one channel per state; too low by 0.16–0.36 eV when the ground state has static correlation (CH₂, BH) |
+| SGM solver (`solver='sgm'`) | `core/sgm.py` | same solutions as DIIS to 1e-11 Ha (R/U OBMP2, OBDH; valence, Rydberg, O1s-hole determinants of H2O) | **experimental**: J v by finite differences (one build per Krylov vector), 2-3x DIIS time; real orbitals; not for RO-OBMP2, ES-RO/ROSS (own loops) or FNO; needs a start near the solution (it can wander from a far start: H2S 1A2, see CHANGELOG) |
+| state-specific PCM | `mol/solvation.py` | HF and hybrid limits = PySCF RHF/RKS-PCM (1e-14 Ha); v_sol = dE/dgamma (FD); non-equilibrium identities | **experimental**: reaction field of the determinant density only (no amplitude/relaxed density); no benchmark against experiment |
+| Laplace split for non-Aufbau determinants | `mol/laplace.py` (`laplace_split`) | amplitude path to 2e-10 Ha (O1s hole, HOMO->LUMO; BCH 1/2, NAF, frozen core) | unrestricted only; OO-DH Laplace (`os_lagrangian`) not split |
+| OBMP2+W, OBLCCD (`c_w`, `amplitudes='lccd'`) | `mol/bch_w.py`, `bch_wthc.py`, `lccd.py` | see CHANGELOG | **experimental**: unpublished, no benchmark; OBMP2 only |
+| IP in the 1h + 2h1p space | `mol/ip.py` | see CHANGELOG | **experimental**: unpublished, no benchmark |
+| NOCI of first-order correlated states | `mol/noci_pt/` | matrix elements against FCI-space references | **experimental**: unpublished, research code |
+| electronic g-tensor, CP-OBMP2 | `properties/gtensor.py`, `cpobmp2.py` | UHF: ORCA 4.1 (2 ppm); HF-limit interchange theorem; CP-ROHF = complex ROHF finite field | **experimental**: level (B) only (no response of the correlation potential or amplitudes) |
 | k-point OBDF | `pbc/kobdf.py` | four-index KROBDF of the group (branch `thai`, 67a4494) to 1e-8 Ha; molecular OBDF at the Γ point; complete and empty active space; sum rule | **experimental**: rewritten on the integrals of KOBMP2 (see [kpoints.md](kpoints.md)); closed shell; the Wannier90, band and DOS tools of the branch are not ported |
 
 "0.2 energies" means total energies of the previous implementation
@@ -31,7 +41,13 @@ numbers has been re-run with this version yet.
 
 ## Known issues
 
-1. **KUOBMP2 does not reproduce KOBMP2 for a closed-shell cell.** For
+Issues 1–3 concern the deprecated four-index code `pbc/kuobmp2.py`
+(`pycmf.pbc.KUOBMP2_v02`). The density-fitted rewrite, now exported as
+`pycmf.pbc.KUOBMP2` (BCH order 2 by default, SCS, k-point
+symmetry, IPEA corrections) does not have them: it reproduces KOBMP2 for
+closed shells to 1e-12 Ha and has no fixed band indices.
+
+1. **KUOBMP2_v02 does not reproduce KOBMP2 for a closed-shell cell.** For
    diamond (gth-szv, two k-points) KOBMP2 gives −10.6408 Ha and KUOBMP2
    −8.6381 Ha from the same Hartree–Fock energy (−10.5311 Ha). The moved
    code reproduces the 0.2 numbers exactly, so the discrepancy is in the
@@ -41,9 +57,9 @@ numbers has been re-run with this version yet.
    fewer than three occupied or two virtual bands per k-point raise
    `IndexError`. `KOBMP2` no longer has this code: it reports the band edges
    of the correlated Fock matrix (`ip_koopmans`, `ea_koopmans`, `band_gap`).
-3. **KUOBMP2 is still the four-index code of 0.2.** It has the cost
+3. **KUOBMP2_v02 is the four-index code of 0.2.** It has the cost
    problems that `KOBMP2` had (see [kpoints.md](kpoints.md)) and should be
-   rebuilt on `pbc/kbch.py`.
+   rebuilt on `pbc/kbch.py` (done: `pycmf.pbc.KUOBMP2`).
 4. **Embedding functional: the two levels are separate.** In 0.2 the
    functional of the environment (`xc_env`) was also used as the Kohn–Sham
    part of the embedded "OBDH", so `xc_env='pbe'` meant PBE plus `a_c` times

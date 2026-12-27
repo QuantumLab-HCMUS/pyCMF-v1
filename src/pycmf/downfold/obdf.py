@@ -140,6 +140,8 @@ class OBDF(lib.StreamObject):
         log = logger.new_logger(self)
         cput0 = (logger.process_clock(), logger.perf_counter())
         mp = self.mp
+        if mp._uses_w():
+            raise NotImplementedError('OBDF has no W term: use a plain OBMP2 object.')
         hf = mp.get_hf()
         mo_energy, mo_coeff, nocc = mp._channels()
         nchan = len(nocc)
@@ -158,20 +160,35 @@ class OBDF(lib.StreamObject):
         # the converged orbitals are used, but this one build is done with them
         laplace, mp.laplace = mp.laplace, False
         try:
-            im = mp.build(mo_energy, mo_coeff, nocc)
+            if not laplace and mp._active_path(nocc):
+                # active-space amplitudes (frozen natural virtuals): the build
+                # keeps the active virtuals unrotated and returns v[T_act]
+                mp._split_cas = act
+                try:
+                    im = mp.build(mo_energy, mo_coeff, nocc)
+                finally:
+                    mp._split_cas = None
+                (v_act, c0_act), mp._split = mp._split, None
+            else:
+                im = mp.build(mo_energy, mo_coeff, nocc)
+                v_act = None
         finally:
             mp.laplace = laplace
-        occ_act, vir_act = [], []
-        for s in range(nchan):
-            mask = numpy.zeros(mo_coeff[s].shape[1], dtype=bool)
-            mask[act[s]] = True
-            occ_act.append(mask[:nocc[s]])
-            vir_act.append(mask[nocc[s]:])
-        blocks_act = amplitudes.restrict_to_active(im.blocks, occ_act, vir_act)
-        v_act, c0_act, _ = bch.correlation_potential(
-            mp.ao2mo(), blocks_act, im.fock_hf, nocc, mp.bch_order, weight=mp._occ)
+        if v_act is None:
+            v_act, c0_act = self._active_potential(im, act, nocc, mo_coeff)
+        if v_act is None:
+            occ_act, vir_act = [], []
+            for s in range(nchan):
+                mask = numpy.zeros(mo_coeff[s].shape[1], dtype=bool)
+                mask[act[s]] = True
+                occ_act.append(mask[:nocc[s]])
+                vir_act.append(mask[nocc[s]:])
+            blocks_act = amplitudes.restrict_to_active(im.blocks, occ_act, vir_act)
+            v_act, c0_act, _ = bch.correlation_potential(
+                mp.ao2mo(), blocks_act, im.fock_hf, nocc, mp.bch_order, weight=mp._occ)
+            blocks_act = None
         v_ext = [v - va for v, va in zip(im.v, v_act)]
-        blocks_act = im.blocks = None
+        im.blocks = None
 
         # mean field of the core electrons
         h1e = hf.get_hcore()
@@ -179,7 +196,8 @@ class OBDF(lib.StreamObject):
                             for c, idx in zip(mo_coeff, core)])
         vhf_core = hf.get_veff(self.mol, dm_core)
         e_core = hf.energy_elec(dm_core, h1e, vhf_core)[0] + hf.energy_nuc()
-        e_core += im.c0 - c0_act
+        # the frozen-virtual energy (FNO) belongs to the external space
+        e_core += im.c0 - c0_act + getattr(im, 'e_fno', 0.)
         e_core += mp._occ * sum(v[idx, idx].sum() for v, idx in zip(v_ext, core))
 
         fock_core = mp._unpack(h1e + vhf_core)
@@ -198,6 +216,34 @@ class OBDF(lib.StreamObject):
         log.timer('OBDF Hamiltonian', *cput0)
         return self
 
+    def _active_potential(self, im, act, nocc, mo_coeff):
+        '''v[T_act] from the amplitudes sliced to the active orbitals, when
+        these are the highest occupied and the lowest virtual orbitals of
+        every channel (the default active space): the cost is that of the
+        active amplitudes, not a second full-space potential.  Returns
+        (None, None) for other active spaces.'''
+        mp = self.mp
+        ncore_a, nva = [], []
+        for a, n, c in zip(act, nocc, mo_coeff):
+            no = int(numpy.count_nonzero(a < n))
+            nv = len(a) - no
+            if not numpy.array_equal(numpy.sort(a), numpy.arange(n - no, n + nv)):
+                return None, None
+            ncore_a.append(n - no)
+            nva.append(nv)
+        from pycmf.mol import active
+        blocks = []
+        for b in im.blocks:
+            x, y, t, same_spin = b[0], b[1], b[2], b[3]
+            if t.shape[0] != nocc[x] or t.shape[2] != nocc[y]:
+                return None, None
+            blocks.append((x, y, numpy.ascontiguousarray(
+                t[ncore_a[x]:, :nva[x], ncore_a[y]:, :nva[y]]), same_spin))
+        v_act, c0_act, _ = active.correlation_potential(
+            mp.ao2mo(), blocks, im.fock_hf, nocc, ncore_a, nva, mp.bch_order,
+            weight=mp._occ)
+        return v_act, c0_act
+
     def _ao2mo(self, mo_act):
         mp = self.mp
         if mp.with_df is not None:
@@ -211,6 +257,9 @@ class OBDF(lib.StreamObject):
             def trans(*mos):
                 return ao2mo.general(eri, mos, compact=False)
         n = self.ncas
+        if n == 0:
+            z = numpy.zeros((0, 0, 0, 0))
+            return z if len(mo_act) == 1 else (z, z, z)
         if len(mo_act) == 1:
             c = mo_act[0]
             return trans(c, c, c, c).reshape(n, n, n, n)

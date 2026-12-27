@@ -98,7 +98,8 @@ def make_blocks(ints, mo_energy, nocc, c_os=1., c_ss=1., shift=0.):
             if c_ss != 0:
                 # t_ss = (c_ss / c_os) t_os: recorded so that the restricted
                 # same- and opposite-spin blocks are contracted in one pass
-                blocks.append(Block(0, 0, t * c_ss, True, scale_of=(t_os, c_ss / c_os)))
+                t_ss = t_os if c_ss == c_os else t * c_ss
+                blocks.append(Block(0, 0, t_ss, True, scale_of=(t_os, c_ss / c_os)))
             blocks.append(Block(0, 0, t_os, False))
         else:
             blocks.append(Block(0, 0, t * c_ss, True))

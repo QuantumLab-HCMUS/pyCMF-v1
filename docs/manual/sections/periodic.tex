@@ -472,9 +472,30 @@ supercell: 24 orbitals, 24 electrons; E(HF) = -9.34556626, E(CCSD) = -9.39969464
 
 \section{Unrestricted k-point OBMP2: KUOBMP2}
 
-\code{KUOBMP2} is the four-index code of version 0.2, moved into the package
-largely unchanged; its interface is that of version 0.2 (\code{thresh},
-\code{niter}, \code{shift}). For a closed-shell cell it does not reproduce
-KOBMP2 (see Section~\ref{sec:known-issues}), it has the cost problems of the
-old code, and its ionization analysis uses hard-coded band indices. It should
-be used only for comparison with old results.
+\code{pycmf.pbc.KUOBMP2} is the density-fitted code of
+\code{pycmf.pbc.kuobmp2\_df}. It has the interface and the
+options of \code{KOBMP2} (\code{bch\_order} 1 or 2, \code{c\_os},
+\code{c\_ss}, \code{frozen}, \code{kpt\_symmetry}, \code{little\_group}) and
+the second-order IP/EA corrections \code{ipea()} and \code{self\_energy()}
+per spin channel (\code{pycmf.pbc.kuipea}). The potential of each spin is
+accumulated with the kernel of \code{kbch.py} from the same-spin and the
+opposite-spin amplitude blocks; for a closed-shell cell it reproduces
+\code{KOBMP2} to $10^{-12}$~Hartree, and at the $\Gamma$ point the molecular
+\code{UOBMP2} with the same integrals.
+
+\begin{lstlisting}[style=python]
+from pycmf.pbc import KUOBMP2
+mf = scf.KUHF(cell, cell.make_kpts([2, 2, 2])).density_fit().run()
+mp = KUOBMP2(mf).run()                    # bch_order=2, c_os=c_ss=1
+mp.band_gap()                             # eigenvalues of the correlated Fock matrices
+mp.ipea(nvir=2)                           # IPEA gap; mp.ip, mp.ea per spin and k-point
+\end{lstlisting}
+
+The four-index code of version 0.2 is kept, deprecated, as
+\code{pycmf.pbc.KUOBMP2\_v02} (\code{pycmf.pbc.kuobmp2.KUOBMP2}), with its
+old interface (\code{thresh}, \code{niter}, \code{shift}; \code{kernel()}
+returning \code{(ene\_tot, mo\_ea, mo\_eb, IPa, EAa, IPb, EAb)}). For a
+closed-shell cell it does not reproduce KOBMP2 (see
+Section~\ref{sec:known-issues}), it has the cost problems of the old code,
+and its ionization analysis uses hard-coded band indices. Use it only for
+comparison with old results.

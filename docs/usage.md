@@ -26,6 +26,7 @@ afterwards. A ROHF reference is converted to UHF form.
 | `conv_tol_grad` | `sqrt(conv_tol)` | threshold on the norm of $\bar f_{ia}$ |
 | `max_cycle` | `100` | `max_cycle=1` from HF orbitals gives conventional MP2 |
 | `bch_order` | `2` | `1` for the half-weighted first commutator |
+| `c_w` | `0` | weight of $\tfrac12[[\hat W,\hat A],\hat A]_1$; `1` is OBMP2+W (experimental, see below) |
 | `c_os`, `c_ss` | `1, 1` | scaling of opposite-spin / same-spin amplitudes |
 | `level_shift` | `0` | added to the energy gap in the denominators |
 | `occupation` | `'aufbau'` | `'mom'` or `'imom'` for state-specific calculations |
@@ -102,6 +103,27 @@ are reordered occupied-first internally. At `verbose >= 5` the number of
 electrons that left the reference occupied space is printed every cycle, which
 shows a collapse to another state.
 
+Experimental helpers for excited states (see [status.md](status.md)):
+
+```python
+ex = pycmf.O2BMP2(mf_ex, c_os=1.2).set(solver='sgm').run()     # Newton-Krylov on |R|^2
+ex = pycmf.O2BMP2(mf_ex, c_os=1.2, occupation='imom').density_fit()
+ex.laplace = True                       # core holes too: explicit split of the special pairs
+
+from pycmf.mol import solvation
+sol = solvation.SSPCM(mol, method='IEF-PCM', solvent='water')
+gs = pycmf.O2BMP2(mf_gs, c_os=1.2); gs.with_solvent = sol; gs.run()       # equilibrium
+ex = pycmf.O2BMP2(mf_ex, c_os=1.2, occupation='imom')
+ex.with_solvent = sol.nonequilibrium(gs.make_rdm1()); ex.run()           # vertical absorption
+omega = ex.e_tot - gs.e_tot
+```
+
+`solver='sgm'` keeps the occupied space of the start and converges to the
+nearest solution; it needs a start close to it and does not correct a wrong
+starting determinant (use it as a finisher, e.g. from the orbitals of a DIIS
+run that stalls). It costs 2-3 times DIIS when DIIS converges. The solvent acts through the determinant
+density; the mean field must be a vacuum one.
+
 ## Downfolding
 
 ```python
@@ -128,6 +150,24 @@ mp.ip_koopmans(); mp.ea_koopmans()
 mp.get_fock(); mp.get_vcorr()                  # correlated Fock matrix, correlation potential (MO)
 ```
 
+## Gradients and geometry optimisation
+
+```python
+mp = pycmf.OBMP2(mf).density_fit().run()       # also O2BMP2, OBDH, O2BDH; R or U
+de = mp.nuc_grad_method().kernel()             # (natm, 3), Eh/Bohr
+from pyscf.geomopt.geometric_solver import optimize
+mol_eq = optimize(mp)                          # needs geomeTRIC (pip install geometric)
+```
+
+OBMP2 is not variational: the gradient is that of the Lagrangian of the conditions
+fbar_pq = 0 (p != q) and fbar_pp = eps_p, with multipliers from one linear (Z-vector)
+equation solved by GMRES.  The correlation part needs density fitting; the mean field
+uses exact integrals.  Not available: frozen core, FNO, `laplace=True`, solvation,
+RO references, range-separated or meta-GGA functionals.  The double hybrids have no
+grid response (as PySCF's default DFT gradient); use a fine grid for tight optimisations.
+The gradient costs about ten times one OBMP2 cycle plus a HF gradient, and needs a few
+full-size amplitude arrays.
+
 ## Experimental methods
 
 ```python
@@ -135,12 +175,39 @@ from pycmf.mol.roobmp2 import ROOBMP2          # ROHF reference
 from pycmf.embed import EmbeddedOBDH, EmbeddedOBMP2
 from pycmf.pbc import KOBMP2, KO2BMP2          # k-point sampling, closed shell
 from pycmf.pbc import KOBDF                    # k-point downfolding
-from pycmf.pbc import KUOBMP2                  # code of version 0.2
+from pycmf.pbc import KUOBMP2                  # k-point sampling, unrestricted: options of KOBMP2,
+                                               # mp.ipea(), mp.band_gap(), mp.self_energy()
+from pycmf.pbc import KUOBMP2_v02              # deprecated four-index code of version 0.2
 from pycmf.properties import transition        # transition dipoles between two states
 from pycmf.mol import excited, noci            # MOM starting points, NOCI
 ```
 
 See [status.md](status.md) before using them.
+
+### OBLCCD and OBMP2+W
+
+```python
+from pycmf.mol.obmp2 import OBLCCD, OBMP2W
+mp = OBLCCD(mf).density_fit().run()   # O(N^5): DF + THC
+e, w = mp.ip_2h1p(nroots=2)           # ionization potentials (Hartree), 1h weights
+mp.dip_moment(correlated=True)        # density with the amplitudes
+mp = OBMP2W(mf).run()                 # first-order amplitudes; first cycle = MP3
+```
+
+Both add the fluctuation potential to the second commutator
+(`docs/theory.md`); OBLCCD also makes the energy stationary in the amplitudes
+and is the recommended variant. For weakly correlated molecules only: the
+amplitude equations become singular when bonds are broken. The energies lie
+about 0.01 mEh above those of OLCCD, because the orbitals satisfy fbar_ia = 0 and
+are not those of OLCCD (`docs/theory.md`). Hydrogen-bond energies are not better than with OBMP2 (errors of
+0.18 and 0.15 kcal/mol for the water and HF dimers, aug-cc-pVDZ). For properties use the correlated
+density: it is the unrelaxed (expectation-value) density, not an energy derivative,
+because the orbital response is missing. Dipoles differ from OLCCD by up to 0.06 D.
+Use `ip_2h1p` rather than `ip_koopmans` for ionization
+potentials. `w_alg='exact'`, or a calculation without density fitting, runs the
+$O(N^6)$ reference code. `c_thc` (points per basis function, default 10) controls
+the THC error, about 0.02 mEh per heavy atom. Restricted and unrestricted references; not available for
+OBDH, OO-DH, RO-OBMP2 and OBDF.
 
 ### Transition dipole moments and NOCI
 

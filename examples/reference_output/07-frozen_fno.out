@@ -1,0 +1,17 @@
+method           setting              E(singlet)       E(triplet)   gap kcal
+OBMP2            all electrons      -39.04409398     -39.06984703     16.160
+OBMP2            frozen core        -39.03113584     -39.05619700     15.726
+OBMP2            fc + FNO 1e-5      -39.03112869     -39.05618736     15.725
+OBMP2            fc + FNO 1e-4      -39.03100796     -39.05608241     15.734
+O2BMP2 c_os=1.2  all electrons      -39.01823010     -39.03791160     12.350
+O2BMP2 c_os=1.2  frozen core        -39.00749586     -39.02662839     12.006
+O2BMP2 c_os=1.2  fc + FNO 1e-5      -39.00754600     -39.02673503     12.041
+O2BMP2 c_os=1.2  fc + FNO 1e-4      -39.00884387     -39.02809825     12.082
+OBDH (B2PLYP)    all electrons      -39.10057424     -39.12256860     13.802
+OBDH (B2PLYP)    frozen core        -39.09703104     -39.11884632     13.689
+OBDH (B2PLYP)    fc + FNO 1e-5      -39.09704156     -39.11886191     13.692
+OBDH (B2PLYP)    fc + FNO 1e-4      -39.09730470     -39.11907420     13.661
+O2BDH c_os=1.2   all electrons      -39.08936758     -39.11112604     13.654
+O2BDH c_os=1.2   frozen core        -39.08653166     -39.10815410     13.568
+O2BDH c_os=1.2   fc + FNO 1e-5      -39.08655909     -39.10820922     13.586
+O2BDH c_os=1.2   fc + FNO 1e-4      -39.08724527     -39.10891030     13.595

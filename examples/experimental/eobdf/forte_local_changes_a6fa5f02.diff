@@ -1,0 +1,67 @@
+diff --git a/forte/forte.cc b/forte/forte.cc
+index f2a93b6f..cf25b4cb 100644
+--- a/forte/forte.cc
++++ b/forte/forte.cc
+@@ -27,7 +27,7 @@
+  */
+ 
+ // #include <fstream>
+-// #include "ambit/tensor.h"
++#include "ambit/tensor.h"
+ // #include "psi4/libpsi4util/process.h"
+ 
+ #include "version.h"
+diff --git a/forte/integrals/active_space_integrals.cc b/forte/integrals/active_space_integrals.cc
+index a6d69891..cd2fbf88 100644
+--- a/forte/integrals/active_space_integrals.cc
++++ b/forte/integrals/active_space_integrals.cc
+@@ -26,6 +26,7 @@
+  * @END LICENSE
+  */
+ 
++#include <algorithm>
+ #include <cmath>
+ 
+ #include "psi4/psi4-dec.h"
+diff --git a/forte/modules/objects_factory_fcidump.py b/forte/modules/objects_factory_fcidump.py
+index cf0f25a4..9c781ac0 100644
+--- a/forte/modules/objects_factory_fcidump.py
++++ b/forte/modules/objects_factory_fcidump.py
+@@ -117,6 +117,9 @@ def _prepare_forte_objects_from_fcidump(data, filename: str = None):
+             print("Use the FCIDUMP_DOCC and FCIDUMP_SOCC options to specify the number of occupied orbitals per irrep.")
+             doccpi = psi4.core.Dimension([0] * nirrep)
+             soccpi = psi4.core.Dimension([0] * nirrep)
++        else:   # local patch: SCFInfo needs Dimension objects, get_int_list returns lists
++            doccpi = psi4.core.Dimension(list(doccpi))
++            soccpi = psi4.core.Dimension(list(soccpi))
+ 
+     if "epsilon" in fcidump:
+         epsilon_a = psi4.core.Vector.from_array(fcidump["epsilon"])
+@@ -153,7 +156,12 @@ def _prepare_forte_objects_from_fcidump(data, filename: str = None):
+     data.scf_info = forte.SCFInfo(nmopi, doccpi, soccpi, 0.0, epsilon_a, epsilon_b, Ca, Cb)
+ 
+     state_info = _make_state_info_from_fcidump(fcidump, options)
+-    data.state_weights_map = {state_info: [1.0]}
++    if len(options.get_list("AVG_STATE")) > 0:
++        # local patch (obdf_strong/es_dsrg.py, 16/12/2026): honour AVG_STATE/AVG_WEIGHT on FCIDUMP integrals
++        # as the psi4 route does; needs NEL and MULTIPLICITY in the input (M_S = lowest for every state)
++        data.state_weights_map = forte.make_state_weights_map(options, data.mo_space_info)
++    else:
++        data.state_weights_map = {state_info: [1.0]}
+     data.psi_wfn = None
+ 
+     return data, fcidump
+diff --git a/forte/mrdsrg-spin-adapted/sadsrg.cc b/forte/mrdsrg-spin-adapted/sadsrg.cc
+index bb48879c..790e582a 100644
+--- a/forte/mrdsrg-spin-adapted/sadsrg.cc
++++ b/forte/mrdsrg-spin-adapted/sadsrg.cc
+@@ -282,7 +282,8 @@ void SADSRG::set_ambit_MOSpace() {
+ void SADSRG::check_init_memory() {
+     mem_sys_ = psi::Process::environment.get_memory();
+     int64_t mem_left = mem_sys_ * 0.9;
+-    if (ints_->integral_type() != DiskDF and ints_->integral_type() != Cholesky) {
++    if (ints_->integral_type() != DiskDF and ints_->integral_type() != Cholesky and
++        ints_->integral_type() != Custom) {   // local patch: no JK object for FCIDUMP integrals
+         mem_left -= ints_->jk()->memory_estimate() * sizeof(double);
+     }
+ 

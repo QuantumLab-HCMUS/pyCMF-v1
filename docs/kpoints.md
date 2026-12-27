@@ -447,7 +447,16 @@ give the same solution; the scaled self-energy.
   and is not MPI-parallel; no ring-CCD amplitudes.
 - No real arithmetic for Γ-only or inversion-symmetric meshes.
 - Only symmorphic space-group operations are used (PySCF default).
-- `KUOBMP2` is still the four-index code of 0.2.
+- `pycmf.pbc.KUOBMP2` is the density-fitted unrestricted code
+  (`kuobmp2_df.py`; the four-index code of 0.2 is the deprecated
+  `KUOBMP2_v02`). It (correlation potential
+  `kubch.py`, IPEA `kuipea.py`) has the interface and the options of
+  KOBMP2 (BCH 1/2, `c_os`/`c_ss`, `frozen`, k-point symmetry with the
+  little-group reduction, `ipea()`, `self_energy()`); it evaluates the
+  potential of each spin with the kernel of `kbch.py` and costs about
+  1.7 times KOBMP2 for a closed shell. It does not take the HF exchange
+  from the integral pass (`direct_exchange`), has no virtual window
+  (`vir_window`) and no MPI test.
 - `KOBDF`: closed shell only; no localization of the supercell orbitals; the
   Wannier90, band and DOS tools of the KROBDF package are not ported.
 - No finite-size correction and no comparison with published band gaps or

@@ -1,0 +1,581 @@
+{
+  "rules": {
+    "outside_singles_limit": 0.15,
+    "maximum_singlet_s2": 0.15,
+    "min_individual_projection": 0.4,
+    "degeneracy_eV": 0.005
+  },
+  "system": "1-BH",
+  "label": "VDZ-O2B",
+  "model": "overlap_symmetric",
+  "noci_dir": "/media/DATA/lantrann/Docs/TDMs/4-All-results/ket-qua-tinh/VDZ/Mol/4.13-NOCI/l1/1-BH/O2B",
+  "electrons": 6,
+  "determinants": 55,
+  "computed_roots": 54,
+  "singlet_roots": 27,
+  "cc3_roots": 8,
+  "hf_occupied_min": 0.9999999999952147,
+  "hf_virtual_min": 0.9999999999705338,
+  "cc3_eligible_roots": 3,
+  "rows": [
+    {
+      "state": "Mol01-R01",
+      "cc3": {
+        "e": 3.0277166031,
+        "mu": 0.6061219075770524,
+        "f": 0.027251678881
+      },
+      "outside_singles": 0.04384319853304253,
+      "cc3_r1_norm_ratio": 0.977832706278,
+      "cc3_printed_r1_norm": 0.977692293225625,
+      "channel": "2->4",
+      "requested_benchmark": false,
+      "old_ob": false,
+      "root": 4,
+      "noci": {
+        "e": 2.7454141896995194,
+        "mu": 0.8015226110049485,
+        "f": 0.04321131753450608
+      },
+      "evidence": {
+        "root": 4,
+        "e": 2.7454141896995194,
+        "mu": 0.8015226110049485,
+        "f": 0.04321131753450608,
+        "projection": 0.6814089010782911,
+        "s2": 0.027312929706293135,
+        "spin": "singlet",
+        "leading": "2->4",
+        "leading_weight": 0.5519567227982674,
+        "dipole_direction": 0.9525939286662339,
+        "kind": "DEGENERATE_SUBSPACE",
+        "runner_up_root": 3,
+        "runner_up_projection": 0.2902771750650054,
+        "margin": 0.3911317260132857,
+        "retained_singlet_projection": 0.980944346071529,
+        "degenerate_group": {
+          "states": [
+            "Mol01-R01",
+            "Mol01-R02"
+          ],
+          "roots": [
+            3,
+            4
+          ],
+          "principal_projection_squared": [
+            0.9785226370640758,
+            0.862634174161804
+          ],
+          "strongest_alternative_group_projection": 0.09158998503968468,
+          "cc3_spread_eV": 1.8081999897390233e-08,
+          "noci_spread_eV": 0.0011619492662049424,
+          "dark_reference_bright_candidate": false,
+          "cc3": {
+            "e_centroid": 3.027716612141,
+            "mu_rms": 0.6061218993219106,
+            "f_sum": 0.05450335644
+          },
+          "noci": {
+            "e_centroid": 2.744833215066417,
+            "mu_rms": 0.8030880497365652,
+            "f_sum": 0.0867421141149513
+          },
+          "accepted": true,
+          "component_roots": [
+            4,
+            3
+          ]
+        }
+      },
+      "note": "Ghép nhóm gần suy biến theo chiếu không gian con. Gán từng thành phần theo chiếu orbital.",
+      "leading": "2->4",
+      "s2": 0.027312929706293135,
+      "projection": 0.6814089010782911,
+      "margin": 0.3911317260132857
+    },
+    {
+      "state": "Mol01-R02",
+      "cc3": {
+        "e": 3.027716621182,
+        "mu": 0.6061218910667688,
+        "f": 0.027251677559
+      },
+      "outside_singles": 0.04384320572011291,
+      "cc3_r1_norm_ratio": 0.977832702603,
+      "cc3_printed_r1_norm": 0.9776922892803745,
+      "channel": "2->3",
+      "requested_benchmark": false,
+      "old_ob": false,
+      "root": 3,
+      "noci": {
+        "e": 2.7442522404333145,
+        "mu": 0.8046504429298288,
+        "f": 0.043530796580445216
+      },
+      "evidence": {
+        "root": 3,
+        "e": 2.7442522404333145,
+        "mu": 0.8046504429298288,
+        "f": 0.043530796580445216,
+        "projection": 0.5857870350232821,
+        "s2": 0.027359123055309464,
+        "spin": "singlet",
+        "leading": "2->3",
+        "leading_weight": 0.552052053741503,
+        "dipole_direction": 0.9524972814326598,
+        "kind": "DEGENERATE_SUBSPACE",
+        "runner_up_root": 4,
+        "runner_up_projection": 0.2836836888352283,
+        "margin": 0.3021033461880538,
+        "retained_singlet_projection": 0.9813624696136587,
+        "degenerate_group": {
+          "states": [
+            "Mol01-R01",
+            "Mol01-R02"
+          ],
+          "roots": [
+            3,
+            4
+          ],
+          "principal_projection_squared": [
+            0.9785226370640758,
+            0.862634174161804
+          ],
+          "strongest_alternative_group_projection": 0.09158998503968468,
+          "cc3_spread_eV": 1.8081999897390233e-08,
+          "noci_spread_eV": 0.0011619492662049424,
+          "dark_reference_bright_candidate": false,
+          "cc3": {
+            "e_centroid": 3.027716612141,
+            "mu_rms": 0.6061218993219106,
+            "f_sum": 0.05450335644
+          },
+          "noci": {
+            "e_centroid": 2.744833215066417,
+            "mu_rms": 0.8030880497365652,
+            "f_sum": 0.0867421141149513
+          },
+          "accepted": true,
+          "component_roots": [
+            4,
+            3
+          ]
+        }
+      },
+      "note": "Ghép nhóm gần suy biến theo chiếu không gian con. Gán từng thành phần theo chiếu orbital.",
+      "leading": "2->3",
+      "s2": 0.027359123055309464,
+      "projection": 0.5857870350232821,
+      "margin": 0.3021033461880538
+    },
+    {
+      "state": "Mol01-R06",
+      "cc3": {
+        "e": 10.005105369265,
+        "mu": 1.7140790607701375,
+        "f": 0.720180642059
+      },
+      "outside_singles": 0.08870207317196399,
+      "cc3_r1_norm_ratio": 0.95461925752,
+      "cc3_printed_r1_norm": 0.9545913978316719,
+      "channel": "2->5",
+      "requested_benchmark": false,
+      "old_ob": false,
+      "root": 8,
+      "noci": {
+        "e": 9.711135471412804,
+        "mu": 1.814680804823437,
+        "f": 0.7834812023281165
+      },
+      "evidence": {
+        "root": 8,
+        "e": 9.711135471412804,
+        "mu": 1.814680804823437,
+        "f": 0.7834812023281165,
+        "projection": 0.961450697855499,
+        "s2": 0.006984340059057715,
+        "spin": "singlet",
+        "leading": "2->5",
+        "leading_weight": 0.9810559265415507,
+        "dipole_direction": 0.9999999999999829,
+        "kind": "INDIVIDUAL",
+        "runner_up_root": 28,
+        "runner_up_projection": 0.0010812098265478736,
+        "margin": 0.9603694880289511,
+        "retained_singlet_projection": 0.962680674677505
+      },
+      "note": "",
+      "leading": "2->5",
+      "s2": 0.006984340059057715,
+      "projection": 0.961450697855499,
+      "margin": 0.9603694880289511
+    }
+  ],
+  "omitted": [
+    {
+      "state": "Mol01-R03",
+      "cc3": {
+        "e": 6.310738727483,
+        "mu": 0.0,
+        "f": 0.0
+      },
+      "outside_singles": 0.9861917567537076,
+      "cc3_r1_norm_ratio": 0.117508481593,
+      "cc3_printed_r1_norm": 0.11750848159320565,
+      "channel": "2->14",
+      "requested_benchmark": false,
+      "old_ob": false,
+      "reason_code": "OUTSIDE_SINGLES",
+      "reason": "Trọng số ngoài kích thích đơn của CC3 từ 15% trở lên.",
+      "candidates": [
+        {
+          "root": 29,
+          "e": 23.53412757627581,
+          "mu": 5.018192662186831e-08,
+          "f": 1.451947265652414e-15,
+          "projection": 0.7408182436829697,
+          "s2": 0.012743925097284564,
+          "spin": "singlet",
+          "leading": "2->14",
+          "leading_weight": 0.996166173422688,
+          "dipole_direction": null
+        },
+        {
+          "root": 30,
+          "e": 23.571856132607497,
+          "mu": 3.559457654215711e-07,
+          "f": 7.316771977408927e-14,
+          "projection": 0.23054417159851542,
+          "s2": 0.012734391426393503,
+          "spin": "singlet",
+          "leading": "2->13",
+          "leading_weight": 0.9999999349013352,
+          "dipole_direction": null
+        },
+        {
+          "root": 32,
+          "e": 33.37538050240204,
+          "mu": 1.8638369210174285e-08,
+          "f": 2.8405348656127186e-16,
+          "projection": 0.008340920449928737,
+          "s2": 0.009983448170007382,
+          "spin": "singlet",
+          "leading": "1->14",
+          "leading_weight": 0.998148267484829,
+          "dipole_direction": null
+        }
+      ],
+      "strongest_excluded_spin_candidate": {
+        "root": 22,
+        "e": 20.623657133404638,
+        "mu": 1.940210135223393e-06,
+        "f": 1.9020472243316336e-12,
+        "projection": 8.570519785405653e-16,
+        "s2": 2.0000000722846067,
+        "spin": "triplet",
+        "leading": "1->8",
+        "leading_weight": 0.9978953786264372,
+        "dipole_direction": null
+      }
+    },
+    {
+      "state": "Mol01-R04",
+      "cc3": {
+        "e": 6.310986531465,
+        "mu": 0.0,
+        "f": 0.0
+      },
+      "outside_singles": 0.988574615347183,
+      "cc3_r1_norm_ratio": 0.106889590947,
+      "cc3_printed_r1_norm": 0.10688959094684565,
+      "channel": "2->13",
+      "requested_benchmark": false,
+      "old_ob": false,
+      "reason_code": "OUTSIDE_SINGLES",
+      "reason": "Trọng số ngoài kích thích đơn của CC3 từ 15% trở lên.",
+      "candidates": [
+        {
+          "root": 30,
+          "e": 23.571856132607497,
+          "mu": 3.559457654215711e-07,
+          "f": 7.316771977408927e-14,
+          "projection": 0.7285414919923808,
+          "s2": 0.012734391426393503,
+          "spin": "singlet",
+          "leading": "2->13",
+          "leading_weight": 0.9999999349013352,
+          "dipole_direction": null
+        },
+        {
+          "root": 29,
+          "e": 23.53412757627581,
+          "mu": 5.018192662186831e-08,
+          "f": 1.451947265652414e-15,
+          "projection": 0.2342512683782161,
+          "s2": 0.012743925097284564,
+          "spin": "singlet",
+          "leading": "2->14",
+          "leading_weight": 0.996166173422688,
+          "dipole_direction": null
+        },
+        {
+          "root": 32,
+          "e": 33.37538050240204,
+          "mu": 1.8638369210174285e-08,
+          "f": 2.8405348656127186e-16,
+          "projection": 0.002638430025365462,
+          "s2": 0.009983448170007382,
+          "spin": "singlet",
+          "leading": "1->14",
+          "leading_weight": 0.998148267484829,
+          "dipole_direction": null
+        }
+      ],
+      "strongest_excluded_spin_candidate": {
+        "root": 22,
+        "e": 20.623657133404638,
+        "mu": 1.940210135223393e-06,
+        "f": 1.9020472243316336e-12,
+        "projection": 4.1966113337156553e-14,
+        "s2": 2.0000000722846067,
+        "spin": "triplet",
+        "leading": "1->8",
+        "leading_weight": 0.9978953786264372,
+        "dipole_direction": null
+      }
+    },
+    {
+      "state": "Mol01-R05",
+      "cc3": {
+        "e": 7.431199535179,
+        "mu": 0.4072444861791267,
+        "f": 0.030194471072
+      },
+      "outside_singles": 0.9764699850722066,
+      "cc3_r1_norm_ratio": 0.153394963828,
+      "cc3_printed_r1_norm": 0.15336800884659815,
+      "channel": "2->5",
+      "requested_benchmark": false,
+      "old_ob": false,
+      "reason_code": "OUTSIDE_SINGLES",
+      "reason": "Trọng số ngoài kích thích đơn của CC3 từ 15% trở lên.",
+      "candidates": [
+        {
+          "root": 8,
+          "e": 9.711135471412804,
+          "mu": 1.814680804823437,
+          "f": 0.7834812023281165,
+          "projection": 0.5866932660575911,
+          "s2": 0.006984340059057715,
+          "spin": "singlet",
+          "leading": "2->5",
+          "leading_weight": 0.9810559265415507,
+          "dipole_direction": 0.9999999999999828
+        },
+        {
+          "root": 12,
+          "e": 12.870211176328269,
+          "mu": 0.4385771091879015,
+          "f": 0.0606506796475459,
+          "projection": 0.17784287958754325,
+          "s2": 0.014021058925240014,
+          "spin": "singlet",
+          "leading": "2->6",
+          "leading_weight": 0.9731078444781784,
+          "dipole_direction": 0.9999999999999727
+        },
+        {
+          "root": 19,
+          "e": 16.355998113019634,
+          "mu": 0.5869326143199333,
+          "f": 0.13804211830121016,
+          "projection": 0.06655315025805332,
+          "s2": 0.01842057383028081,
+          "spin": "singlet",
+          "leading": "2->9",
+          "leading_weight": 0.5232318952993971,
+          "dipole_direction": 0.9999999999999801
+        }
+      ],
+      "strongest_excluded_spin_candidate": {
+        "root": 7,
+        "e": 8.148577208069968,
+        "mu": 4.379833615864339e-07,
+        "f": 3.829614753813353e-14,
+        "projection": 3.8684948465364785e-14,
+        "s2": 2.000000041795893,
+        "spin": "triplet",
+        "leading": "1->4",
+        "leading_weight": 0.5266509684071603,
+        "dipole_direction": null
+      }
+    },
+    {
+      "state": "Mol01-R07",
+      "cc3": {
+        "e": 10.733881201645,
+        "mu": 0.9806054842058014,
+        "f": 0.252873603642
+      },
+      "outside_singles": 0.2680555929055396,
+      "cc3_r1_norm_ratio": 0.855537496019,
+      "cc3_printed_r1_norm": 0.8553602257420775,
+      "channel": "1->3",
+      "requested_benchmark": false,
+      "old_ob": false,
+      "reason_code": "OUTSIDE_SINGLES",
+      "reason": "Trọng số ngoài kích thích đơn của CC3 từ 15% trở lên.",
+      "candidates": [
+        {
+          "root": 9,
+          "e": 11.197974713065996,
+          "mu": 1.4272812410311881,
+          "f": 0.558877564612855,
+          "projection": 0.5294987263862203,
+          "s2": 0.022667254364283865,
+          "spin": "singlet",
+          "leading": "1->3",
+          "leading_weight": 0.507002930430362,
+          "dipole_direction": 0.34124822678548955
+        },
+        {
+          "root": 10,
+          "e": 11.250532788598361,
+          "mu": 1.4131610966194417,
+          "f": 0.5504457382041297,
+          "projection": 0.2943197704993534,
+          "s2": 0.022293220885345973,
+          "spin": "singlet",
+          "leading": "1->4",
+          "leading_weight": 0.5071069823784715,
+          "dipole_direction": 0.9361923001650392
+        },
+        {
+          "root": 25,
+          "e": 21.531182160105605,
+          "mu": 0.1855864754928408,
+          "f": 0.01816848024714253,
+          "projection": 0.06641351171864629,
+          "s2": 0.0261208226857735,
+          "spin": "singlet",
+          "leading": "1->8",
+          "leading_weight": 0.9891531166410226,
+          "dipole_direction": 0.3417258085735678
+        }
+      ],
+      "strongest_excluded_spin_candidate": {
+        "root": 22,
+        "e": 20.623657133404638,
+        "mu": 1.940210135223393e-06,
+        "f": 1.9020472243316336e-12,
+        "projection": 1.0660801390239786e-12,
+        "s2": 2.0000000722846067,
+        "spin": "triplet",
+        "leading": "1->8",
+        "leading_weight": 0.9978953786264372,
+        "dipole_direction": null
+      }
+    },
+    {
+      "state": "Mol01-R08",
+      "cc3": {
+        "e": 10.733881203382,
+        "mu": 0.9806057412566469,
+        "f": 0.252873736257
+      },
+      "outside_singles": 0.26805594613810724,
+      "cc3_r1_norm_ratio": 0.85553728958,
+      "cc3_printed_r1_norm": 0.8553600193021607,
+      "channel": "1->4",
+      "requested_benchmark": false,
+      "old_ob": false,
+      "reason_code": "OUTSIDE_SINGLES",
+      "reason": "Trọng số ngoài kích thích đơn của CC3 từ 15% trở lên.",
+      "candidates": [
+        {
+          "root": 10,
+          "e": 11.250532788598361,
+          "mu": 1.4131610966194417,
+          "f": 0.5504457382041297,
+          "projection": 0.6362591450132913,
+          "s2": 0.022293220885345973,
+          "spin": "singlet",
+          "leading": "1->4",
+          "leading_weight": 0.5071069823784715,
+          "dipole_direction": 0.34124024224061933
+        },
+        {
+          "root": 9,
+          "e": 11.197974713065996,
+          "mu": 1.4272812410311881,
+          "f": 0.558877564612855,
+          "projection": 0.3165235442288099,
+          "s2": 0.022667254364283865,
+          "spin": "singlet",
+          "leading": "1->3",
+          "leading_weight": 0.507002930430362,
+          "dipole_direction": 0.9361893164222109
+        },
+        {
+          "root": 25,
+          "e": 21.531182160105605,
+          "mu": 0.1855864754928408,
+          "f": 0.01816848024714253,
+          "projection": 0.0030036247617600247,
+          "s2": 0.0261208226857735,
+          "spin": "singlet",
+          "leading": "1->8",
+          "leading_weight": 0.9891531166410226,
+          "dipole_direction": 0.9360105908372057
+        }
+      ],
+      "strongest_excluded_spin_candidate": {
+        "root": 11,
+        "e": 11.330104572609166,
+        "mu": 2.5670159424673565e-06,
+        "f": 1.8291491841336973e-12,
+        "projection": 2.6712979163651918e-12,
+        "s2": 2.000000002107671,
+        "spin": "triplet",
+        "leading": "2->6",
+        "leading_weight": 0.8159454700384209,
+        "dipole_direction": null
+      }
+    }
+  ],
+  "degenerate_groups": [
+    {
+      "states": [
+        "Mol01-R01",
+        "Mol01-R02"
+      ],
+      "roots": [
+        3,
+        4
+      ],
+      "principal_projection_squared": [
+        0.9785226370640758,
+        0.862634174161804
+      ],
+      "strongest_alternative_group_projection": 0.09158998503968468,
+      "cc3_spread_eV": 1.8081999897390233e-08,
+      "noci_spread_eV": 0.0011619492662049424,
+      "dark_reference_bright_candidate": false,
+      "cc3": {
+        "e_centroid": 3.027716612141,
+        "mu_rms": 0.6061218993219106,
+        "f_sum": 0.05450335644
+      },
+      "noci": {
+        "e_centroid": 2.744833215066417,
+        "mu_rms": 0.8030880497365652,
+        "f_sum": 0.0867421141149513
+      },
+      "accepted": true,
+      "component_roots": [
+        4,
+        3
+      ]
+    }
+  ]
+}

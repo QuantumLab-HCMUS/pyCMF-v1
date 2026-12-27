@@ -1,0 +1,38 @@
+{
+ "system": "OB",
+ "molecule": {
+  "atom": "O 0 0 0.1173; H 0 0.7572 -0.4692; H 0 -0.7572 -0.4692",
+  "basis": "6-31g",
+  "unit": "Angstrom",
+  "charge": 0,
+  "spin": 0,
+  "symmetry": false,
+  "cart": false
+ },
+ "method": "OBMP2",
+ "c_os": 1.0,
+ "c_ss": 1.0,
+ "lindep": 1e-07,
+ "channels": [
+  [
+   4,
+   5
+  ],
+  [
+   3,
+   5
+  ],
+  [
+   4,
+   6
+  ],
+  [
+   3,
+   6
+  ],
+  [
+   2,
+   5
+  ]
+ ]
+}

@@ -102,6 +102,66 @@ two-electron integrals.
 $\hat H + \tfrac12[\hat H,\hat A]_1$. It was the default of some modules of
 version 0.2; the second-order form is the default now.
 
+### The W term and stationary amplitudes (OBMP2+W, OBLCCD; experimental)
+
+With $\hat H = E_0 + \hat F + \hat W$, OBMP2 drops $\hat W$ from the double
+commutator. `c_w` adds it back,
+$\tfrac{c_w}{2}[[\hat W,\hat A],\hat A]_1$ (`pycmf.mol.bch_w`, working equations
+in its docstring). With canonical HF orbitals and first-order amplitudes its
+expectation value is the third-order energy: the first cycle is MP3, with the
+oscillations of the MPn series.
+
+`amplitudes='lccd'` (`pycmf.mol.lccd`) determines the amplitudes from the energy
+functional itself,
+$\partial_T\langle \hat H + [\hat H,\hat A] + \tfrac12[[\hat F+\hat W,\hat A],\hat A]\rangle = 0$,
+the linearised CCD equations in the OB orbitals. The condition
+$\bar f_{ia}=0$ is the projection of the transformed Hamiltonian on single
+excitations.
+
+Relation to known methods: the amplitude equations are those of standard LCCD, so
+for given orbitals the energy is the LCCD energy. Orbital-optimized LCCD (OLCCD,
+Bozkaya and Sherrill) makes the energy stationary in the orbitals; here the
+orbitals satisfy the projected condition $\bar f_{ia}=0$, which is closer to
+Brueckner orbitals, and the method yields a correlated one-body operator. The
+accuracy of the energies is mainly that of LCCD and is not a new result.
+For 30 neutral atoms and molecules near equilibrium (6-31G; 28 of them in cc-pVDZ)
+the energy differs from that of OLCCD by 0.01 mEh on average and 0.04 mEh at most.
+Over a larger set of 79 cases (6-31G and cc-pVDZ, cations included), the maximum is
+0.10 mEh, for open shells (CO+).
+
+The orbitals are not stationary. $\bar f_{ia}=0$ is the Brillouin condition of
+the transformed Hamiltonian with $\hat A$ held fixed while the determinant
+rotates. In OLCCD the amplitudes stay doubles in the rotated orbitals, so
+$\hat A$ rotates with them and the gradient is
+$\langle[\hat H,\hat\kappa] + [[\hat H,\hat\kappa],\hat A] + \tfrac12[[[\hat H,\hat\kappa],\hat A],\hat A]\rangle$.
+By the Jacobi identity, this differs from
+$\langle[\bar H,\hat\kappa]\rangle \propto \bar f_{ia}$ by
+$\langle[\hat H,[\hat A,\hat\kappa]]\rangle+\dots$. The commutator $[\hat A,\hat\kappa]$ has a
+singles part, so the difference is $2\sum_{kc} f_{kc}t_{ik}^{ac}$ to linear order
+in the amplitudes, plus quadratic terms.
+
+The two methods therefore share the energy functional but impose different orbital
+conditions: OBLCCD the Brueckner-like condition, OLCCD the variational one (compare
+BCCD with OCCD). Three consequences:
+- the gap scales with the occupied–virtual block of the Fock matrix at the OB
+  solution, so it is larger for open shells;
+- $E_\mathrm{OBLCCD}\ge E_\mathrm{OLCCD}$, observed in all 79 cases (OLCCD is a minimum in
+  the orbitals there; the LCCD energy is not an upper bound in general). The difference
+  is approximately quadratic in the density difference (log-log slope 1.74-1.80);
+- because the energy is not stationary in the orbitals, properties from energy
+  derivatives need orbital relaxation (a response term for $\bar f_{ia}=0$).
+
+`test_lccd_orbitals_are_not_stationary` pins the linear relation for OH.
+
+Algorithm (`pycmf.mol.thc`, `pycmf.mol.bch_wthc`): the Coulomb ring uses the
+density-fitting factors; the ladders and exchange rings use
+$(pq|rs)\approx\sum_P X_{pP}X_{qP}V_{P,rs}$. All steps of the residual and of
+the one-body potential are $O(o^2v^2N_P)$, i.e. $O(N^5)$.
+
+Ionization potentials (`pycmf.mol.ip`): the orbital energies contain the 2p1h
+part of the self-energy only. `ip_2h1p` diagonalises the transformed
+Hamiltonian in the 1h + 2h1p space.
+
 ### Cost
 
 One cycle needs the integrals $(ia|jb)$, $(ia|pb)$ and $(ia|jp)$ and
