@@ -89,6 +89,16 @@ def state_dipoles(c, m, nuc_dip=None):
     return mu if nuc_dip is None else mu + np.asarray(nuc_dip)[:, None]
 
 
+def transition_dipole_matrix(c, m):
+    """All <Psi_k|mu|Psi_l> of S-orthonormal roots c, shape (3, n, n), electronic operator (M
+    convention).  Off-diagonal elements are the excited-to-excited transition dipoles (excited-state
+    absorption, k, l > 0) and, in row 0, the usual transition dipoles from the ground root; they do
+    not depend on the origin because the roots are orthogonal.  The diagonal is the electronic part of
+    the permanent dipoles (state_dipoles).  Signs follow the arbitrary phases of the roots.
+    """
+    return np.einsum('pk,xpq,ql->xkl', c, m, c)
+
+
 def model_state_dipoles(name, S, H, M, energies, nuc_dip, lindep=1e-7):
     """Roots of a model: energies (Eh) and total permanent dipoles (3, n) in a.u."""
     h, s, m, _ = build(name, S, H, M, energies)

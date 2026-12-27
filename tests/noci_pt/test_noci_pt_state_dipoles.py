@@ -55,6 +55,14 @@ def test_noci_spanning_fci_space_reproduces_fci_state_dipoles():
     )
     assert np.allclose(e, e_fci, atol=1e-9)
     assert np.allclose(mu.T, mu_fci, atol=1e-7)
+    # excited-to-excited transition dipoles (ESA), up to the phases of the roots
+    tdm = models.transition_dipole_matrix(cv, M)
+    t_fci = np.array(
+        [[np.einsum('xpq,qp->x', dip_mo, solver.trans_rdm1(v, w, norb, nelec)) for w in v_fci] for v in v_fci]
+    ).transpose(2, 0, 1)
+    off = ~np.eye(ndet, dtype=bool)
+    assert np.allclose(abs(tdm[:, off]), abs(t_fci[:, off]), atol=1e-7)
+    assert abs(t_fci[:, 1:, 1:][:, ~np.eye(ndet - 1, dtype=bool)]).max() > 0.1  # nonzero ESA elements
     assert np.ptp(mu_fci[:, 2]) > 0.1  # the test is not trivially satisfied by symmetry
 
 
