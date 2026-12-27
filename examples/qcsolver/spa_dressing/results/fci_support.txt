@@ -14,3 +14,7 @@ H4 R=2.00 OBDF(4e,4o)
   basis      E_FCI            |c|>1e-8  >1e-4  >1e-3 | dets for weight 1-1e-3, 1-1e-5
   HF          -2.03316624         20     20     20 |     15     20
   SPA-OO      -2.03316624         36     36     28 |     24     28
+H6 R=1.00 OBDF(6e,6o)
+  basis      E_FCI            |c|>1e-8  >1e-4  >1e-3 | dets for weight 1-1e-3, 1-1e-5
+  HF          -3.36111895        200    184    136 |     50    140
+  SPA-OO      -3.36111895        392    364    212 |     90    253

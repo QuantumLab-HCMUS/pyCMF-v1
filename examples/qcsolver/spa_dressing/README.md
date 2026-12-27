@@ -37,7 +37,7 @@ python check_fci_support.py N2 1.75 6
 
 Thời gian trên laptop (1 lõi): `run_dressing.py` H4 khoảng 30 s, H6/N2 (6 orbital, 400 định thức) 25–50 phút, phần
 lớn là ADAPT; `run_sqd_study.py` H8 (4900 định thức) khoảng 30–40 phút, bộ nhớ đỉnh 160 MB;
-`run_spa_sparse_adapt.py` H4 15 s, N2 (6 orbital) 2–10 phút, H6 2.0 Å khoảng 4 giờ (máy đang chạy việc khác).
+`run_spa_sparse_adapt.py` H4 15 s, N2 (6 orbital) 2–10 phút, H6 1.0 Å 1.5 giờ, H6 2.0 Å khoảng 4 giờ (máy đang chạy việc khác).
 
 ## ADAPT từ SPA-OO (phần liên quan tới thử nghiệm ADAPT-VQE)
 
@@ -91,6 +91,8 @@ số toán tử của `SPA-OO` không gồm K toán tử cặp nạp sẵn):
 |---|---|---|---|---|---|
 | H4 2.0 Å (172.9 / 6.3) | 1.6 | 7 / 462 | 7 / 278 | 10 / 246 | 10 / 248 |
 | | 0.1 | 11 / 726 | 11 / 450 | 13 / 398 | 11 / 316 |
+| H6 1.0 Å (76.3 / 24.7) | 1.6 | 21 / 6930 | 22 / 2178 | 50 / 6146 | 37 / 7661 |
+| | 0.1 | 36 / 11880 | 39 / 3861 | 104 / 13137 | 70 / 14345 |
 | H6 2.0 Å (255.7 / 12.8) | 1.6 | 32 / 10560 | 32 / 3641 | 19 / 2112 | 16 / 1600 |
 | | 0.1 | 62 / 20460 | 61 / 6541 | 93 / 10593 | 90 / 9306 |
 | N2 1.10 Å (128.2 / 60.2) | 1.6 | 20 / 6600 | 20 / 2211 | 11 / 1320 | 8 / 1033 |
@@ -107,18 +109,22 @@ Nhận xét (mỗi hệ một lần chạy, không nhiễu, 36–400 định th�
   (1.6–1.8 lần và 1.9–2.0 lần ở 0.1 mHa); so với ADAPT thông thường từ HF (full) là 3–6 lần về gradient.
 - Phần lớn lợi ích đến từ orbital của SPA-OO: `HF/SPAorb` đã thu được gần hết, và nếu tính cả K = 3 toán tử cặp
   nạp sẵn thì tổng số toán tử của `SPA-OO` xấp xỉ `HF/SPAorb`.
-- Chuỗi hydro thì ngược lại ở độ chính xác cao: H6 2.0 Å đạt 1.6 mHa nhanh gấp đôi với SPA-OO (16 so với 32
-  toán tử), nhưng cần 90 thay cho 61 toán tử để đạt 0.1 mHa và không hội tụ tới gtol trong 120 toán tử. Điểm giao
-  nằm quanh 1 mHa (36 so với 35 toán tử).
-- Chế độ `space` cho kết quả trùng `screen` ở N2 và kém hơn ở H6 trong orbital SPA-OO (109–116 toán tử cho 0.1
-  mHa): ở cỡ 400 định thức việc giới hạn không gian định thức chưa có tác dụng.
+- Chuỗi hydro thì ngược lại. H6 2.0 Å đạt 1.6 mHa nhanh gấp đôi với SPA-OO (16 so với 32 toán tử), nhưng cần
+  90 thay cho 61 toán tử để đạt 0.1 mHa và không hội tụ tới gtol trong 120 toán tử; điểm giao nằm quanh 1 mHa
+  (36 so với 35 toán tử). Ở H6 1.0 Å SPA-OO kém hơn HF ở mọi ngưỡng: 37 so với 22 toán tử (1.6 mHa), 70 so với
+  39 (0.1 mHa), và số gradient gấp 3.5 lần; định thức đóng vỏ trong orbital SPA-OO (`HF/SPAorb`) xuất phát ở
+  1296.7 mHa.
+- Chế độ `space` cho kết quả trùng `screen` ở N2 và kém hơn ở H6 trong orbital SPA-OO (H6 2.0 Å: 109–116 toán
+  tử cho 0.1 mHa): ở cỡ 400 định thức việc giới hạn không gian định thức chưa có tác dụng. Ở H6 1.0 Å với
+  eta = 1e-3 nó dừng sớm trong không gian quá nhỏ: từ HF dừng ở 0.37 mHa (|V| = 120), từ SPA-OO ở 1.44 mHa
+  (|V| = 223).
 - Cột `ndet` của trạng thái hội tụ là tính chất của nghiệm chính xác trong bộ orbital đang dùng
   (`check_fci_support.py`, `results/fci_support.txt`): N2 có 96 định thức trong orbital HF và 56 trong orbital
   SPA-OO; H6 2.0 Å có 200 trong orbital HF và 392 trong orbital SPA-OO, và cần 305 thay cho 191 định thức để giữ
-  1 − 1e-5 trọng số. Tức là orbital SPA-OO làm hàm sóng của N2 gọn hơn và của chuỗi H6 loãng hơn, cùng chiều
-  với số toán tử ADAPT ở 0.1 mHa.
+  1 − 1e-5 trọng số (H6 1.0 Å: 253 thay cho 140). Tức là orbital SPA-OO làm hàm sóng của N2 gọn hơn và của
+  chuỗi H6 loãng hơn, cùng chiều với số toán tử ADAPT ở 0.1 mHa.
 
-Chưa làm: H6 1.0 Å, hệ lớn hơn 400 định thức (nơi `SpaceADAPT` mới có ý nghĩa), nhiễu lấy mẫu, pool khác, và
+Chưa làm: hệ lớn hơn 400 định thức (nơi `SpaceADAPT` mới có ý nghĩa), nhiễu lấy mẫu, pool khác, và
 các biến thể SPA khác (SPA nhiều lớp, SPA + Jastrow) làm trạng thái xuất phát.
 
 ## Kết quả chính khác (sai số so với FCI, mHa; 6 orbital)
