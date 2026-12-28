@@ -1,0 +1,18 @@
+{
+ "molecule": "C9H20",
+ "variant": "fc",
+ "basis": "cc-pvdz",
+ "load1_start": 16.56,
+ "nao": 226,
+ "nocc": 37,
+ "threads": 2,
+ "t_hf": 6.632036447525024,
+ "e_hf": -352.4963547519441,
+ "e_tot": -353.8039719869809,
+ "converged": true,
+ "cycles": 8,
+ "t_corr": 70.72421431541443,
+ "t_per_cycle": 8.840526789426804,
+ "load1_end": 14.46,
+ "maxrss_mb": 1394.62109375
+}

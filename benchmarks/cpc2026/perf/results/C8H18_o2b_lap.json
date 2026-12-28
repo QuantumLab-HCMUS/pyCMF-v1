@@ -1,0 +1,18 @@
+{
+ "molecule": "C8H18",
+ "variant": "o2b_lap",
+ "basis": "cc-pvdz",
+ "load1_start": 15.2,
+ "nao": 202,
+ "nocc": 33,
+ "threads": 2,
+ "t_hf": 5.003779411315918,
+ "e_hf": -313.4590130895789,
+ "e_tot": -314.34748367695386,
+ "converged": true,
+ "cycles": 8,
+ "t_corr": 664.0784618854523,
+ "t_per_cycle": 83.00980773568153,
+ "load1_end": 15.26,
+ "maxrss_mb": 1011.6953125
+}

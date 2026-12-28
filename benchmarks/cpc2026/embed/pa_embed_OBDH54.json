@@ -1,0 +1,156 @@
+{
+ "method": "projection embedding in PBE, cc-pVDZ, DF",
+ "rows": [
+  {
+   "high": "OBDH54",
+   "layer": "all",
+   "cl": false,
+   "pa_kj": 966.4459507109652
+  },
+  {
+   "high": "OBDH54",
+   "layer": 1,
+   "cl": false,
+   "pa_kj": 970.0521095829923,
+   "err_kj": 3.6061588720270947,
+   "nelec_sub": {
+    "amine": [
+     5,
+     5
+    ],
+    "ammonium": [
+     5,
+     5
+    ]
+   },
+   "time_s": 162.5520703792572
+  },
+  {
+   "high": "OBDH54",
+   "layer": 1,
+   "cl": true,
+   "pa_kj": 973.6882928232699,
+   "err_kj": 7.242342112304641,
+   "nelec_sub": {
+    "amine": [
+     5,
+     5
+    ],
+    "ammonium": [
+     5,
+     5
+    ]
+   },
+   "time_s": 145.56810307502747
+  },
+  {
+   "high": "OBDH54",
+   "layer": 2,
+   "cl": false,
+   "pa_kj": 970.348518234894,
+   "err_kj": 3.902567523928724,
+   "nelec_sub": {
+    "amine": [
+     9,
+     9
+    ],
+    "ammonium": [
+     9,
+     9
+    ]
+   },
+   "time_s": 185.6694462299347
+  },
+  {
+   "high": "OBDH54",
+   "layer": 2,
+   "cl": true,
+   "pa_kj": 971.8907327145671,
+   "err_kj": 5.444782003601858,
+   "nelec_sub": {
+    "amine": [
+     9,
+     9
+    ],
+    "ammonium": [
+     9,
+     9
+    ]
+   },
+   "time_s": 158.20673179626465
+  },
+  {
+   "high": "OBDH54",
+   "layer": 3,
+   "cl": false,
+   "pa_kj": 968.1029312799743,
+   "err_kj": 1.6569805690090789,
+   "nelec_sub": {
+    "amine": [
+     13,
+     13
+    ],
+    "ammonium": [
+     13,
+     13
+    ]
+   },
+   "time_s": 209.76777935028076
+  },
+  {
+   "high": "OBDH54",
+   "layer": 3,
+   "cl": true,
+   "pa_kj": 969.0089355783416,
+   "err_kj": 2.5629848673763718,
+   "nelec_sub": {
+    "amine": [
+     13,
+     13
+    ],
+    "ammonium": [
+     13,
+     13
+    ]
+   },
+   "time_s": 182.88201093673706
+  },
+  {
+   "high": "OBDH54",
+   "layer": 4,
+   "cl": false,
+   "pa_kj": 967.5381775502119,
+   "err_kj": 1.0922268392466776,
+   "nelec_sub": {
+    "amine": [
+     17,
+     17
+    ],
+    "ammonium": [
+     17,
+     17
+    ]
+   },
+   "time_s": 229.1449384689331
+  },
+  {
+   "high": "OBDH54",
+   "layer": 4,
+   "cl": true,
+   "pa_kj": 967.7242961664629,
+   "err_kj": 1.2783454554976288,
+   "nelec_sub": {
+    "amine": [
+     17,
+     17
+    ],
+    "ammonium": [
+     17,
+     17
+    ]
+   },
+   "time_s": 218.18130445480347
+  }
+ ],
+ "pa_pbe_kj": 961.4160145624255
+}

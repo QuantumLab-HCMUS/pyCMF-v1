@@ -1,0 +1,18 @@
+{
+ "molecule": "C8H18",
+ "variant": "obmp2",
+ "basis": "cc-pvdz",
+ "load1_start": 16.34,
+ "nao": 202,
+ "nocc": 33,
+ "threads": 2,
+ "t_hf": 5.168461799621582,
+ "e_hf": -313.4590130895789,
+ "e_tot": -314.6448660781367,
+ "converged": true,
+ "cycles": 8,
+ "t_corr": 83.45992541313171,
+ "t_per_cycle": 10.432490676641464,
+ "load1_end": 18.87,
+ "maxrss_mb": 1295.62890625
+}

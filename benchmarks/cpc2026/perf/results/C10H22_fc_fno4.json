@@ -1,0 +1,18 @@
+{
+ "molecule": "C10H22",
+ "variant": "fc_fno4",
+ "basis": "cc-pvdz",
+ "load1_start": 10.8,
+ "nao": 250,
+ "nocc": 41,
+ "threads": 2,
+ "t_hf": 6.7057294845581055,
+ "e_hf": -391.5336947256735,
+ "e_tot": -392.9845857953685,
+ "converged": true,
+ "cycles": 8,
+ "t_corr": 152.11236691474915,
+ "t_per_cycle": 19.014045864343643,
+ "load1_end": 10.78,
+ "maxrss_mb": 1539.27734375
+}

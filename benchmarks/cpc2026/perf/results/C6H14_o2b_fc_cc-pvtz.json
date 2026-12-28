@@ -1,0 +1,18 @@
+{
+ "molecule": "C6H14",
+ "variant": "o2b_fc",
+ "basis": "cc-pvtz",
+ "load1_start": 14.14,
+ "nao": 376,
+ "nocc": 25,
+ "threads": 2,
+ "t_hf": 11.682504892349243,
+ "e_hf": -235.4514049226456,
+ "e_tot": -236.26590575169374,
+ "converged": true,
+ "cycles": 9,
+ "t_corr": 192.8576316833496,
+ "t_per_cycle": 21.428625742594402,
+ "load1_end": 18.41,
+ "maxrss_mb": 1600.0078125
+}

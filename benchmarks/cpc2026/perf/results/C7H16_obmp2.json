@@ -1,0 +1,18 @@
+{
+ "molecule": "C7H16",
+ "variant": "obmp2",
+ "basis": "cc-pvdz",
+ "load1_start": 16.09,
+ "nao": 178,
+ "nocc": 29,
+ "threads": 2,
+ "t_hf": 3.4082655906677246,
+ "e_hf": -274.42167235380157,
+ "e_tot": -275.46114716981094,
+ "converged": true,
+ "cycles": 8,
+ "t_corr": 44.41934847831726,
+ "t_per_cycle": 5.552418559789658,
+ "load1_end": 16.3,
+ "maxrss_mb": 952.56640625
+}

@@ -1,0 +1,18 @@
+{
+ "molecule": "C5H12",
+ "variant": "o2b",
+ "basis": "cc-pvdz",
+ "load1_start": 17.42,
+ "nao": 130,
+ "nocc": 21,
+ "threads": 2,
+ "t_hf": 1.899498462677002,
+ "e_hf": -196.34698787564275,
+ "e_tot": -196.90942962535834,
+ "converged": true,
+ "cycles": 8,
+ "t_corr": 13.928208589553833,
+ "t_per_cycle": 1.7410260736942291,
+ "load1_end": 19.11,
+ "maxrss_mb": 372.25390625
+}

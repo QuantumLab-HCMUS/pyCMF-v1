@@ -1,0 +1,306 @@
+{
+ "method": "projection embedding in PBE, cc-pVDZ, DF",
+ "rows": [
+  {
+   "high": "OBMP2",
+   "layer": "all",
+   "cl": false,
+   "pa_kj": 968.7618666322637
+  },
+  {
+   "high": "OBMP2",
+   "layer": 1,
+   "cl": false,
+   "pa_kj": 974.9661821981035,
+   "err_kj": 6.204315565839806,
+   "nelec_sub": {
+    "amine": [
+     5,
+     5
+    ],
+    "ammonium": [
+     5,
+     5
+    ]
+   },
+   "time_s": 144.68636679649353
+  },
+  {
+   "high": "OBMP2",
+   "layer": 1,
+   "cl": true,
+   "pa_kj": 982.37530857904,
+   "err_kj": 13.613441946776334,
+   "nelec_sub": {
+    "amine": [
+     5,
+     5
+    ],
+    "ammonium": [
+     5,
+     5
+    ]
+   },
+   "time_s": 134.16254448890686
+  },
+  {
+   "high": "OBMP2",
+   "layer": 2,
+   "cl": false,
+   "pa_kj": 974.9545644277039,
+   "err_kj": 6.192697795440154,
+   "nelec_sub": {
+    "amine": [
+     9,
+     9
+    ],
+    "ammonium": [
+     9,
+     9
+    ]
+   },
+   "time_s": 172.52752113342285
+  },
+  {
+   "high": "OBMP2",
+   "layer": 2,
+   "cl": true,
+   "pa_kj": 978.1335062442198,
+   "err_kj": 9.371639611956084,
+   "nelec_sub": {
+    "amine": [
+     9,
+     9
+    ],
+    "ammonium": [
+     9,
+     9
+    ]
+   },
+   "time_s": 139.4112491607666
+  },
+  {
+   "high": "OBMP2",
+   "layer": 3,
+   "cl": false,
+   "pa_kj": 971.2091928656926,
+   "err_kj": 2.4473262334288393,
+   "nelec_sub": {
+    "amine": [
+     13,
+     13
+    ],
+    "ammonium": [
+     13,
+     13
+    ]
+   },
+   "time_s": 196.23315262794495
+  },
+  {
+   "high": "OBMP2",
+   "layer": 3,
+   "cl": true,
+   "pa_kj": 973.1003984416061,
+   "err_kj": 4.338531809342385,
+   "nelec_sub": {
+    "amine": [
+     13,
+     13
+    ],
+    "ammonium": [
+     13,
+     13
+    ]
+   },
+   "time_s": 166.89127898216248
+  },
+  {
+   "high": "OBMP2",
+   "layer": 4,
+   "cl": false,
+   "pa_kj": 970.4026745929598,
+   "err_kj": 1.6408079606960655,
+   "nelec_sub": {
+    "amine": [
+     17,
+     17
+    ],
+    "ammonium": [
+     17,
+     17
+    ]
+   },
+   "time_s": 235.34214210510254
+  },
+  {
+   "high": "OBMP2",
+   "layer": 4,
+   "cl": true,
+   "pa_kj": 970.6036858428447,
+   "err_kj": 1.8418192105809794,
+   "nelec_sub": {
+    "amine": [
+     17,
+     17
+    ],
+    "ammonium": [
+     17,
+     17
+    ]
+   },
+   "time_s": 216.4798982143402
+  },
+  {
+   "high": "OBDH",
+   "layer": "all",
+   "cl": false,
+   "pa_kj": 968.2607763926384
+  },
+  {
+   "high": "OBDH",
+   "layer": 1,
+   "cl": false,
+   "pa_kj": 971.2665281377275,
+   "err_kj": 3.0057517450891282,
+   "nelec_sub": {
+    "amine": [
+     5,
+     5
+    ],
+    "ammonium": [
+     5,
+     5
+    ]
+   },
+   "time_s": 247.57783603668213
+  },
+  {
+   "high": "OBDH",
+   "layer": 1,
+   "cl": true,
+   "pa_kj": 973.8002966884922,
+   "err_kj": 5.539520295853777,
+   "nelec_sub": {
+    "amine": [
+     5,
+     5
+    ],
+    "ammonium": [
+     5,
+     5
+    ]
+   },
+   "time_s": 212.05057549476624
+  },
+  {
+   "high": "OBDH",
+   "layer": 2,
+   "cl": false,
+   "pa_kj": 972.3762115072776,
+   "err_kj": 4.11543511463924,
+   "nelec_sub": {
+    "amine": [
+     9,
+     9
+    ],
+    "ammonium": [
+     9,
+     9
+    ]
+   },
+   "time_s": 261.9081892967224
+  },
+  {
+   "high": "OBDH",
+   "layer": 2,
+   "cl": true,
+   "pa_kj": 973.5203850925253,
+   "err_kj": 5.25960869988694,
+   "nelec_sub": {
+    "amine": [
+     9,
+     9
+    ],
+    "ammonium": [
+     9,
+     9
+    ]
+   },
+   "time_s": 234.50465083122253
+  },
+  {
+   "high": "OBDH",
+   "layer": 3,
+   "cl": false,
+   "pa_kj": 969.8718811706406,
+   "err_kj": 1.6111047780021863,
+   "nelec_sub": {
+    "amine": [
+     13,
+     13
+    ],
+    "ammonium": [
+     13,
+     13
+    ]
+   },
+   "time_s": 283.07266306877136
+  },
+  {
+   "high": "OBDH",
+   "layer": 3,
+   "cl": true,
+   "pa_kj": 970.5492723849421,
+   "err_kj": 2.2884959923037513,
+   "nelec_sub": {
+    "amine": [
+     13,
+     13
+    ],
+    "ammonium": [
+     13,
+     13
+    ]
+   },
+   "time_s": 255.30333614349365
+  },
+  {
+   "high": "OBDH",
+   "layer": 4,
+   "cl": false,
+   "pa_kj": 969.3267500762589,
+   "err_kj": 1.0659736836205411,
+   "nelec_sub": {
+    "amine": [
+     17,
+     17
+    ],
+    "ammonium": [
+     17,
+     17
+    ]
+   },
+   "time_s": 307.0035262107849
+  },
+  {
+   "high": "OBDH",
+   "layer": 4,
+   "cl": true,
+   "pa_kj": 969.4934422875684,
+   "err_kj": 1.2326658949300509,
+   "nelec_sub": {
+    "amine": [
+     17,
+     17
+    ],
+    "ammonium": [
+     17,
+     17
+    ]
+   },
+   "time_s": 301.93753957748413
+  }
+ ],
+ "pa_pbe_kj": 961.4160145616793
+}

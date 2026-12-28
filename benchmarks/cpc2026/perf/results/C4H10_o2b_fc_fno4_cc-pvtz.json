@@ -1,0 +1,18 @@
+{
+ "molecule": "C4H10",
+ "variant": "o2b_fc_fno4",
+ "basis": "cc-pvtz",
+ "load1_start": 12.21,
+ "nao": 260,
+ "nocc": 17,
+ "threads": 2,
+ "t_hf": 3.088724374771118,
+ "e_hf": -157.35585364148878,
+ "e_tot": -157.90595103561313,
+ "converged": true,
+ "cycles": 9,
+ "t_corr": 23.835574626922607,
+ "t_per_cycle": 2.6483971807691784,
+ "load1_end": 14.01,
+ "maxrss_mb": 558.04296875
+}

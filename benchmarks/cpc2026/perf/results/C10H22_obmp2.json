@@ -1,0 +1,18 @@
+{
+ "molecule": "C10H22",
+ "variant": "obmp2",
+ "basis": "cc-pvdz",
+ "load1_start": 11.41,
+ "nao": 250,
+ "nocc": 41,
+ "threads": 2,
+ "t_hf": 6.968738794326782,
+ "e_hf": -391.5336947256751,
+ "e_tot": -393.0122988769755,
+ "converged": true,
+ "cycles": 8,
+ "t_corr": 139.03237390518188,
+ "t_per_cycle": 17.379046738147736,
+ "load1_end": 11.94,
+ "maxrss_mb": 2204.046875
+}

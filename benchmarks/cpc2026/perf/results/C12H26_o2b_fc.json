@@ -1,0 +1,18 @@
+{
+ "molecule": "C12H26",
+ "variant": "o2b_fc",
+ "basis": "cc-pvdz",
+ "load1_start": 16.4,
+ "nao": 298,
+ "nocc": 49,
+ "threads": 2,
+ "t_hf": 18.142937421798706,
+ "e_hf": -469.60837218112,
+ "e_tot": -470.90991180058126,
+ "converged": true,
+ "cycles": 9,
+ "t_corr": 372.12777400016785,
+ "t_per_cycle": 41.347530444463096,
+ "load1_end": 17.0,
+ "maxrss_mb": 2129.5
+}

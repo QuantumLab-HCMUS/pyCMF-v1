@@ -1,0 +1,17 @@
+{
+ "molecule": "C4H10",
+ "variant": "dfmp2",
+ "basis": "cc-pvtz",
+ "load1_start": 13.3,
+ "nao": 260,
+ "nocc": 17,
+ "threads": 2,
+ "t_hf": 3.6179704666137695,
+ "e_hf": -157.35585364148878,
+ "e_tot": -158.1377670833706,
+ "cycles": 1,
+ "t_corr": 0.5091068744659424,
+ "t_per_cycle": 0.5091068744659424,
+ "load1_end": 13.3,
+ "maxrss_mb": 417.83203125
+}

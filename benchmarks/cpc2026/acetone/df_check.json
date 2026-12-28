@@ -1,0 +1,49 @@
+{
+ "nao": 64,
+ "hole_particle": [
+  7,
+  12
+ ],
+ "pistar_overlap": 0.6816403152316743,
+ "exact": {
+  "gas": {
+   "e_gs": -114.22743931197085,
+   "omega_eV": 9.388999590113784,
+   "converged": [
+    true,
+    false
+   ]
+  },
+  "water": {
+   "e_gs": -114.23401758174495,
+   "omega_eV": 9.18158608433568,
+   "converged": [
+    true,
+    true
+   ]
+  },
+  "shift_eV": -0.20741350577810458
+ },
+ "df": {
+  "gas": {
+   "e_gs": -114.2274501787143,
+   "omega_eV": 8.671297327486398,
+   "converged": [
+    true,
+    false
+   ]
+  },
+  "water": {
+   "e_gs": -114.23402425478078,
+   "omega_eV": 10.011138773987284,
+   "converged": [
+    true,
+    false
+   ]
+  },
+  "shift_eV": 1.3398414465008859
+ },
+ "d_e_gs_gas_uEh_per_atom": -2.7166858629357193,
+ "d_omega_gas_eV": -0.7177022626273857,
+ "d_shift_eV": 1.5472549522789905
+}

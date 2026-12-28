@@ -1,0 +1,18 @@
+{
+ "molecule": "C7H16",
+ "variant": "fc_fno4",
+ "basis": "cc-pvdz",
+ "load1_start": 16.45,
+ "nao": 178,
+ "nocc": 29,
+ "threads": 2,
+ "t_hf": 3.547377824783325,
+ "e_hf": -274.42167235380157,
+ "e_tot": -275.4417015941959,
+ "converged": true,
+ "cycles": 8,
+ "t_corr": 47.16150999069214,
+ "t_per_cycle": 5.895188748836517,
+ "load1_end": 16.88,
+ "maxrss_mb": 659.28125
+}

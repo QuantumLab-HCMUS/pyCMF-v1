@@ -1,0 +1,18 @@
+{
+ "molecule": "C20H42",
+ "variant": "o2b_thc8",
+ "basis": "cc-pvdz",
+ "load1_start": 17.78,
+ "nao": 490,
+ "nocc": 81,
+ "threads": 2,
+ "t_hf": 105.22757506370544,
+ "e_hf": -781.9070894708248,
+ "e_tot": -784.0988376948869,
+ "converged": true,
+ "cycles": 9,
+ "t_corr": 4913.542333841324,
+ "t_per_cycle": 545.9491482045916,
+ "load1_end": 12.61,
+ "maxrss_mb": 3017.87890625
+}

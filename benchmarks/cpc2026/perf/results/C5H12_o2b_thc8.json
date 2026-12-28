@@ -1,0 +1,18 @@
+{
+ "molecule": "C5H12",
+ "variant": "o2b_thc8",
+ "basis": "cc-pvdz",
+ "load1_start": 16.84,
+ "nao": 130,
+ "nocc": 21,
+ "threads": 2,
+ "t_hf": 1.2447216510772705,
+ "e_hf": -196.34698787564275,
+ "e_tot": -196.9094380549859,
+ "converged": true,
+ "cycles": 8,
+ "t_corr": 139.12111949920654,
+ "t_per_cycle": 17.390139937400818,
+ "load1_end": 19.35,
+ "maxrss_mb": 385.45703125
+}

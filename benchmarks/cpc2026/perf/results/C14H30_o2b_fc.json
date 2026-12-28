@@ -1,0 +1,18 @@
+{
+ "molecule": "C14H30",
+ "variant": "o2b_fc",
+ "basis": "cc-pvdz",
+ "load1_start": 16.06,
+ "nao": 346,
+ "nocc": 57,
+ "threads": 2,
+ "t_hf": 40.28727960586548,
+ "e_hf": -547.6830513225411,
+ "e_tot": -549.1983425778619,
+ "converged": true,
+ "cycles": 9,
+ "t_corr": 766.1072795391083,
+ "t_per_cycle": 85.12303105990092,
+ "load1_end": 19.85,
+ "maxrss_mb": 2794.77734375
+}

@@ -1,0 +1,18 @@
+{
+ "molecule": "C10H22",
+ "variant": "o2b_lap",
+ "basis": "cc-pvdz",
+ "load1_start": 12.03,
+ "nao": 250,
+ "nocc": 41,
+ "threads": 2,
+ "t_hf": 7.05666446685791,
+ "e_hf": -391.5336947256751,
+ "e_tot": -392.6395089321829,
+ "converged": true,
+ "cycles": 8,
+ "t_corr": 1177.8760569095612,
+ "t_per_cycle": 147.23450711369514,
+ "load1_end": 13.2,
+ "maxrss_mb": 1245.98046875
+}
