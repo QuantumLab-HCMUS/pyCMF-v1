@@ -132,7 +132,10 @@ Nhận xét (mỗi hệ một lần chạy, không nhiễu, 36–400 định th�
 Chưa làm: hệ lớn hơn 400 định thức (nơi `SpaceADAPT` mới có ý nghĩa), nhiễu lấy mẫu, pool khác, và
 các biến thể SPA khác (SPA nhiều lớp, SPA + Jastrow) làm trạng thái xuất phát.
 
-## SQD ở kích thước cố định và chuỗi SPA-OO → ADAPT → SQD
+## SQD ở kích thước cố định và chuỗi SPA-OO → ADAPT → SQD (SPAdapt-SQD)
+
+Tên gọi: **SPAdapt** là mạch SPA-OO + k toán tử ADAPT (K toán tử cặp nạp sẵn, orbital SPA-OO); **SPAdapt-SQD** là
+cả chuỗi SPAdapt → lấy mẫu → SQD.
 
 `run_fixed_m_sqd.py` dùng cùng H_OBDF (cc-pVDZ, 6 orbital, 400 định thức, 20 chuỗi mỗi spin) với mục trên.
 Mọi trạng thái nguồn được biểu diễn trong hai bộ orbital (`HF`: orbital tự nhiên OBMP2; `SPA`: orbital SPA-OO)
