@@ -17,6 +17,7 @@ cứu, không phải API của `pycmf`; nó chỉ dùng `pycmf.qcsolver` (`lucj`
 | `run_obdf_guide_spa.py` | Cùng các nguồn mẫu đưa vào OBDF-Guide SQD (`pycmf.qcsolver.sqd`) trên H_OBDF |
 | `run_spa_sparse_adapt.py` | **SPA-OO làm trạng thái xuất phát cho ADAPT hàm sóng thưa** (`pycmf.qcsolver.sparse_adapt`: sàng lọc toán tử, không gian định thức), so với xuất phát từ HF |
 | `run_fixed_m_sqd.py` | **SQD ở kích thước không gian con cố định**: nguồn mẫu × bộ orbital (HF, SPA-OO), tham chiếu cổ điển, và chuỗi **SPA-OO → ADAPT → SQD** (tuỳ chọn `adapt`) |
+| `run_adaspa_circuits.py` | **Mạch AdaSPA** (SPA-OO + k toán tử ADAPT) và mạch đối chứng HF + ADAPT: số cổng hai qubit sau biên dịch, độ phủ với trạng thái cơ bản, SQD lấy mẫu từ chính mạch đó; LUCJ(CCSD) để so sánh |
 | `check_fci_support.py` | Số định thức của nghiệm chính xác trong orbital HF và orbital SPA-OO (giải thích cột `ndet`) |
 | `test_dressing.py`, `test_fastsim.py` | Tự kiểm tra: Hamiltonian so với CASCI của PySCF, phổ S², gradient so với sai phân hữu hạn, bản nhanh so với bản dày |
 | `results/` | Log và JSON của các lần chạy đã hoàn tất (xem bên dưới) |
@@ -35,6 +36,7 @@ python run_obdf_guide_spa.py H6 2.0 6 10000 95        # SYSTEM R NCAS SHOTS SEED
 python run_spa_sparse_adapt.py N2 1.75 6              # SYSTEM R NCAS [MAX_OPS]; H4, H6, N2; cần numba
 python check_fci_support.py N2 1.75 6
 python run_fixed_m_sqd.py N2 1.75 6 adapt guide       # SYSTEM R NCAS [adapt] [guide]; 'adapt' cần numba
+python run_adaspa_circuits.py N2 1.75 6 8 8           # SYSTEM R NCAS K_HF K_SPA; cần numba, openfermion
 ```
 
 Thời gian trên laptop (1 lõi): `run_dressing.py` H4 khoảng 30 s, H6/N2 (6 orbital, 400 định thức) 25–50 phút, phần
@@ -189,6 +191,37 @@ với 10^4 mẫu; SPA-OO + 4 toán tử ADAPT: 0.15 mHa). Ở cỡ 400 định t
 cũng cho 0) và không cho thấy vai trò của tham chiếu OBMP2; khác biệt giữa các nguồn chỉ đo được với SQD
 thường. Phép thử có ý nghĩa cần hệ mà không gian đầy đủ không chéo hoá được.
 
+## Mạch AdaSPA: số cổng, độ phủ và SQD từ mạch đã biên dịch
+
+`run_adaspa_circuits.py` dựng mạch thật cho hai nhánh của mục trên (12 qubit, Jordan-Wigner) và lấy mẫu từ
+chính trạng thái của mạch (véc-tơ trạng thái 2^12), thay vì từ trạng thái của mô phỏng thưa:
+- SPA-OO: một cổng RY và 3 CNOT cho mỗi cặp (9 cổng hai qubit cho K = 3; 12 trên bản đồ thang của LUCJ).
+- Mỗi toán tử ADAPT (generator singlet) là một tích các phép quay Pauli của nó; biên dịch bằng Qiskit mức 3
+  cho kết nối mọi cặp và cho bản đồ thang của LUCJ (có định tuyến, lấy tốt nhất trong 3 seed).
+- Tích phép quay Pauli không phải hàm mũ chính xác của generator thích nghi spin mà mô phỏng thưa áp dụng:
+  ở nhánh HF hai năng lượng trùng nhau (dưới 1e-10 mHa), ở nhánh SPA-OO mạch cao hơn 0.02-0.5 mHa (H6) và
+  4-32 mHa (N2, 4 toán tử). Sai số SQD từ hai trạng thái bằng nhau trong phạm vi nhiễu lấy mẫu.
+
+Số cổng hai qubit (kết nối mọi cặp / thang) và sai số SQD với 10^4 mẫu (mHa); k là mốc nhỏ nhất trong
+k = 0, 2, 4, 8 (H6 1.0 Å: tới 24) đạt 1.6 mHa:
+
+| Hệ | LUCJ(CCSD): cổng (thang), sai số | HF + ADAPT | AdaSPA | Độ phủ: HF / SPA-OO / AdaSPA tại k đó |
+|---|---|---|---|---|
+| N2 1.10 Å | 92, 40.2 | k = 4: 462 / 1222, 0.98 | k = 4: 523 / 1370, 0.06 | 0.943 / 0.966 / 0.990 |
+| N2 1.75 Å | 92, 75.0 | k = 8: 793 / 2226, 1.27 | k = 4: 382 / 1299, 0.00 | 0.765 / 0.867 / 0.943 |
+| N2 2.40 Å | 92, 109.0 | k = 8: 565 / 1632, 0.53 | k = 4: 383 / 1122, 0.00 | 0.477 / 0.751 / 0.919 |
+| H6 1.0 Å | 108, 56.0 | k = 16: 930 / 2747, 1.21 | k = 24: 2015 / 5721, 0.80 | 0.930 / 0.971 / 0.993 |
+| H6 2.0 Å | 108, 142.5 | k = 8: 571 / 1825, 0.00 | k = 4: 159 / 330, 1.16 | 0.536 / 0.925 / 0.936 |
+
+Nhận xét:
+- Phần SPA-OO gần như miễn phí; chi phí nằm ở toán tử ADAPT: 38-151 cổng hai qubit mỗi toán tử khi nối mọi
+  cặp (trung bình khoảng 80), và nhiều hơn 2.1-3.4 lần trên thang.
+- AdaSPA cần ít cổng hơn HF + ADAPT 1.5-3.6 lần ở ba hệ kéo giãn, hơi nhiều hơn ở N2 1.10 Å và gấp đôi ở
+  H6 1.0 Å. LUCJ(CCSD) rẻ nhất (92-108 cổng, khớp sẵn với thang) nhưng sai 40-142 mHa.
+- SPA-OO trần (9 cổng) đã có độ phủ 0.75-0.97, nhưng chỉ chứa 8 chuỗi nên SQD dừng ở 9-21 mHa.
+- Giới hạn như mục trên (20 chuỗi, không nhiễu); số cổng phụ thuộc cách biên dịch, góc không được tối ưu
+  lại sau khi tách thành tích.
+
 ## Kết quả chính khác (sai số so với FCI, mHa; 6 orbital)
 
 | Biến thể | H6 2.0 Å | N2 1.75 Å | N2 2.40 Å |
@@ -209,7 +242,8 @@ rõ nhất ở N2 kéo giãn. Số CNOT trong log là ước lượng sách giá
 `sqd_*.json` (run_sqd_study: H6, H8); `obdflog_*.txt`, `obdfguide_*.json` (run_obdf_guide_spa);
 `spadaptlog_*.txt`, `spa_sparse_adapt_*.json` (run_spa_sparse_adapt; JSON có sai số và số gradient sau từng toán
 tử); `fci_support.txt` (check_fci_support); `fixedmlog_*.txt`, `fixed_m_sqd_*.json` (run_fixed_m_sqd với
-`adapt`; JSON có đường sai số theo M của mọi nguồn trong hai bộ orbital).
+`adapt`; JSON có đường sai số theo M của mọi nguồn trong hai bộ orbital); `adaspalog_*.txt`,
+`adaspa_circuits_*.json` (run_adaspa_circuits; mỗi dòng JSON có số cổng, độ phủ, sai số SQD và số gradient).
 
 Ghi chú về khả năng tái lập:
 - `obdflog_H6_2.00_8.txt` là lần chạy ngày 27/12/2026 bằng đúng mã trong thư mục này và `qcsolver/sqd.py` dạng

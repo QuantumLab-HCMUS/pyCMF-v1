@@ -1,0 +1,21 @@
+N2 R=1.75 OBDF(6e,6o)  E_FCI -108.96298311  strings 20  [12s]
+  HF: err 320.797 mHa, overlap 0.765
+  HF + 0 ADAPT: 2q gates all 0, ladder 0  [13s]
+  HF + 2 ADAPT: 2q gates all 166, ladder 316  [18s]
+  HF + 4 ADAPT: 2q gates all 462, ladder 1221  [32s]
+  HF + 8 ADAPT: 2q gates all 793, ladder 2226  [60s]
+  SPA-OO + 0 ADAPT: 2q gates all 9, ladder 12  [60s]
+  SPA-OO + 2 ADAPT: 2q gates all 165, ladder 575  [64s]
+  SPA-OO + 4 ADAPT: 2q gates all 382, ladder 1299  [76s]
+  SPA-OO + 8 ADAPT: 2q gates all 711, ladder 2057  [103s]
+  source                              basis  state/mHa overlap  supp  M(1.6)  2q all  ladder | shots: M, err/mHa at N = 100, 1000, 10000
+  LUCJ(CCSD)                          HF          nan     -      12     19       -      92 |  1.8  278.476   5.0  147.464   8.4   74.981
+  HF + 0 ADAPT (circuit)              HF      320.797   0.765     1     20       0       0 |  1.0  320.797   1.0  320.797   1.0  320.797
+  HF + 2 ADAPT (circuit)              HF      145.623   0.699    12     19     166     316 |  7.8   41.365  11.0   14.001  12.0    6.232
+  HF + 4 ADAPT (circuit)              HF      113.868   0.731    20     18     462    1221 |  9.7   50.529  14.6   10.804  17.7    2.657
+  HF + 8 ADAPT (circuit)              HF       71.794   0.830    20     18     793    2226 | 10.2   36.619  16.0    2.733  17.3    1.271
+  SPA-OO + 0 ADAPT (circuit)          SPA      80.137   0.867     8     19       9      12 |  5.8   40.861   7.7   12.564   8.0   10.577
+  SPA-OO + 2 ADAPT (circuit)          SPA      42.242   0.902    20     20     165     575 |  9.7   30.758  15.4    5.711  17.9    4.383
+  SPA-OO + 4 ADAPT (circuit)          SPA      26.146   0.943    20     18     382    1299 | 10.7   20.234  18.3    2.132  20.0   -0.000
+  SPA-OO + 8 ADAPT (circuit)          SPA      26.506   0.952    20     18     711    2057 |  9.6   19.534  17.9    1.176  20.0   -0.000
+done N2_1.75_6 in 103 s
