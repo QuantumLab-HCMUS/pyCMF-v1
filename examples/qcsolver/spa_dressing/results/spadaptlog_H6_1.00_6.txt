@@ -1,12 +1,13 @@
-H6 R=1.00 cc-pVDZ OBDF(6e,6o): dim 400  E_FCI -3.36111895  HF err 76.310 mHa  SPA-OO err 24.697 mHa  pairs [(0, 5), (1, 4), (2, 3)]  [27s]
+  pair (1, 4): orbital labels exchanged
+H6 R=1.00 cc-pVDZ OBDF(6e,6o): dim 400  E_FCI -3.36111895  HF err 76.310 mHa  SPA-OO err 24.697 mHa  pairs [(0, 5), (1, 4), (2, 3)]  [32s]
   reference  solver    start/mHa | ops, grads to 1.6 mHa | ops, grads to 0.1 mHa | final/mHa  ops   grads  ndet    |V|    t/s
-  HF         full        76.310 |   21,   6930          |   36,  11880          |   0.0074   57   19140   200   None     42
-  HF         screen      76.310 |   22,   2178          |   39,   3861          |   0.0061   59    6633   200   None     59
+  HF         full        76.310 |   21,   6930          |   36,  11880          |   0.0074   57   19140   200   None     61
+  HF         screen      76.310 |   22,   2178          |   39,   3861          |   0.0061   59    6633   200   None     84
   HF         space       76.310 |   22,   2178          |    -       -          |   0.3747   30    3765   110    120      2
-  HF/SPAorb  full      1296.710 |   45,  14850          |   74,  24420          |   0.0116  107   35640   400   None    598
-  HF/SPAorb  screen    1296.710 |   50,   6146          |  104,  13137          |   0.0238  120   15765   400   None   2033
-  HF/SPAorb  space     1296.710 |   45,   4686          |   95,  13128          |   0.0184  120   17954   390    390   1297
-  SPA-OO     full        24.697 |   37,  12321          |   66,  21978          |   0.0110  101   33966   400   None    277
-  SPA-OO     screen      24.697 |   37,   7661          |   70,  14345          |   0.0108  109   21315   400   None    802
-  SPA-OO     space       24.697 |   76,  16527          |    -       -          |   1.4400   79   17659   223    223     82
-done H6_1.00_6 in 5219 s
+  HF/SPAorb  full        76.922 |   40,  13200          |   69,  22770          |   0.0123  103   34320   400   None   1031
+  HF/SPAorb  screen      76.922 |   46,   4785          |   76,  10505          |   0.0116  109   18522   400   None   3493
+  HF/SPAorb  space       76.922 |    -       -          |    -       -          |   1.9564   53    7441   166    166     12
+  SPA-OO     full        24.697 |   37,  12321          |   66,  21978          |   0.0110  102   34299   400   None    791
+  SPA-OO     screen      24.697 |   43,   4533          |   73,  10324          |   0.0109  105   16687   400   None   1406
+  SPA-OO     space       24.697 |    -       -          |    -       -          |   1.9565   50    6993   166    166     13
+done H6_1.00_6 in 6925 s

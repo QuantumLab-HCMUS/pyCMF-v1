@@ -72,6 +72,17 @@ m = spa.SPAOO.from_obdf(obdf)
 m.verbose = 0
 e_spa = m.kernel()
 assert all(i < K <= a for i, a in m.pairs), 'pairs must be (occupied, virtual) of the rotated basis'
+# A pair that sits mostly on |aa> has its two orbital labels the wrong way round: the closed-shell
+# determinant of the SPA-OO basis would then be a doubly excited one.  Exchange the labels
+# (theta -> pi - theta).
+hs1, hs2, theta_spa = np.array(m.h1), np.array(m.h2), np.array(m.theta, float)
+perm = np.arange(ncas)
+for kk, (i, a) in enumerate(m.pairs):
+    if np.sin(theta_spa[kk] / 2) ** 2 > 0.5:
+        perm[[i, a]] = perm[[a, i]]
+        theta_spa[kk] = np.pi - theta_spa[kk]
+        print('  pair (%d, %d): orbital labels exchanged' % (i, a), flush=True)
+hs1, hs2 = hs1[np.ix_(perm, perm)], hs2[np.ix_(perm, perm, perm, perm)]
 print(
     '%s R=%.2f cc-pVDZ OBDF(%de,%do): dim %d  E_FCI %.8f  HF err %.3f mHa  SPA-OO err %.3f mHa'
     '  pairs %s  [%.0fs]'
@@ -97,14 +108,14 @@ gsd = sv.singlet_gsd_pool(ncas)
 pair_ops = [pair_generator(i, a) for i, a in m.pairs]
 REFS = {
     'HF': (h1, h2, ec, gsd, [], np.zeros(0)),
-    'HF/SPAorb': (m.h1, m.h2, m.e_core, gsd, [], np.zeros(0)),
+    'HF/SPAorb': (hs1, hs2, m.e_core, gsd, [], np.zeros(0)),
     'SPA-OO': (
-        m.h1,
-        m.h2,
+        hs1,
+        hs2,
         m.e_core,
         gsd + pair_ops,
         list(range(len(gsd), len(gsd) + K)),
-        0.5 * np.asarray(m.theta),
+        0.5 * theta_spa,
     ),
 }
 

@@ -1,10 +1,42 @@
-N2 R=2.40 cc-pVDZ OBDF(6e,6o): dim 400  strings 20  E_FCI -108.80861114  HF err 504.523 mHa  SPA-OO err 78.688 mHa  pairs [(0, 5), (1, 4), (2, 3)]  [26s]
-  optimised locJ dressings  [70s]
-  optimised uCJ dressings  [117s]
-  ADAPT from HF: 24 operators  [127s]
-  ADAPT from SPA: 23 operators  [148s]
-  basis HF done  [240s]
-  basis SPA done  [330s]
+N2 R=2.40 cc-pVDZ OBDF(6e,6o): dim 400  strings 20  E_FCI -108.80861114  HF err 504.523 mHa  SPA-OO err 78.688 mHa  pairs [(0, 5), (1, 4), (2, 3)]  [7s]
+  optimised locJ dressings  [25s]
+  optimised uCJ dressings  [45s]
+  ADAPT from HF: 24 operators  [53s]
+  ADAPT from SPA: 23 operators  [66s]
+/Users/lantran/pyCMF-spa-spin/src/pycmf/qcsolver/sqd.py:615: RuntimeWarning: divide by zero encountered in divide
+  e_d = numpy.where(delta >= 0.0, -(v**2) / (delta / 2.0 + root), delta / 2.0 - root)
+  OBDF-guided SQD done  [96s]
+  HF basis, mean of 3 repetitions: err/mHa (D)
+  source       shots |       all strings |      original SQD |     OBDF-guided   |  guided, no ref
+  uniform        100 |         -         |    14.224 (  380) |     0.000 (  400) |     0.000 (  400)
+  uniform       1000 |         -         |     6.636 (  393) |     0.000 (  400) |     0.000 (  400)
+  uniform      10000 |         -         |     0.000 (  400) |     0.000 (  400) |     0.000 (  400)
+  LUCJ(CCSD)     100 |   283.898 (   10) |   377.007 (    6) |     0.000 (  400) |     0.000 (  400)
+  LUCJ(CCSD)    1000 |   169.092 (   29) |   171.995 (   27) |     0.000 (  400) |     0.000 (  400)
+  LUCJ(CCSD)   10000 |   131.966 (   70) |   144.137 (   58) |     0.000 (  400) |     0.000 (  400)
+  HF+uCJ         100 |    46.523 (  122) |    48.160 (  118) |     0.000 (  400) |     0.000 (  400)
+  HF+uCJ        1000 |    13.475 (  144) |    13.475 (  144) |     0.000 (  400) |     0.000 (  400)
+  HF+uCJ       10000 |    13.475 (  144) |    13.475 (  144) |     0.000 (  400) |     0.000 (  400)
+  SPA-OO         100 |    29.395 (  129) |    47.788 (  114) |     0.000 (  400) |     0.000 (  400)
+  SPA-OO        1000 |    13.475 (  144) |    13.475 (  144) |     0.000 (  400) |     0.000 (  400)
+  SPA-OO       10000 |    13.475 (  144) |    13.475 (  144) |     0.000 (  400) |     0.000 (  400)
+  SPA+uCJ        100 |     7.373 (  301) |    31.970 (  220) |     0.000 (  400) |     0.000 (  400)
+  SPA+uCJ       1000 |    -0.000 (  400) |     1.667 (  387) |     0.000 (  400) |     0.000 (  400)
+  SPA+uCJ      10000 |    -0.000 (  400) |     0.835 (  393) |     0.000 (  400) |     0.000 (  400)
+  ADAPT/HF 4     100 |    46.215 (  162) |   112.876 (   94) |     0.000 (  400) |     0.000 (  400)
+  ADAPT/HF 4    1000 |     8.489 (  256) |    11.970 (  236) |     0.000 (  400) |     0.000 (  400)
+  ADAPT/HF 4   10000 |     3.515 (  349) |     4.457 (  336) |     0.000 (  400) |     0.000 (  400)
+  ADAPT/HF 8     100 |    30.261 (  207) |    37.500 (  170) |     0.000 (  400) |     0.000 (  400)
+  ADAPT/HF 8    1000 |     7.060 (  374) |    13.040 (  330) |     0.000 (  400) |     0.000 (  400)
+  ADAPT/HF 8   10000 |    -0.000 (  400) |     0.000 (  400) |     0.000 (  400) |     0.000 (  400)
+  ADAPT/SPA 4    100 |    10.254 (  374) |    16.921 (  312) |     0.000 (  400) |     0.000 (  400)
+  ADAPT/SPA 4   1000 |    -0.000 (  400) |     0.000 (  400) |     0.000 (  400) |     0.000 (  400)
+  ADAPT/SPA 4  10000 |    -0.000 (  400) |     0.000 (  400) |     0.000 (  400) |     0.000 (  400)
+  ADAPT/SPA 8    100 |    15.515 (  301) |    35.279 (  212) |     0.000 (  400) |     0.000 (  400)
+  ADAPT/SPA 8   1000 |    -0.000 (  400) |     0.000 (  400) |     0.000 (  400) |     0.000 (  400)
+  ADAPT/SPA 8  10000 |    -0.000 (  400) |     0.000 (  400) |     0.000 (  400) |     0.000 (  400)
+  basis HF done  [180s]
+  basis SPA done  [260s]
   source      basis  state/mHa  supp | M for 1.6, 0.1 mHa | err/mHa at M=10 (d=100) | shots: M, err/mHa at N = 100, 1000, 10000
   best        HF        0.000    20 |       20   20      |      30.5065 | 
   FCI         HF       -0.000    20 |       20   20      |      30.5065 | 17.2   15.819  20.0   -0.000  20.0   -0.000
@@ -46,4 +78,4 @@ N2 R=2.40 cc-pVDZ OBDF(6e,6o): dim 400  strings 20  E_FCI -108.80861114  HF err 
   ADAPT/SPA 12 SPA       1.524    20 |       20   20      |      40.6973 | 16.8   15.141  20.0   -0.000  20.0   -0.000
   ADAPT/SPA 16 SPA       0.605    20 |       20   20      |      40.6973 | 17.2   18.126  20.0   -0.000  20.0   -0.000
   ADAPT/SPA 23 SPA       0.001    20 |       20   20      |      15.3044 | 17.6   11.821  20.0   -0.000  20.0   -0.000
-done N2_2.40_6 in 330 s
+done N2_2.40_6 in 260 s

@@ -1,6 +1,6 @@
 """SQD at fixed subspace size: sampling source x orbital basis, against a classical reference.
 
-    python run_fixed_m_sqd.py SYSTEM R NCAS [adapt]  (SYSTEM: H4, H6, N2; as run_spa_sparse_adapt.py)
+    python run_fixed_m_sqd.py SYSTEM R NCAS [adapt] [guide]  (SYSTEM: H4, H6, N2)
 
 Hamiltonian: H_OBDF (cc-pVDZ, OBMP2 natural orbitals), the one used by run_spa_sparse_adapt.py.
 
@@ -29,6 +29,9 @@ For every source and basis:
   fixed M      the M strings of largest marginal weight in the state (the many-shot limit of keeping
                the M most frequent strings), M = 1 .. number of strings with nonzero weight
   shots        standard noiseless SQD with N shots: all distinct strings of the sample (20 repetitions)
+  with 'guide' (needs qiskit-addon-sqd): the same samples, measured in the HF basis (the basis of the
+               OBMP2 reference), given to the original SQD (sqd_baseline) and to OBDF-guided SQD
+               (pycmf.qcsolver.sqd: 'pt1' and 'pt1np', 50 samples per batch, 3 repetitions)
 Errors are against FCI of H_OBDF.
 """
 
@@ -50,7 +53,9 @@ from run_sqd_study import optimise
 
 name, R, ncas = sys.argv[1], float(sys.argv[2]), int(sys.argv[3])
 SHOTS, NREP, WCUT = (100, 1000, 10000), 20, 1e-12
-ADAPT_KS = (2, 4, 8, 12, 16, 24) if len(sys.argv) > 4 and sys.argv[4] == 'adapt' else ()
+OPTS = set(sys.argv[4:])
+ADAPT_KS = (2, 4, 8, 12, 16, 24) if 'adapt' in OPTS else ()
+GUIDE_SPB, GUIDE_REP = 50, 3  # OBDF-guided SQD: samples per batch, repetitions
 
 if name in ('H4', 'H6'):
     nat = int(name[1:])
@@ -79,8 +84,22 @@ e_spa = m.kernel() - m.e_core
 U = np.asarray(m.u)
 if not np.allclose(fs.rotate_integrals(h1, h2, U)[0], m.h1, atol=1e-8):
     U = U.T
+assert np.allclose(fs.rotate_integrals(h1, h2, U)[1], m.h2, atol=1e-8), 'rotation convention'
+# A pair that sits mostly on |aa> has its two orbital labels the wrong way round (the closed-shell
+# determinant of the SPA-OO basis would be a doubly excited one): exchange them, theta -> pi - theta.
+theta_spa, perm = np.array(m.theta, float), np.arange(n)
+for kk, (i, a_) in enumerate(m.pairs):
+    if np.sin(theta_spa[kk] / 2) ** 2 > 0.5:
+        perm[[i, a_]] = perm[[a_, i]]
+        theta_spa[kk] = np.pi - theta_spa[kk]
+        print('  pair (%d, %d): orbital labels exchanged' % (i, a_), flush=True)
+ms1, ms2 = np.asarray(m.h1)[np.ix_(perm, perm)], np.asarray(m.h2)[np.ix_(perm, perm, perm, perm)]
+if not np.allclose(fs.rotate_integrals(h1, h2, U[:, perm])[0], ms1, atol=1e-8):
+    U = U[perm]
+else:
+    U = U[:, perm]
 h1s, h2s = fs.rotate_integrals(h1, h2, U)
-assert np.allclose(h1s, m.h1, atol=1e-8) and np.allclose(h2s, m.h2, atol=1e-8), 'rotation convention'
+assert np.allclose(h1s, ms1, atol=1e-8) and np.allclose(h2s, ms2, atol=1e-8), 'relabelled rotation'
 
 INTS = {'HF': (h1, h2), 'SPA': (h1s, h2s)}
 HOP = {b: fs.Hop(g1, g2, n, nelec) for b, (g1, g2) in INTS.items()}
@@ -239,7 +258,7 @@ if ADAPT_KS:  # ADAPT states as sampling sources, from the HF determinant and fr
     preload = list(range(len(gsd), len(gsd) + len(pair_ops)))
     STARTS = {
         'HF': ('HF', gsd, [], np.zeros(0), lambda C: C),
-        'SPA': ('SPA', gsd + pair_ops, preload, 0.5 * np.asarray(m.theta), to_hf),
+        'SPA': ('SPA', gsd + pair_ops, preload, 0.5 * theta_spa, to_hf),
     }
     for ref, (b, pool, ops0, th0, conv_) in STARTS.items():
         g1, g2 = INTS[b]
@@ -270,6 +289,76 @@ for s, d in STATE.items():
     assert abs(eh - es) < 1e-8, (s, eh, es)
     info[s]['state_err_mHa'] = 1e3 * (eh - e_fci)
     info[s]['S2'] = fs.s2_value(sp, d['HF'] / np.linalg.norm(d['HF']))
+
+
+# ---------------------------------------------------------------------------- OBDF-guided SQD
+guide_rows = []
+if 'guide' in OPTS:
+    from qiskit.primitives import BitArray
+
+    from pycmf.qcsolver import sqd
+
+    inp = sqd.obdf_sqd_inputs(obdf)
+    assert np.allclose(np.asarray(inp['h1']).real, h1, atol=1e-10) and abs(inp['e_core'] - ec) < 1e-10
+    cols = np.arange(n - 1, -1, -1)
+
+    def to_bit_array(C, nshots, seed):
+        """Sample |C|^2; row layout of qiskit-addon-sqd: [beta | alpha], column c = orbital n-1-c."""
+        P = np.abs(C.reshape(-1)) ** 2
+        idx = np.random.default_rng(seed).choice(sp.d, size=nshots, p=P / P.sum())
+        ia, ib = np.divmod(idx, sp.ds)
+        a_, b_ = sp.strs[ia], sp.strs[ib]
+        mat = np.concatenate([(b_[:, None] >> cols) & 1, (a_[:, None] >> cols) & 1], axis=1).astype(bool)
+        return BitArray.from_bool_array(mat, order='big'), np.unique(np.concatenate([ia, ib]))
+
+    GSRC = ['LUCJ(CCSD)', 'HF+uCJ', 'SPA-OO', 'SPA+uCJ', 'ADAPT/HF 4', 'ADAPT/HF 8', 'ADAPT/SPA 4']
+    GSRC = ['uniform'] + [x for x in GSRC + ['ADAPT/SPA 8'] if x in STATE]
+    GM = {'sqd': None, 'guide': dict(phase2='pt1'), 'guide_np': dict(phase2='pt1', prior_trust=0.0)}
+    for s in GSRC:
+        for N in SHOTS:
+            acc = {k: [] for k in ('union', *GM)}
+            for r in range(GUIDE_REP):
+                seed = zlib.crc32(('%s|%d|%d' % (s, N, r)).encode()) % 2**31
+                if s == 'uniform':
+                    bits = sqd.uniform_bit_array(N, 2 * n, seed=seed)
+                else:
+                    bits, A = to_bit_array(STATE[s]['HF'], N, seed)
+                    acc['union'].append((1e3 * (e_sub('HF', A) - e_fci), len(A) ** 2))
+                for mth, opts in GM.items():
+                    try:
+                        if opts is None:
+                            e, dd, _ = sqd.sqd_baseline(inp, bits, samples_per_batch=GUIDE_SPB, seed=seed)
+                        else:
+                            ob = sqd.OBDFGuideSQD.from_inputs(inp, samples_per_batch=GUIDE_SPB, **opts)
+                            e = ob.kernel(bits, seed=seed)
+                            dd = ob.dim[0] * ob.dim[1]
+                    except Exception as exc:  # report, do not hide
+                        print('  guide %s %s N=%d FAILED %s: %s' % (s, mth, N, type(exc).__name__, exc))
+                        continue
+                    acc[mth].append((1e3 * (e - ec - e_fci), int(dd)))
+            row = dict(source=s, shots=N)
+            for k, v in acc.items():
+                row[k] = [float(np.mean([x[0] for x in v])), float(np.mean([x[1] for x in v]))] if v else None
+            guide_rows.append(row)
+    print('  OBDF-guided SQD done  [%.0fs]' % (time.time() - t0), flush=True)
+    print('  HF basis, mean of %d repetitions: err/mHa (D)' % GUIDE_REP)
+    print(
+        '  source       shots |       all strings |      original SQD |     OBDF-guided   |  guided, no ref'
+    )
+    g = lambda x: '%9.3f (%5.0f)' % tuple(x) if x else '        -        '
+    for row in guide_rows:
+        print(
+            '  %-12s %5d | %s | %s | %s | %s'
+            % (
+                row['source'],
+                row['shots'],
+                g(row['union']),
+                g(row['sqd']),
+                g(row['guide']),
+                g(row['guide_np']),
+            ),
+            flush=True,
+        )
 
 
 # ---------------------------------------------------------------------------- fixed-M curves
@@ -389,6 +478,7 @@ json.dump(
         spa_oo_mHa=1e3 * (e_spa - e_fci),
         pairs=[list(map(int, p)) for p in m.pairs],
         runs=list(res.values()),
+        guide=guide_rows,
     ),
     open('fixed_m_sqd_%s.json' % key, 'w'),
     indent=1,
