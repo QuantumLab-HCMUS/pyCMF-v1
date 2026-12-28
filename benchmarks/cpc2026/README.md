@@ -13,7 +13,7 @@ replaced by <ROOT> and <TMP>.
 | `geom/` | Table `tab:geom` (bond lengths, cc-pVDZ) |
 | `geom_tz/`, `geom_cct2/` | Table `tab:geomtz` (cc-pVTZ, frozen core; CCSD(T)/cc-pVTZ references) |
 | `ch2/` | Table `tab:ch2` (geometries in `<METHOD>.json`; tabulated gaps in `ch2_exact.json`, exact mean field) |
-| `h2o_fci/` | Figure `fig:h2o` (OBDF along the water stretch, 6-31G) |
+| `h2o_fci/` | Figure `fig:h2o` (OBDF along the water stretch, 6-31G); `obdf_cross*`: v[T] - v[T_act] vs v[T_ext] (Section One-body downfolding) |
 | `water/` | Table `tab:water` (excited states of water, aug-cc-pVDZ) |
 | `acetone/` | Solvatochromic shift (SSPCM) |
 | `embed/` | Table `tab:embed` (proton affinity of n-butylamine, projection embedding); `embed_jk.*`: effect of the JK fitting on the whole-molecule affinities |
