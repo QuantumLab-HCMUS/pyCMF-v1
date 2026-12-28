@@ -16,6 +16,7 @@ cứu, không phải API của `pycmf`; nó chỉ dùng `pycmf.qcsolver` (`lucj`
 | `run_sqd_study.py` | Mẫu từ SPA-OO, SPA+Jastrow, SPA+uCJ, HF+Jastrow, HF+uCJ, LUCJ/UCJ(CCSD) đưa vào SQD thường |
 | `run_obdf_guide_spa.py` | Cùng các nguồn mẫu đưa vào OBDF-Guide SQD (`pycmf.qcsolver.sqd`) trên H_OBDF |
 | `run_spa_sparse_adapt.py` | **SPA-OO làm trạng thái xuất phát cho ADAPT hàm sóng thưa** (`pycmf.qcsolver.sparse_adapt`: sàng lọc toán tử, không gian định thức), so với xuất phát từ HF |
+| `run_fixed_m_sqd.py` | **SQD ở kích thước không gian con cố định**: nguồn mẫu × bộ orbital (HF, SPA-OO), tham chiếu cổ điển, và chuỗi **SPA-OO → ADAPT → SQD** (tuỳ chọn `adapt`) |
 | `check_fci_support.py` | Số định thức của nghiệm chính xác trong orbital HF và orbital SPA-OO (giải thích cột `ndet`) |
 | `test_dressing.py`, `test_fastsim.py` | Tự kiểm tra: Hamiltonian so với CASCI của PySCF, phổ S², gradient so với sai phân hữu hạn, bản nhanh so với bản dày |
 | `results/` | Log và JSON của các lần chạy đã hoàn tất (xem bên dưới) |
@@ -33,6 +34,7 @@ python run_sqd_study.py H6_2.0           # H6, H8 (minimal active space của ch
 python run_obdf_guide_spa.py H6 2.0 6 10000 95        # SYSTEM R NCAS SHOTS SEEDS [full]
 python run_spa_sparse_adapt.py N2 1.75 6              # SYSTEM R NCAS [MAX_OPS]; H4, H6, N2; cần numba
 python check_fci_support.py N2 1.75 6
+python run_fixed_m_sqd.py N2 1.75 6 adapt             # SYSTEM R NCAS [adapt]; 'adapt' cần numba
 ```
 
 Thời gian trên laptop (1 lõi): `run_dressing.py` H4 khoảng 30 s, H6/N2 (6 orbital, 400 định thức) 25–50 phút, phần
@@ -127,6 +129,49 @@ Nhận xét (mỗi hệ một lần chạy, không nhiễu, 36–400 định th�
 Chưa làm: hệ lớn hơn 400 định thức (nơi `SpaceADAPT` mới có ý nghĩa), nhiễu lấy mẫu, pool khác, và
 các biến thể SPA khác (SPA nhiều lớp, SPA + Jastrow) làm trạng thái xuất phát.
 
+## SQD ở kích thước cố định và chuỗi SPA-OO → ADAPT → SQD
+
+`run_fixed_m_sqd.py` dùng cùng H_OBDF (cc-pVDZ, 6 orbital, 400 định thức, 20 chuỗi mỗi spin) với mục trên.
+Mọi trạng thái nguồn được biểu diễn trong hai bộ orbital (`HF`: orbital tự nhiên OBMP2; `SPA`: orbital SPA-OO)
+bằng `pyscf.fci.addons.transform_ci`; trên máy thật đây là một lớp quay orbital trước khi đo.
+- *fixed M*: giữ M chuỗi có trọng số biên lớn nhất của trạng thái nguồn, chéo hoá trong A × A.
+- *best*: tập M chuỗi tìm bằng đổi chỗ từng chuỗi, nhận khi năng lượng giảm (bản thu nhỏ của product-space
+  selected CI, arXiv:2612.38221), làm tham chiếu cổ điển ở cùng M.
+- *shots*: SQD thường, mọi chuỗi khác nhau trong N mẫu, trung bình 20 lần.
+- `adapt`: nguồn mẫu là trạng thái của `SparseADAPT` (sàng lọc T2, 30% pool) sau k = 2, 4, 8, 12, 16, 24 toán tử,
+  từ định thức HF (`ADAPT/HF k`) và từ trạng thái SPA-OO (`ADAPT/SPA k`, k không gồm K toán tử cặp).
+
+Sai số (mHa) của tập *best* với M = 10 (100 trên 400 định thức):
+
+| | N2 1.10 | N2 1.75 | N2 2.40 | H6 1.0 | H6 2.0 |
+|---|---|---|---|---|---|
+| orbital HF | 2.1 | 17.3 | 30.5 | 7.8 | 40.8 |
+| orbital SPA-OO | 1.6 | 7.0 | 15.3 | 7.0 | 8.6 |
+
+Số toán tử ADAPT (trong ngoặc: số gradient của pool) để đạt 1.6 mHa. ADAPT một mình lấy từ mục trên (chế độ
+`screen`); ADAPT → SQD dùng 10^4 mẫu, mỗi nhánh đo trong bộ orbital của nó, ghi mốc k nhỏ nhất đạt ngưỡng:
+
+| Hệ | ADAPT, từ HF | ADAPT, từ SPA-OO | ADAPT → SQD, từ HF | ADAPT → SQD, từ SPA-OO |
+|---|---|---|---|---|
+| N2 1.10 Å | 20 (2211) | 8 (1033) | 4 (396) | 4 (400) |
+| N2 1.75 Å | 27 (3366) | 15 (1966) | 8 (792) | 4 (400) |
+| N2 2.40 Å | 22 (2885) | 12 (1666) | 8 (1024) | 4 (633) |
+| H6 1.0 Å | 22 (2178) | 37 (7661) | 16 (1584) | 24 (3332) |
+| H6 2.0 Å | 32 (3641) | 16 (1600) | 8 (1023) | 4 (400) |
+
+Nhận xét:
+- Thêm SQD sau ADAPT giảm số toán tử 1.4–5 lần: SQD chỉ cần đúng tập chuỗi (trạng thái ADAPT sai 72 mHa ở
+  N2 1.75 Å, 8 toán tử từ HF, vẫn cho SQD sai 1.1 mHa).
+- Xuất phát từ SPA-OO giảm một nửa số toán tử ở ba hệ kéo giãn (4 thay cho 8), ngang HF ở N2 1.10 Å, kém
+  hơn ở H6 1.0 Å.
+- Orbital SPA-OO cho không gian tích gọn hơn 1.1–4.8 lần ở mọi hệ, kể cả H6, nơi nó làm khai triển định thức
+  loãng hơn (mục trên): độ gọn theo định thức và độ gọn theo không gian tích là hai thứ khác nhau.
+- SPA-OO trần chỉ có 8 chuỗi trong orbital của nó: SQD dừng ở 10–22 mHa. LUCJ(CCSD) kém nhất ở mọi hệ.
+- Ở cùng M, chưa nguồn mẫu nào cho năng lượng thấp hơn tập *best*.
+- Giới hạn: chỉ 20 chuỗi, nên sai số 0 ở 10^4 mẫu thường là do đã lấy đủ toàn bộ không gian (ví dụ nhánh HF
+  của H6 2.0 Å từ 8 toán tử; nhánh SPA-OO ở đó dừng quanh 0.6–1.2 mHa với khoảng 250 định thức). Một lần chạy
+  ADAPT mỗi hệ, không nhiễu; tối ưu Jastrow trên tham chiếu HF phụ thuộc điểm xuất phát.
+
 ## Kết quả chính khác (sai số so với FCI, mHa; 6 orbital)
 
 | Biến thể | H6 2.0 Å | N2 1.75 Å | N2 2.40 Å |
@@ -146,7 +191,8 @@ rõ nhất ở N2 kéo giãn. Số CNOT trong log là ước lượng sách giá
 `log_*.txt`, `results_*.json` (run_dressing); `ucjlog_*.txt`, `ucj_*.json` (run_ucj_study); `sqdlog_*.txt`,
 `sqd_*.json` (run_sqd_study: H6, H8); `obdflog_*.txt`, `obdfguide_*.json` (run_obdf_guide_spa);
 `spadaptlog_*.txt`, `spa_sparse_adapt_*.json` (run_spa_sparse_adapt; JSON có sai số và số gradient sau từng toán
-tử); `fci_support.txt` (check_fci_support).
+tử); `fci_support.txt` (check_fci_support); `fixedmlog_*.txt`, `fixed_m_sqd_*.json` (run_fixed_m_sqd với
+`adapt`; JSON có đường sai số theo M của mọi nguồn trong hai bộ orbital).
 
 Ghi chú về khả năng tái lập:
 - `obdflog_H6_2.00_8.txt` là lần chạy ngày 27/12/2026 bằng đúng mã trong thư mục này và `qcsolver/sqd.py` dạng
