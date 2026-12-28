@@ -162,8 +162,10 @@ mol_eq = optimize(mp)                          # needs geomeTRIC (pip install ge
 OBMP2 is not variational: the gradient is that of the Lagrangian of the conditions
 fbar_pq = 0 (p != q) and fbar_pp = eps_p, with multipliers from one linear (Z-vector)
 equation solved by GMRES.  The correlation part needs density fitting; the mean field
-uses exact integrals.  Not available: frozen core, FNO, `laplace=True`, solvation,
-RO references, range-separated or meta-GGA functionals.  The double hybrids have no
+uses exact integrals.  Frozen core is supported (`frozen=n` or `'auto'`): amplitudes with a
+frozen occupied index are zero, and the frozen orbitals are still relaxed by fbar.  Not
+available: FNO, `laplace=True`, solvation, RO references, range-separated or meta-GGA
+functionals.  The double hybrids have no
 grid response (as PySCF's default DFT gradient); use a fine grid for tight optimisations.
 The gradient costs about ten times one OBMP2 cycle plus a HF gradient, and needs a few
 full-size amplitude arrays.
