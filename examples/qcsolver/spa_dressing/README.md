@@ -198,20 +198,25 @@ chính trạng thái của mạch (véc-tơ trạng thái 2^12), thay vì từ t
 - SPA-OO: một cổng RY và 3 CNOT cho mỗi cặp (9 cổng hai qubit cho K = 3; 12 trên bản đồ thang của LUCJ).
 - Mỗi toán tử ADAPT (generator singlet) là một tích các phép quay Pauli của nó; biên dịch bằng Qiskit mức 3
   cho kết nối mọi cặp và cho bản đồ thang của LUCJ (có định tuyến, lấy tốt nhất trong 3 seed).
-- Tích phép quay Pauli không phải hàm mũ chính xác của generator thích nghi spin mà mô phỏng thưa áp dụng:
-  ở nhánh HF hai năng lượng trùng nhau (dưới 1e-10 mHa), ở nhánh SPA-OO mạch cao hơn 0.02-0.5 mHa (H6) và
-  4-32 mHa (N2, 4 toán tử). Sai số SQD từ hai trạng thái bằng nhau trong phạm vi nhiễu lấy mẫu.
+- Góc của các cặp trong mạch AdaSPA là góc đã được ADAPT tối ưu lại cùng với góc của các toán tử thêm vào
+  (tại k = 0 là góc SPA-OO).
+- Trạng thái là của mạch đã phân rã thành các phép quay Pauli. Tích này không phải hàm mũ chính xác của
+  generator thích nghi spin mà mô phỏng thưa áp dụng; năng lượng của mạch lệch khỏi mô phỏng từ -1.0 đến
+  +0.3 mHa (hai giá trị được lưu: `state_err_mHa`, `sim_err_mHa`).
+- Sửa ngày 2026-12-28: bản đầu của script dùng góc SPA-OO ban đầu cho các cặp ở mọi k và lấy trạng thái từ
+  hàm mũ chính xác của từng cổng, nên mạch AdaSPA kém hơn thực tế (N2 1.75 Å, k = 4: 26.1 mHa và độ phủ
+  0.943 thay vì 8.6 mHa và 0.983). Số cổng không đổi; bảng và kết quả dưới đây là của bản đã sửa.
 
 Số cổng hai qubit (kết nối mọi cặp / thang) và sai số SQD với 10^4 mẫu (mHa); k là mốc nhỏ nhất trong
 k = 0, 2, 4, 8 (H6 1.0 Å: tới 24) đạt 1.6 mHa:
 
 | Hệ | LUCJ(CCSD): cổng (thang), sai số | HF + ADAPT | AdaSPA | Độ phủ: HF / SPA-OO / AdaSPA tại k đó |
 |---|---|---|---|---|
-| N2 1.10 Å | 92, 40.2 | k = 4: 462 / 1222, 0.98 | k = 4: 523 / 1370, 0.06 | 0.943 / 0.966 / 0.990 |
-| N2 1.75 Å | 92, 75.0 | k = 8: 793 / 2226, 1.27 | k = 4: 382 / 1299, 0.00 | 0.765 / 0.867 / 0.943 |
-| N2 2.40 Å | 92, 109.0 | k = 8: 565 / 1632, 0.53 | k = 4: 383 / 1122, 0.00 | 0.477 / 0.751 / 0.919 |
-| H6 1.0 Å | 108, 56.0 | k = 16: 930 / 2747, 1.21 | k = 24: 2015 / 5721, 0.80 | 0.930 / 0.971 / 0.993 |
-| H6 2.0 Å | 108, 142.5 | k = 8: 571 / 1825, 0.00 | k = 4: 159 / 330, 1.16 | 0.536 / 0.925 / 0.936 |
+| N2 1.10 Å | 92, 40.2 | k = 4: 462 / 1222, 1.06 | k = 4: 523 / 1370, 0.07 | 0.943 / 0.966 / 0.994 |
+| N2 1.75 Å | 92, 75.0 | k = 8: 793 / 2226, 1.11 | k = 4: 382 / 1299, 0.00 | 0.765 / 0.867 / 0.983 |
+| N2 2.40 Å | 92, 109.0 | k = 8: 565 / 1632, 0.00 | k = 4: 383 / 1122, 0.00 | 0.477 / 0.751 / 0.993 |
+| H6 1.0 Å | 108, 56.0 | k = 16: 930 / 2747, 1.19 | k = 24: 2015 / 5721, 0.40 | 0.930 / 0.971 / 0.993 |
+| H6 2.0 Å | 108, 142.5 | k = 8: 571 / 1825, 0.00 | k = 4: 159 / 330, 1.03 | 0.536 / 0.925 / 0.936 |
 
 Nhận xét:
 - Phần SPA-OO gần như miễn phí; chi phí nằm ở toán tử ADAPT: 38-151 cổng hai qubit mỗi toán tử khi nối mọi

@@ -8,10 +8,12 @@ checkpoint k = 0, 2, 4, 8, 12, 16, 24 up to that number is reported). Needs numb
 
 Circuits (Jordan-Wigner, qubit 2p = alpha, 2p+1 = beta spin orbital of orbital p), each in its own orbitals:
   HF + k ADAPT     X gates, then every selected singlet generator as one product of its Pauli rotations
-  SPA-OO + k ADAPT one RY and 3 CNOT per pair, then the same
+  SPA-OO + k ADAPT one RY and 3 CNOT per pair, then the same; the pair angles are the ones ADAPT re-optimises
+                   together with the angles of the added operators (at k = 0 they are the SPA-OO angles)
   LUCJ(CCSD)       pycmf.qcsolver.lucj (ffsim, 1 layer) on its ladder coupling map, for reference
-The product of Pauli rotations is not the exact exponential of a spin-adapted generator that the sparse
-simulation applies; both energies are stored (state_err_mHa of the circuit, sim_err_mHa of the simulation).
+The state is that of the circuit decomposed into Pauli rotations. For a spin-adapted generator with
+non-commuting Pauli terms this product is not the exact exponential that the sparse simulation applies; both
+energies are stored (state_err_mHa of the circuit, sim_err_mHa of the simulation) and differ by ~0.01-0.1 mHa.
 Compilation: qiskit preset pass manager, optimisation level 3, basis of pycmf.qcsolver.lucj; 'all' =
 all-to-all connectivity, 'ladder' = coupling map of LUCJ with routing (best of 3 seeds).
 SQD: N determinants sampled from the state of the circuit, all distinct alpha and beta strings, product
@@ -107,10 +109,10 @@ def hf_circuit():
     return c
 
 
-def spa_circuit(signs):
+def spa_circuit(signs, theta=None):
     """cos(t/2)|ii> + sin(t/2)|aa> for every pair: RY and 3 CNOT."""
     c = QuantumCircuit(N)
-    for (i, a), th, sg in zip(m.pairs, theta_spa, signs):
+    for (i, a), th, sg in zip(m.pairs, theta_spa if theta is None else theta, signs):
         c.ry(sg * th, 2 * a)
         c.cx(2 * a, 2 * a + 1)
         c.cx(2 * a, 2 * i)
@@ -227,7 +229,6 @@ for ref, (pool, ops0, th0) in START.items():
             if abs(energy(spa_circuit(s), Hq[ref]) - e_spa) < 1e-8
         ]
         assert ok, 'pair circuit does not give the SPA-OO state'
-        base = spa_circuit(ok[0])
     done = 0
     for kk in (0,) + CHECKPOINTS:
         if kk > K_REF[ref]:
@@ -239,18 +240,27 @@ for ref, (pool, ops0, th0) in START.items():
                 break
         sel, ang = list(ad.ops)[len(ops0) :], np.asarray(ad.theta)[len(ops0) :]
         name_ = '%s + %d ADAPT' % ('SPA-OO' if ref == 'SPA' else 'HF', done)
-        c = base.copy()
+        pair_theta = 2 * np.asarray(ad.theta)[:K] if ref == 'SPA' else np.zeros(0)  # re-optimised by ADAPT
+        c = base.copy() if ref == 'HF' else spa_circuit(ok[0], pair_theta)
         for j, th in zip(sel, ang):
             c.append(rotation_gate(pool[j], th)[0], range(N))
-        inf, p = vec_info(Statevector(c).reverse_qargs().data, ref)
+        # decompose: the state of the circuit itself, not of the exact exponentials of the high-level gates
+        inf, p = vec_info(Statevector(c.decompose(reps=3)).reverse_qargs().data, ref)
         g = dict(all=list(counts(c, 'all')), ladder=list(counts(c, 'ladder', seeds=(1234, 1, 2))))
         ex = dict(inf, kind=ref, k=done, n_grad=int(ad.stats['n_grad']) if kk else 0, **g)
+        ex['pair_theta'] = pair_theta.tolist()
         if kk:
             ex['sim_err_mHa'] = 1e3 * (ad.e_tot - e_fci)
         sqd_row(name_ + ' (circuit)', ref, p, ex)
         print(
-            '  %s: 2q gates all %d, ladder %d  [%.0fs]'
-            % (name_, g['all'][0], g['ladder'][0], time.time() - t0),
+            '  %s: 2q gates all %d, ladder %d, circuit - simulation %.3f mHa  [%.0fs]'
+            % (
+                name_,
+                g['all'][0],
+                g['ladder'][0],
+                inf['state_err_mHa'] - ex.get('sim_err_mHa', np.nan),
+                time.time() - t0,
+            ),
             flush=True,
         )
 
