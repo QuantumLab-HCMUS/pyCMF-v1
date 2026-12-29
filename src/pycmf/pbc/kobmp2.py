@@ -114,8 +114,11 @@ class KOBMP2(lib.StreamObject):
     #: (see KDFInts.ao_min_frac; 0 = partial cache)
     ao_min_frac = .5
     #: single-precision arithmetic of the per-cycle integrals (KDFInts.compute32) and of the
-    #: batched quadruples (kbch.COMPUTE32 is set from it in kernel); an approximation
+    #: batched quadruples (kbch.COMPUTE32), in the cycles whose previous cycle has
+    #: |f_ov| >= compute32_switch; the later cycles are in double precision, so that the
+    #: converged result is the double-precision one
     compute32 = False
+    compute32_switch = 1e-3   # default conv_tol_grad of conv_tol 1e-6
     #: take the exchange matrices of the Hartree-Fock part from the pass over the
     #: three-index integrals that builds the amplitudes (plain KRHF with GDF, no MPI)
     direct_exchange = True
@@ -163,7 +166,7 @@ class KOBMP2(lib.StreamObject):
              'kpt_symmetry', 'cell', 'mol', 'kpts', 'nkpts', 'max_memory', 'frozen',
              'with_df', 'mo_energy', 'mo_coeff', 'mo_occ', 'converged', 'e_tot',
              'e_corr', 'e_ref', 'e_hf', 'fock_hf', 'ip', 'ea', 'single_precision', 'ao_single',
-             'ao_min_frac', 'compute32',
+             'ao_min_frac', 'compute32', 'compute32_switch',
              'direct_exchange', 'little_group', 'vir_window', 'occ_window', 'window_env', 'threads',
              'fock_shift', 'diis_start_grad', 'ao_cache', 'laplace', 'laplace_tol',
              'laplace_nquad', 'ring'}
@@ -451,7 +454,11 @@ class KOBMP2(lib.StreamObject):
         ints.single_precision = self.single_precision
         ints.ao_single = self.ao_single
         ints.ao_min_frac = self.ao_min_frac
-        ints.compute32 = self.compute32
+        # single precision only while the orbitals are far from convergence: the last
+        # cycles (|f_ov| of the previous cycle below compute32_switch) are in double
+        # precision, so that the converged result is that of double precision
+        use32 = bool(self.compute32 and self._cache.get('last_fov', numpy.inf) >= self.compute32_switch)
+        ints.compute32 = kbch.COMPUTE32 = use32
         ints.threads = self.threads
         nrows = len(set(mpi.split(range(nk))) | set(int(k) for k in sym.ibz2bz))
         # frozen environment of the virtual window: first cycle in the full
@@ -527,6 +534,7 @@ class KOBMP2(lib.StreamObject):
         im.dm_chan = dm_chan
         im.fock_ao = fock_ao
         im.fock_mo = fock_mo
+        self._cache['last_fov'] = max(numpy.linalg.norm(f[:n, n:]) for f, n in zip(fock_mo, nocc))
         im.fock_hf = fock_hf
         im.v = v
         im.c0 = c0
@@ -544,7 +552,7 @@ class KOBMP2(lib.StreamObject):
         if self.verbose >= logger.WARN:
             self.check_sanity()
         self.dump_flags()
-        kbch.COMPUTE32 = bool(self.compute32)
+        self._cache.pop('last_fov', None)
         if self.occupation != 'aufbau':
             raise NotImplementedError("only occupation='aufbau' for periodic systems")
         mo_energy, mo_coeff, nocc = mpi.bcast(self._init_orbitals())

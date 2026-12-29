@@ -1,0 +1,81 @@
+'''Speed options of k-point O2BMP2: the exact ones reproduce the plain path, the
+approximate ones (ao_single, compute32) stay close to it.'''
+
+import numpy
+import pytest
+
+from pycmf.pbc import KO2BMP2, kbch, kintegrals, kqp
+
+from test_kobmp2 import diamond, krhf
+
+pytestmark = pytest.mark.filterwarnings('ignore::pycmf.core.status.ExperimentalWarning')
+
+
+@pytest.fixture(scope='module')
+def c222():
+    return krhf(diamond(), [2, 2, 2])
+
+
+@pytest.fixture
+def plain(monkeypatch):
+    '''all module-level speed flags off; restored after the test'''
+    monkeypatch.setattr(kbch, 'BATCH', False)
+    monkeypatch.setattr(kbch, 'COMPUTE32', False)
+    monkeypatch.setattr(kqp, 'VECTOR', False)
+    init = kintegrals.KDFInts.__init__
+
+    def slow(self, *a, **kw):
+        init(self, *a, **kw)
+        self.fast_read = False
+    monkeypatch.setattr(kintegrals.KDFInts, '__init__', slow)
+    return init
+
+
+def _run(mf, **kw):
+    mp = KO2BMP2(mf, c_os=1.0)
+    mp.conv_tol = 1e-10
+    mp.single_precision = True
+    mp.__dict__.update(kw)
+    mp.kernel()
+    se = mp.self_energy(nvir=1, nocc=1)
+    return mp, se
+
+
+def _close(a, b, de, dse):
+    (ma, sa), (mb, sb) = a, b
+    assert ma.converged and mb.converged
+    assert abs(ma.e_tot - mb.e_tot) < de
+    for x, y in zip(sa, sb):
+        for key in ('A', 'B', 'dA', 'dB'):
+            assert abs(numpy.asarray(x[key]) - numpy.asarray(y[key])).max() < dse
+
+
+def test_exact_flags(c222, plain, monkeypatch):
+    ref = _run(c222)
+    monkeypatch.setattr(kbch, 'BATCH', True)
+    monkeypatch.setattr(kqp, 'VECTOR', True)
+    monkeypatch.setattr(kintegrals.KDFInts, '__init__', plain)    # fast_read on
+    _close(ref, _run(c222), 1e-9, 1e-8)
+    _close(ref, _run(c222, threads=2, ao_cache={}), 1e-9, 1e-8)
+
+
+def test_partial_cache(c222):
+    full = _run(c222)
+    part = _run(c222, ao_min_frac=0., max_memory=full[0].max_memory)
+    _close(full, part, 1e-10, 1e-9)
+    tiny = _run(c222, ao_min_frac=0., max_memory=1.)
+    _close(full, tiny, 1e-10, 1e-9)
+
+
+def test_approximate_flags(c222):
+    ref = _run(c222)
+    single = _run(c222, ao_single=True)
+    _close(ref, single, 1e-7, 1e-6)
+    # compute32: single-precision cycles first, double precision near convergence,
+    # so that the converged result is the double-precision one
+    _close(single, _run(c222, ao_single=True, compute32=True), 1e-9, 1e-8)
+    assert kbch.COMPUTE32 is False
+    # never switched: stays in single precision, close to but not at the double result
+    m32 = _run(c222, ao_single=True, compute32=True, compute32_switch=0., max_cycle=4)
+    assert kbch.COMPUTE32 is True
+    assert abs(m32[0].e_tot - single[0].e_tot) < 1e-5
