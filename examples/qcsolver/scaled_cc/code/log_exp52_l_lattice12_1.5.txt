@@ -1,0 +1,6 @@
+lattice12_1.5: localized, 702 factors (canonical 702), energy check ok (24s)
+lattice12_1.5 local frac 0.05: m 35 s 0.267 ov 0.563 dE 343.4 | block CX 2194 line 31864 | inter CX 2203 line 22954 (43s)
+lattice12_1.5 local frac 0.1: m 70 s 0.307 ov 0.662 dE 275.6 | block CX 3913 line 54067 | inter CX 4216 line 45737 (80s)
+lattice12_1.5 local frac 0.2: m 140 s 0.331 ov 0.745 dE 212.7 | block CX 8785 line 131915 | inter CX 9635 line 143537 (153s)
+lattice12_1.5 local frac 0.4: m 281 s 0.363 ov 0.779 dE 161.5 | block CX 18553 line 302202 | inter CX 21253 line 305170 (230s)
+ALLDONE

@@ -1,0 +1,13 @@
+ladder12_1.5: RCCSD not converged in this environment
+ladder12_1.5 HF           p0 0.312 E-E0   477.5 | QCELS T: noise-free 149.32 sigma .05 149.32 (800 nodes: 149.32, 149.32) (4791s)
+ladder12_1.5 UCC s=1      p0 0.052 E-E0  1230.3 | QCELS T: noise-free 316.13 sigma .05 381.33 (800 nodes: 316.13, 381.33) (6119s)
+ladder12_1.5 sCC exact    p0 0.842 E-E0    88.4 | QCELS T: noise-free 5.11 sigma .05 13.04 (800 nodes: 5.11, 13.04) (10033s)
+ladder12_1.5 sCC 10% r=1  p0 0.837 E-E0    91.6 | QCELS T: noise-free 5.11 sigma .05 70.53 (800 nodes: 5.11, 70.53) (10373s)
+ladder12_1.5 LUCJ L=4     p0 0.331 E-E0   590.3 | QCELS T: noise-free 7.43 sigma .05 123.79 (800 nodes: 7.43, 123.79) (10938s)
+lattice12_1.5: RCCSD not converged in this environment
+lattice12_1.5 HF           p0 0.295 E-E0   477.0 | QCELS T: noise-free 149.32 sigma .05 180.11 (800 nodes: 149.32, 180.11) (3081s)
+lattice12_1.5 UCC s=1      p0 0.000 E-E0  1438.5 | QCELS T: noise-free None sigma .05 None (800 nodes: None, None) (3652s)
+lattice12_1.5 sCC exact    p0 0.812 E-E0    99.5 | QCELS T: noise-free 5.11 sigma .05 13.04 (800 nodes: 5.11, 13.04) (4131s)
+lattice12_1.5 sCC 10% r=1  p0 0.808 E-E0   126.1 | QCELS T: noise-free 48.47 sigma .05 85.07 (800 nodes: 48.47, 85.07) (4440s)
+lattice12_1.5 LUCJ L=4     p0 0.290 E-E0   526.0 | QCELS T: noise-free 180.11 sigma .05 180.11 (800 nodes: 180.11, 180.11) (5084s)
+ALLDONE

@@ -1,0 +1,10 @@
+chain12_1.5 canon 0.1: m 36 rustiq CX full 3465 line 19461 (21s)
+chain12_1.5 canon 0.2: m 72 rustiq CX full 6461 line 36874 (22s)
+chain12_1.5 canon 1.0: m 360 rustiq CX full 31019 line 193469 (30s)
+chain12_1.5 local 0.05: m 35 rustiq CX full 2077 line 11110 (31s)
+chain12_1.5 local 0.1: m 70 rustiq CX full 4129 line 20981 (32s)
+chain12_1.5 local 0.2: m 140 rustiq CX full 9758 line 57036 (33s)
+ladder12_1.5 canon 0.1: m 70 rustiq CX full 5900 line 35547 (21s)
+ladder12_1.5 canon 0.2: m 140 rustiq CX full 11609 line 71553 (23s)
+ladder12_1.5 canon 1.0: m 702 rustiq CX full 59519 line 405214 (38s)
+ALLDONE

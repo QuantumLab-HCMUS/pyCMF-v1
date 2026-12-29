@@ -1,0 +1,3 @@
+lattice12_1.5 Lambda 2.880 (check 2.880) s_ct 0.429 ov 0.740 dE 120.8 | s* 0.365 ov 0.812 | BCH4 0.370 ov 0.809 (155s)
+chain12_1.0   Lambda 0.466 (check 0.466) s_ct 0.936 ov 0.996 dE 4.3 | s* 0.968 ov 0.997 | BCH4 0.964 ov 0.997 (130s)
+ALLDONE

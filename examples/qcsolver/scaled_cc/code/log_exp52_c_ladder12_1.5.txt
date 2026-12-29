@@ -1,0 +1,6 @@
+ladder12_1.5: localized, 702 factors (canonical 702), energy check ok (25s)
+ladder12_1.5 local frac 0.05: m 35 s 0.436 ov 0.818 dE 106.2 | block CX 3032 line 35180 | inter CX 3090 line 49696 (45s)
+ladder12_1.5 local frac 0.1: m 70 s 0.435 ov 0.837 dE 91.6 | block CX 5562 line 69530 | inter CX 5651 line 90453 (78s)
+ladder12_1.5 local frac 0.2: m 140 s 0.436 ov 0.842 dE 87.0 | block CX 10962 line 150817 | inter CX 10869 line 185756 (113s)
+ladder12_1.5 local frac 0.4: m 281 s 0.436 ov 0.843 dE 85.7 | block CX 21962 line 326799 | inter CX 21538 line 395917 (177s)
+ALLDONE

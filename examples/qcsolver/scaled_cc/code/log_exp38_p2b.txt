@@ -1,0 +1,18 @@
+H4 chain 1.5   N= 4 dim      36 CC ok | s* 0.913 | ov HF 0.750 s=1 0.996 s* 0.998 kN2 1.000 MPS4 0.980 MPS8 0.999 | 1s
+H6 chain 1.5   N= 6 dim     400 CC ok | s* 0.874 | ov HF 0.637 s=1 0.984 s* 0.992 kN2 0.963 MPS4 0.846 MPS8 0.960 | 1s
+H8 chain 1.5   N= 8 dim    4900 CC ok | s* 0.835 | ov HF 0.537 s=1 0.959 s* 0.981 kN2 0.898 MPS4 0.718 MPS8 0.847 | 6s
+H10 chain 1.5  N=10 dim   63504 CC ok | s* 0.783 | ov HF 0.450 s=1 0.904 s* 0.961 kN2 0.823 MPS4 0.612 MPS8 0.715 | 1541s
+H4 chain 1.0   N= 4 dim      36 CC ok | s* 0.983 | ov HF 0.936 s=1 1.000 s* 1.000 kN2 1.000 MPS4 0.997 MPS8 1.000 | 0s
+H6 chain 1.0   N= 6 dim     400 CC ok | s* 0.978 | ov HF 0.903 s=1 1.000 s* 1.000 kN2 0.996 MPS4 0.973 MPS8 0.993 | 1s
+H8 chain 1.0   N= 8 dim    4900 CC ok | s* 0.973 | ov HF 0.868 s=1 0.999 s* 0.999 kN2 0.987 MPS4 0.947 MPS8 0.975 | 9s
+H10 chain 1.0  N=10 dim   63504 CC ok | s* 0.970 | ov HF 0.834 s=1 0.998 s* 0.998 kN2 0.975 MPS4 0.913 MPS8 0.952 | 116s
+H4 ladder 1.5  N= 4 dim      36 CC ok | s* 0.740 | ov HF 0.446 s=1 0.935 s* 0.994 kN2 1.000 MPS4 0.957 MPS8 1.000 | 1s
+H6 ladder 1.5  N= 6 dim     400 CC ok | s* 0.789 | ov HF 0.591 s=1 0.955 s* 0.991 kN2 0.977 MPS4 0.844 MPS8 0.937 | 1s
+H8 ladder 1.5  N= 8 dim    4900 CC ok | s* 0.718 | ov HF 0.475 s=1 0.876 s* 0.979 kN2 0.927 MPS4 0.700 MPS8 0.823 | 8s
+H10 ladder 1.5 N=10 dim   63504 CC ok | s* 0.375 | ov HF 0.266 s=1 0.018 s* 0.907 kN2 0.869 MPS4 0.552 MPS8 0.664 | 724s
+H6 lattice 1.5 N= 6 dim     400 CC ok | s* 0.784 | ov HF 0.585 s=1 0.953 s* 0.991 kN2 0.963 MPS4 0.841 MPS8 0.937 | 1s
+H12 chain 1.5  N=12 dim  853776 CC ok | s* 0.646 | ov HF 0.376 s=1 0.641 s* 0.894 kN2 0.746 MPS4 0.519 MPS8 0.614 | 1765s
+H12 lattice 1.5 N=12 dim  853776 CC NO | s* 0.365 | ov HF 0.295 s=1 0.000 s* 0.812 kN2 0.770 MPS4 0.445 MPS8 0.566 | 1385s
+H12 ladder 1.5 N=12 dim  853776 CC NO | s* 0.422 | ov HF 0.312 s=1 0.052 s* 0.842 kN2 0.795 MPS4 0.470 MPS8 0.560 | 1942s
+H12 chain 1.0  N=12 dim  853776 CC ok | s* 0.968 | ov HF 0.801 s=1 0.997 s* 0.997 kN2 0.962 MPS4 0.884 MPS8 0.921 | 1266s
+ALLDONE

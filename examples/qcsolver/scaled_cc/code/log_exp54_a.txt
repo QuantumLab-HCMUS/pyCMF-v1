@@ -1,0 +1,8 @@
+chain8_1.5 canon 0.1: m 8 rustiq CX full 551 line 2087 (1s)
+chain8_1.5 canon 0.2: m 16 rustiq CX full 1172 line 4939 (1s)
+chain8_1.5 canon 1.0: m 80 rustiq CX full 4875 line 22719 (2s)
+Traceback (most recent call last):
+  File "/Users/lantran/Docs/huong_A_feedback_krylov/code/exp54_rustiq.py", line 32, in <module>
+    s = q45[key]["scc"][frac]["s"] if lab == "canon" else l52[key]["rows"][frac]["s"]
+                                                          ~~~^^^^^
+KeyError: 'chain8_1.5'

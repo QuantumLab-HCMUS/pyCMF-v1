@@ -1,0 +1,143 @@
+ladder8_1.5: SPA-OO E-E0 92.2 mHa, pairs [(0, 7), (1, 6), (2, 5), (3, 4)], labels exchanged 0 (90s)
+  op    1 pool    182 |g| 5.85e-02  E -3.8497571905  ndet       32  ngrad       312       0.2s
+  op    2 pool     56 |g| 5.20e-02  E -3.8517247422  ndet       48  ngrad       624       0.4s
+  op    3 pool     61 |g| 5.33e-02  E -3.8537775906  ndet       72  ngrad       936       0.8s
+  op    4 pool    732 |g| 5.11e-02  E -3.8556634923  ndet      128  ngrad      1248       1.2s
+  op    5 pool    736 |g| 5.20e-02  E -3.8576080568  ndet      186  ngrad      1560       1.7s
+  op    6 pool    174 |g| 4.74e-02  E -3.8593090173  ndet      236  ngrad      1872       2.4s
+  op    7 pool    120 |g| 4.56e-02  E -3.8607765634  ndet      332  ngrad      2184       3.2s
+  op    8 pool    224 |g| 4.55e-02  E -3.8622665155  ndet      468  ngrad      2496       4.4s
+  op    9 pool    765 |g| 4.23e-02  E -3.8634364554  ndet      626  ngrad      2808       5.6s
+  op   10 pool    512 |g| 4.33e-02  E -3.8646582412  ndet      792  ngrad      3120       7.0s
+  op   11 pool    470 |g| 4.03e-02  E -3.8657992998  ndet     1004  ngrad      3432       8.8s
+  op   12 pool    891 |g| 3.97e-02  E -3.8669321998  ndet     1162  ngrad      3744      10.8s
+  op   13 pool    760 |g| 3.85e-02  E -3.8689604625  ndet     1394  ngrad      4056      12.7s
+  op   14 pool    759 |g| 5.63e-02  E -3.8720123891  ndet     1686  ngrad      4368      15.5s
+  op   15 pool    758 |g| 4.22e-02  E -3.8734267072  ndet     1746  ngrad      4680      18.8s
+  op   16 pool    514 |g| 3.78e-02  E -3.8753321635  ndet     2020  ngrad      4992      22.8s
+  op   17 pool    513 |g| 5.44e-02  E -3.8781265774  ndet     2168  ngrad      5304      27.3s
+  op   18 pool    517 |g| 4.17e-02  E -3.8794744459  ndet     2203  ngrad      5616      32.0s
+  op   19 pool    561 |g| 3.63e-02  E -3.8803123163  ndet     2232  ngrad      5928      35.6s
+  op   20 pool    230 |g| 3.54e-02  E -3.8820098342  ndet     2248  ngrad      6240      40.3s
+  op   21 pool    229 |g| 5.28e-02  E -3.8846953157  ndet     2278  ngrad      6552      45.7s
+  op   22 pool    239 |g| 4.27e-02  E -3.8859915720  ndet     2278  ngrad      6864      51.2s
+  op   23 pool    893 |g| 4.39e-02  E -3.8874409401  ndet     2291  ngrad      7176      56.8s
+  op   24 pool    473 |g| 3.55e-02  E -3.8883518013  ndet     2316  ngrad      7488      61.5s
+  op   25 pool    122 |g| 3.72e-02  E -3.8902095535  ndet     2342  ngrad      7800      67.1s
+  op   26 pool    121 |g| 5.23e-02  E -3.8928140511  ndet     2376  ngrad      8112      73.9s
+  op   27 pool    123 |g| 4.42e-02  E -3.8942163609  ndet     2384  ngrad      8424      80.4s
+  op   28 pool     59 |g| 3.33e-02  E -3.8951001631  ndet     2396  ngrad      8736      86.2s
+  op   29 pool    189 |g| 3.11e-02  E -3.8957982922  ndet     3915  ngrad      9048      94.2s
+  op   30 pool    216 |g| 3.74e-02  E -3.8971598782  ndet     4436  ngrad      9360     104.7s
+  op   31 pool    750 |g| 3.66e-02  E -3.8983355531  ndet     4609  ngrad      9672     115.3s
+  op   32 pool    743 |g| 4.71e-02  E -3.9002250416  ndet     4783  ngrad      9984     127.8s
+  op   33 pool    226 |g| 3.75e-02  E -3.9014973306  ndet     4823  ngrad     10296     139.7s
+  op   34 pool    764 |g| 3.64e-02  E -3.9027002404  ndet     4833  ngrad     10608     152.0s
+  op   35 pool    467 |g| 3.53e-02  E -3.9035629463  ndet     4835  ngrad     10920     163.6s
+  op   36 pool    763 |g| 3.17e-02  E -3.9043223667  ndet     4835  ngrad     11232     176.6s
+  op   37 pool    177 |g| 3.09e-02  E -3.9051263781  ndet     4861  ngrad     11544     189.1s
+  op   38 pool    225 |g| 3.08e-02  E -3.9058371883  ndet     4863  ngrad     11856     203.0s
+  op   39 pool    731 |g| 2.80e-02  E -3.9062278261  ndet     4871  ngrad     12168     216.9s
+  op   40 pool    894 |g| 3.02e-02  E -3.9066453378  ndet     4879  ngrad     12480     231.7s
+  op   41 pool    899 |g| 2.62e-02  E -3.9069518341  ndet     4886  ngrad     12792     888.1s
+  op   42 pool     53 |g| 3.09e-02  E -3.9074471586  ndet     4892  ngrad     13104     996.6s
+  op   43 pool    549 |g| 2.39e-02  E -3.9078583118  ndet     4894  ngrad     13416    1051.5s
+  op   44 pool    717 |g| 2.40e-02  E -3.9095924166  ndet     4894  ngrad     13728    1119.0s
+  op   45 pool     84 |g| 2.66e-02  E -3.9102001502  ndet     4900  ngrad     14040    1136.5s
+  op   46 pool    481 |g| 2.96e-02  E -3.9109590732  ndet     4896  ngrad     14352    1155.4s
+  op   47 pool    490 |g| 3.43e-02  E -3.9119401622  ndet     4898  ngrad     14664    1176.2s
+  op   48 pool    117 |g| 2.81e-02  E -3.9126642875  ndet     4898  ngrad     14976    1198.4s
+  op   49 pool    519 |g| 2.69e-02  E -3.9133261969  ndet     4898  ngrad     15288    1217.9s
+  op   50 pool    892 |g| 2.56e-02  E -3.9138205736  ndet     4900  ngrad     15600    1237.5s
+  op   51 pool    518 |g| 2.50e-02  E -3.9142901003  ndet     4900  ngrad     15912    1257.5s
+  op   52 pool    116 |g| 2.57e-02  E -3.9147840608  ndet     4898  ngrad     16224    1279.1s
+  op   53 pool    178 |g| 2.49e-02  E -3.9158374220  ndet     4900  ngrad     16536    1302.5s
+  op   54 pool    738 |g| 2.38e-02  E -3.9161099877  ndet     4900  ngrad     16848    1324.0s
+  op   55 pool    469 |g| 2.73e-02  E -3.9164455556  ndet     4900  ngrad     17160    1347.4s
+  op   56 pool    553 |g| 2.41e-02  E -3.9172541656  ndet     4900  ngrad     17472    1371.6s
+  op   57 pool    552 |g| 2.41e-02  E -3.9178544764  ndet     4900  ngrad     17784    1393.9s
+  op   58 pool    494 |g| 2.19e-02  E -3.9183125353  ndet     4898  ngrad     18096    1419.6s
+  op   59 pool    474 |g| 2.30e-02  E -3.9185433347  ndet     4900  ngrad     18408    1441.1s
+  op   60 pool     60 |g| 2.18e-02  E -3.9187893188  ndet     4900  ngrad     18720    1468.5s
+  op   61 pool    737 |g| 2.02e-02  E -3.9191661799  ndet     4900  ngrad     19032    1496.1s
+  op   62 pool    167 |g| 1.90e-02  E -3.9193940364  ndet     4900  ngrad     19344    1525.6s
+  op   63 pool    762 |g| 1.89e-02  E -3.9197361188  ndet     4900  ngrad     19656    1553.8s
+  op   64 pool    509 |g| 2.05e-02  E -3.9201400731  ndet     4900  ngrad     19968    1582.8s
+  op   65 pool    172 |g| 1.80e-02  E -3.9203775806  ndet     4900  ngrad     20280    1611.8s
+  op   66 pool    168 |g| 1.89e-02  E -3.9206424217  ndet     4900  ngrad     20592    1640.0s
+  op   67 pool    234 |g| 1.93e-02  E -3.9209040564  ndet     4900  ngrad     20904    1670.7s
+  op   68 pool    768 |g| 2.14e-02  E -3.9212327933  ndet     4900  ngrad     21216    1701.7s
+  op   69 pool    515 |g| 1.92e-02  E -3.9214894165  ndet     4900  ngrad     21528    1730.3s
+  op   70 pool    175 |g| 2.03e-02  E -3.9217967545  ndet     4900  ngrad     21840    1756.2s
+  op   71 pool    118 |g| 2.10e-02  E -3.9221078865  ndet     4900  ngrad     22152    1784.2s
+  op   72 pool    180 |g| 2.28e-02  E -3.9225018058  ndet     4900  ngrad     22464    1814.4s
+  op   73 pool    508 |g| 1.63e-02  E -3.9227098191  ndet     4900  ngrad     22776    3122.9s
+  op   74 pool    761 |g| 1.56e-02  E -3.9229014012  ndet     4900  ngrad     23088    3177.6s
+  op   75 pool    179 |g| 1.53e-02  E -3.9230481940  ndet     4900  ngrad     23400    3230.8s
+  op   76 pool    228 |g| 1.48e-02  E -3.9232609892  ndet     4900  ngrad     23712    3261.9s
+  op   77 pool    112 |g| 1.60e-02  E -3.9235138374  ndet     4900  ngrad     24024    3295.3s
+  op   78 pool    557 |g| 1.42e-02  E -3.9236581036  ndet     4900  ngrad     24336    3333.2s
+  op   79 pool    111 |g| 1.32e-02  E -3.9237955478  ndet     4900  ngrad     24648    3371.1s
+  op   80 pool    550 |g| 1.29e-02  E -3.9239157436  ndet     4900  ngrad     24960    3482.6s
+  op   81 pool    896 |g| 1.30e-02  E -3.9240132876  ndet     4900  ngrad     25272    3521.0s
+  op   82 pool    562 |g| 1.27e-02  E -3.9241295687  ndet     4900  ngrad     25584    3556.8s
+  op   83 pool    114 |g| 1.28e-02  E -3.9242557483  ndet     4900  ngrad     25896    3595.5s
+  op   84 pool    227 |g| 1.25e-02  E -3.9243796471  ndet     4900  ngrad     26208    4603.5s
+  op   85 pool    507 |g| 1.24e-02  E -3.9244979000  ndet     4900  ngrad     26520    4695.0s
+  op   86 pool    471 |g| 1.24e-02  E -3.9245852632  ndet     4900  ngrad     26832    4758.3s
+  op   87 pool    554 |g| 1.24e-02  E -3.9246960310  ndet     4900  ngrad     27144    4819.8s
+  op   88 pool    238 |g| 1.19e-02  E -3.9248050197  ndet     4900  ngrad     27456    4875.7s
+  op   89 pool    767 |g| 1.11e-02  E -3.9248999483  ndet     4900  ngrad     27768    4931.8s
+  op   90 pool    960 |g| 1.11e-02  E -3.9255039407  ndet     4900  ngrad     28080    5007.0s
+  op   91 pool    740 |g| 1.09e-02  E -3.9255670533  ndet     4900  ngrad     28392    5061.6s
+  op   92 pool     57 |g| 1.10e-02  E -3.9256336569  ndet     4900  ngrad     28704    5121.0s
+  op   93 pool    270 |g| 1.05e-02  E -3.9261894500  ndet     4900  ngrad     29016    5608.7s
+  op   94 pool    643 |g| 1.05e-02  E -3.9267105686  ndet     4900  ngrad     29328    5679.1s
+  op   95 pool    458 |g| 1.14e-02  E -3.9273345863  ndet     4900  ngrad     29640    5778.0s
+  op   96 pool    926 |g| 9.51e-03  E -3.9277773466  ndet     4900  ngrad     29952    5869.2s
+  op   97 pool    796 |g| 9.03e-03  E -3.9281326420  ndet     4900  ngrad     30264    5954.7s
+  op   98 pool    350 |g| 8.47e-03  E -3.9284985427  ndet     4900  ngrad     30576    6046.4s
+  op   99 pool    232 |g| 7.89e-03  E -3.9285431399  ndet     4900  ngrad     30888    6106.3s
+  op  100 pool    109 |g| 7.84e-03  E -3.9285872699  ndet     4900  ngrad     31200    6170.9s
+  op  101 pool    771 |g| 8.04e-03  E -3.9286337586  ndet     4900  ngrad     31512    6420.3s
+  op  102 pool    235 |g| 7.39e-03  E -3.9286849088  ndet     4900  ngrad     31824    6491.2s
+  op  103 pool    119 |g| 7.03e-03  E -3.9287308013  ndet     4900  ngrad     32136    6769.5s
+  op  104 pool     54 |g| 6.90e-03  E -3.9287614961  ndet     4900  ngrad     32448    6848.7s
+  op  105 pool     73 |g| 6.87e-03  E -3.9289129738  ndet     4900  ngrad     32760    6967.1s
+  op  106 pool    510 |g| 7.53e-03  E -3.9289542837  ndet     4900  ngrad     33072    7394.4s
+  op  107 pool     58 |g| 6.85e-03  E -3.9289844809  ndet     4900  ngrad     33384    7468.9s
+  op  108 pool    734 |g| 5.84e-03  E -3.9290064952  ndet     4900  ngrad     33696    7803.8s
+  op  109 pool    739 |g| 5.88e-03  E -3.9290287576  ndet     4900  ngrad     34008    7885.0s
+  op  110 pool    769 |g| 5.54e-03  E -3.9290575056  ndet     4900  ngrad     34320    7967.1s
+  op  111 pool    516 |g| 5.91e-03  E -3.9290901099  ndet     4900  ngrad     34632    8061.3s
+  op  112 pool    556 |g| 5.22e-03  E -3.9291063905  ndet     4900  ngrad     34944    8129.8s
+  op  113 pool    564 |g| 3.66e-03  E -3.9291143791  ndet     4900  ngrad     35256    8202.6s
+  op  114 pool    529 |g| 3.20e-03  E -3.9293325857  ndet     4900  ngrad     35568    8326.8s
+  op  115 pool    733 |g| 7.71e-03  E -3.9293875594  ndet     4900  ngrad     35880    8467.1s
+  op  116 pool    563 |g| 2.19e-02  E -3.9298423035  ndet     4900  ngrad     36920    8616.1s
+  op  117 pool    555 |g| 2.26e-02  E -3.9303362425  ndet     4900  ngrad     37960   10612.7s
+  op  118 pool    558 |g| 1.52e-02  E -3.9305917882  ndet     4900  ngrad     39000   10774.7s
+  op  119 pool    551 |g| 1.89e-02  E -3.9310337833  ndet     4900  ngrad     40040   10942.5s
+  op  120 pool    773 |g| 9.72e-03  E -3.9310936025  ndet     4900  ngrad     41080   11080.1s
+  op  121 pool    560 |g| 5.09e-03  E -3.9311170671  ndet     4900  ngrad     41397   12577.0s
+  op  122 pool    154 |g| 3.39e-03  E -3.9311550774  ndet     4898  ngrad     41714   12751.1s
+  op  123 pool     69 |g| 3.49e-03  E -3.9311867159  ndet     4900  ngrad     42031   12904.1s
+  op  124 pool    130 |g| 4.12e-03  E -3.9312468683  ndet     4900  ngrad     42348   13086.3s
+  op  125 pool   1037 |g| 2.90e-03  E -3.9318199232  ndet     4900  ngrad     42665   14261.1s
+  op  126 pool    173 |g| 3.42e-03  E -3.9318326594  ndet     4900  ngrad     42982   14482.1s
+  op  127 pool    301 |g| 3.34e-03  E -3.9318792048  ndet     4900  ngrad     43299   18162.0s
+  op  128 pool    852 |g| 3.07e-03  E -3.9319600056  ndet     4900  ngrad     43616   18381.4s
+ladder8_1.5 SPA-OO+ADAPT k=  0: E-E0    92.16 mHa  overlap 0.6511  ndet 16  (sign block)
+ladder8_1.5 SPA-OO+ADAPT k=  1: E-E0    89.71 mHa  overlap 0.6538  ndet 32  (sign block)
+ladder8_1.5 SPA-OO+ADAPT k=  2: E-E0    87.75 mHa  overlap 0.6571  ndet 48  (sign block)
+ladder8_1.5 SPA-OO+ADAPT k=  4: E-E0    83.81 mHa  overlap 0.6636  ndet 128  (sign block)
+ladder8_1.5 SPA-OO+ADAPT k=  8: E-E0    77.20 mHa  overlap 0.6741  ndet 468  (sign block)
+ladder8_1.5 SPA-OO+ADAPT k= 12: E-E0    72.54 mHa  overlap 0.6830  ndet 1162  (sign block)
+ladder8_1.5 SPA-OO+ADAPT k= 16: E-E0    64.14 mHa  overlap 0.7297  ndet 2020  (sign block)
+ladder8_1.5 SPA-OO+ADAPT k= 24: E-E0    51.12 mHa  overlap 0.7845  ndet 2316  (sign block)
+ladder8_1.5 SPA-OO+ADAPT k= 32: E-E0    39.25 mHa  overlap 0.8514  ndet 4783  (sign block)
+ladder8_1.5 SPA-OO+ADAPT k= 48: E-E0    26.81 mHa  overlap 0.8997  ndet 4898  (sign block)
+ladder8_1.5 SPA-OO+ADAPT k= 64: E-E0    19.33 mHa  overlap 0.9391  ndet 4900  (sign block)
+ladder8_1.5 SPA-OO+ADAPT k= 96: E-E0    11.69 mHa  overlap 0.9556  ndet 4900  (sign block)
+ladder8_1.5 SPA-OO+ADAPT k=128: E-E0     7.51 mHa  overlap 0.9733  ndet 4900  (sign block)
+done ladder8_1.5 in 18474s

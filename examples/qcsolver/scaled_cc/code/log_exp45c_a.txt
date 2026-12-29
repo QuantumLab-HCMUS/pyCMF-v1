@@ -1,0 +1,16 @@
+chain8_1.5 frac 0.1: block CX full 496 line 3124 | inter full 564 line 4732 | exp45 per-string full 734 line 3269
+chain8_1.5 frac 0.2: block CX full 1095 line 9075 | inter full 1138 line 10184 | exp45 per-string full 1400 line 9591
+chain8_1.5 frac 1.0: block CX full 4596 line 41036 | inter full 4596 line 50024 | exp45 per-string full 7422 line 43729
+ladder8_1.5 frac 0.1: block CX full 962 line 7777 | inter full 976 line 13594 | exp45 per-string full 1300 line 8112
+ladder8_1.5 frac 0.2: block CX full 1614 line 14172 | inter full 1645 line 21866 | exp45 per-string full 2356 line 15040
+ladder8_1.5 frac 1.0: block CX full 8787 line 77889 | inter full 8724 line 95212 | exp45 per-string full 14241 line 81002
+chain10_1.5 frac 0.1: block CX full 1406 line 17489 | inter full 1550 line 19651 | exp45 per-string full 1748 line 18080
+chain10_1.5 frac 0.2: block CX full 2768 line 38667 | inter full 2786 line 37821 | exp45 per-string full 3448 line 41309
+chain10_1.5 frac 1.0: block CX full 12742 line 168923 | inter full 12415 line 203445 | exp45 per-string full 19109 line 176438
+ladder10_1.5 frac 0.1: block CX full 2580 line 36734 | inter full 2748 line 38473 | exp45 per-string full 2788 line 39399
+ladder10_1.5 frac 0.2: block CX full 4921 line 71603 | inter full 5027 line 70711 | exp45 per-string full 6579 line 72370
+ladder10_1.5 frac 1.0: block CX full 23207 line 293441 | inter full 22760 line 339287 | exp45 per-string full 37440 line 301598
+chain12_1.5 frac 0.1: block CX full 3307 line 52615 | inter full 3274 line 53874 | exp45 per-string full 3561 line 55302
+chain12_1.5 frac 0.2: block CX full 6137 line 84816 | inter full 6172 line 100943 | exp45 per-string full 8018 line 93727
+chain12_1.5 frac 1.0: block CX full 29765 line 488624 | inter full 28581 line 556236 | exp45 per-string full 42505 line 518058
+ALLDONE

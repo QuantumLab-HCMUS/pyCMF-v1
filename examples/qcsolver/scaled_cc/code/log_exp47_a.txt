@@ -1,0 +1,13 @@
+chain8_1.5 frac 0.1: interleaved CX full 664 line 4944 | block full 734 line 3269 (0s)
+chain8_1.5 frac 0.2: interleaved CX full 1267 line 10544 | block full 1400 line 9591 (0s)
+chain8_1.5 frac 1.0: interleaved CX full 7816 line 51028 | block full 7422 line 43729 (3s)
+ladder8_1.5 frac 0.1: interleaved CX full 1205 line 13860 | block full 1300 line 8112 (1s)
+ladder8_1.5 frac 0.2: interleaved CX full 2404 line 22303 | block full 2356 line 15040 (1s)
+ladder8_1.5 frac 1.0: interleaved CX full 14223 line 95934 | block full 14241 line 81002 (7s)
+chain10_1.5 frac 0.1: interleaved CX full 1677 line 19965 | block full 1748 line 18080 (1s)
+chain10_1.5 frac 0.2: interleaved CX full 3440 line 38540 | block full 3448 line 41309 (1s)
+chain10_1.5 frac 1.0: interleaved CX full 20337 line 204917 | block full 19109 line 176438 (11s)
+ladder10_1.5 frac 0.1: interleaved CX full 3071 line 38731 | block full 2788 line 39399 (1s)
+ladder10_1.5 frac 0.2: interleaved CX full 6858 line 70361 | block full 6579 line 72370 (3s)
+ladder10_1.5 frac 1.0: interleaved CX full 38003 line 342606 | block full 37440 line 301598 (34s)
+ALLDONE

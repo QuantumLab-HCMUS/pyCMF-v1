@@ -1,0 +1,10 @@
+ladder10_1.5: SPA-OO E-E0 142.7 mHa, pairs [(0, 9), (1, 8), (2, 6), (3, 7), (4, 5)], labels exchanged 2 (3710s)
+  op    1 pool    450 |g| 6.91e-02  E -4.7819117990  ndet       64  ngrad       758       1.8s
+  op    2 pool   1592 |g| 6.87e-02  E -4.7857498828  ndet      128  ngrad      1516       4.8s
+  op    3 pool    474 |g| 5.17e-02  E -4.7880579998  ndet      128  ngrad      2274       9.5s
+  op    4 pool    939 |g| 5.16e-02  E -4.7895320594  ndet      256  ngrad      3032      14.1s
+  op    5 pool    942 |g| 5.36e-02  E -4.7911382145  ndet      448  ngrad      3790      20.4s
+  op    6 pool     88 |g| 5.13e-02  E -4.7933934052  ndet      624  ngrad      4548      30.6s
+  op    7 pool   1599 |g| 5.11e-02  E -4.7956543902  ndet      624  ngrad      5306      42.1s
+  op    8 pool   1950 |g| 5.03e-02  E -4.7978302456  ndet      868  ngrad      6064      55.4s
+  op    9 pool    194 |g| 4.56e-02  E -4.7998426475  ndet     1510  ngrad      6822      71.1s

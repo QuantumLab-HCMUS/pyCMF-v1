@@ -1,0 +1,6 @@
+chain12_1.5: localized, 702 factors (canonical 360), energy check ok (20s)
+chain12_1.5 local frac 0.05: m 35 s 0.587 ov 0.805 dE 126.7 | block CX 2012 line 22485 | inter CX 1928 line 14642 (29s)
+chain12_1.5 local frac 0.1: m 70 s 0.630 ov 0.888 dE 68.3 | block CX 3916 line 41079 | inter CX 4093 line 33030 (47s)
+chain12_1.5 local frac 0.2: m 140 s 0.635 ov 0.906 dE 60.0 | block CX 9234 line 109863 | inter CX 9501 line 113305 (81s)
+chain12_1.5 local frac 0.4: m 281 s 0.646 ov 0.918 dE 45.1 | block CX 18185 line 231279 | inter CX 19821 line 298461 (127s)
+ALLDONE

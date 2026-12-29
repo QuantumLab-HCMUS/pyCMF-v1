@@ -1,0 +1,3 @@
+chain12_1.5   Lambda 1.454 (check 1.454) s_ct 0.666 ov 0.890 dE 44.1 | s* 0.646 ov 0.894 | BCH4 0.649 ov 0.894 (129s)
+ladder12_1.5  Lambda 2.399 (check 2.399) s_ct 0.490 ov 0.789 dE 106.1 | s* 0.422 ov 0.842 | BCH4 0.436 ov 0.836 (122s)
+ALLDONE

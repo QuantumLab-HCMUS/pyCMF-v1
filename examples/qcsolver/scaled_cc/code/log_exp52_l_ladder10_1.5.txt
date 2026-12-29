@@ -1,0 +1,6 @@
+ladder10_1.5: localized, 350 factors (canonical 350), energy check ok (1s)
+ladder10_1.5 local frac 0.05: m 18 s 0.255 ov 0.584 dE 260.4 | block CX 1073 line 9178 | inter CX 1105 line 10183 (2s)
+ladder10_1.5 local frac 0.1: m 35 s 0.357 ov 0.734 dE 161.4 | block CX 1964 line 17804 | inter CX 2142 line 24618 (4s)
+ladder10_1.5 local frac 0.2: m 70 s 0.359 ov 0.810 dE 122.3 | block CX 4170 line 49233 | inter CX 4500 line 60507 (8s)
+ladder10_1.5 local frac 0.4: m 140 s 0.367 ov 0.869 dE 91.2 | block CX 9517 line 117664 | inter CX 10655 line 155710 (17s)
+ALLDONE

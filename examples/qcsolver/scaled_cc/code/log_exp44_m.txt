@@ -1,0 +1,7 @@
+N2_1.1        Lambda 0.264 (check 0.264) s_ct 0.978 ov 0.999 dE 2.1 | s* 0.999 ov 0.999 | BCH4 1.000 ov 0.999 (91s)
+N2_1.6        Lambda 0.542 (check 0.542) s_ct 0.916 ov 0.989 dE 14.9 | s* 1.023 ov 0.994 | BCH4 1.046 ov 0.994 (110s)
+N2_2.0        Lambda 1.328 (check 1.328) s_ct 0.697 ov 0.980 dE 22.2 | s* 0.740 ov 0.980 | BCH4 0.700 ov 0.980 (111s)
+N2_2.4        Lambda 2.061 (check 2.061) s_ct 0.543 ov 0.955 dE 28.4 | s* 0.568 ov 0.959 | BCH4 0.531 ov 0.951 (53s)
+C2_1.25       Lambda 0.533 (check 0.533) s_ct 0.919 ov 0.989 dE 8.2 | s* 0.987 ov 0.992 | BCH4 0.985 ov 0.992 (25s)
+H2O_1.92      Lambda 0.697 (check 0.697) s_ct 0.873 ov 0.995 dE 8.1 | s* 0.933 ov 0.997 | BCH4 0.915 ov 0.997 (24s)
+ALLDONE

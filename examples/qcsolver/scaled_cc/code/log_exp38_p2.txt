@@ -1,0 +1,4 @@
+H4 chain 1.5   N= 4 dim      36 CC ok | s* 0.913 | ov HF 0.750 s=1 0.996 s* 0.998 kN2 1.000 MPS4 0.980 MPS8 0.999 | 1s
+H6 chain 1.5   N= 6 dim     400 CC ok | s* 0.874 | ov HF 0.637 s=1 0.984 s* 0.992 kN2 0.963 MPS4 0.846 MPS8 0.960 | 2s
+H8 chain 1.5   N= 8 dim    4900 CC ok | s* 0.835 | ov HF 0.537 s=1 0.959 s* 0.981 kN2 0.898 MPS4 0.718 MPS8 0.847 | 13s
+H10 chain 1.5  N=10 dim   63504 CC ok | s* 0.783 | ov HF 0.450 s=1 0.904 s* 0.961 kN2 0.823 MPS4 0.612 MPS8 0.715 | 248s

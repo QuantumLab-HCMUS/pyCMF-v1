@@ -1,0 +1,21 @@
+chain12_1.5 sCC frac 0.1: m 36 s 0.721 model 4158 CX full 3561 line 55302 | r1 ov 0.732 (20s)
+chain12_1.5 sCC frac 0.2: m 72 s 0.672 model 7483 CX full 8018 line 93727 | r1 ov 0.797 (38s)
+chain12_1.5 sCC frac 1.0: m 360 s 0.646 model 37260 CX full 42505 line 518058 | r1 ov 0.875 (128s)
+chain12_1.5 LUCJ L1: CX full 476 line 1057
+chain12_1.5 LUCJ L2: CX full 808 line 1880
+chain12_1.5 LUCJ L4: CX full 1460 line 3510
+chain12_1.5 MPS D8: ov 0.614 CX full 2212 line 4518 (11s)
+chain12_1.5 MPS D16: ov 0.762 CX full 9151 line 19564 (24s)
+chain12_1.5 MPS D32: ov 0.841 CX full 31841 line 69115 (47s)
+ladder12_1.5 sCC frac 0.1: m 70 s 0.435 model 6875 CX full 6734 line 73584 | r1 ov 0.837 (23s)
+ladder12_1.5 sCC frac 0.2: m 140 s 0.436 model 13610 CX full 14619 line 161223 | r1 ov 0.842 (41s)
+ladder12_1.5 sCC frac 1.0: m 702 s 0.422 model 73332 CX full 84494 line 864933 | r1 ov 0.847 (265s)
+ladder12_1.5 LUCJ L1: CX full 476 line 1057
+ladder12_1.5 LUCJ L2: CX full 808 line 1880
+ladder12_1.5 LUCJ L4: CX full 1416 line 3357
+ladder12_1.5 MPS D8: ov 0.560 CX full 2253 line 4616 (10s)
+   isometry (64, 4) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (64, 4) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+ladder12_1.5 MPS D16: ov 0.671 CX full 10688 line 22167 (19s)
+ladder12_1.5 MPS D32: ov 0.785 CX full 31864 line 69491 (42s)
+ALLDONE

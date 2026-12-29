@@ -1,0 +1,7 @@
+N2_2.0 MPS D8: ov 0.829 CX full 2229 line 4558 (6s)
+N2_2.0 MPS D16: ov 0.961 CX full 9147 line 19556 (12s)
+N2_2.0 MPS D32: ov 0.980 CX full 31802 line 69284 (27s)
+N2_2.4 MPS D8: ov 0.623 CX full 2211 line 4544 (8s)
+N2_2.4 MPS D16: ov 0.904 CX full 9217 line 19745 (15s)
+N2_2.4 MPS D32: ov 0.972 CX full 31974 line 69753 (30s)
+ALLDONE

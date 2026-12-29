@@ -1,0 +1,10 @@
+H8 chain 1.5     LUCJ L1 @220: s=1 ov 0.569 dE 316; s=1.01 ov 0.570 dE 316 | LUCJ L2 @376: s=1 ov 0.585 dE 323; s=0.51 ov 0.570 dE 316 | LUCJ L4 @688: s=1 ov 0.620 dE 298; s=0.80 ov 0.609 dE 296 | UCJ full (L=32) ov 0.942 (1s)
+H8 ladder 1.5    LUCJ L1 @220: s=1 ov 0.506 dE 339; s=0.16 ov 0.482 dE 331 | LUCJ L2 @376: s=1 ov 0.513 dE 363; s=0.09 ov 0.483 dE 331 | LUCJ L4 @688: s=1 ov 0.555 dE 298; s=0.88 ov 0.550 dE 297 | UCJ full (L=32) ov 0.871 (1s)
+H10 chain 1.5    LUCJ L1 @336: s=1 ov 0.479 dE 396; s=0.83 ov 0.476 dE 396 | LUCJ L2 @572: s=1 ov 0.492 dE 407; s=0.42 ov 0.476 dE 396 | LUCJ L4 @1044: s=1 ov 0.522 dE 387; s=0.66 ov 0.506 dE 382 | UCJ full (L=50) ov 0.890 (5s)
+H10 ladder 1.5   LUCJ L1 @336: s=1 ov 0.378 dE 432; s=0.53 ov 0.335 dE 425 | LUCJ L2 @572: s=1 ov 0.390 dE 473; s=0.29 ov 0.342 dE 424 | LUCJ L4 @1044: s=1 ov 0.436 dE 469; s=0.32 ov 0.361 dE 418 | UCJ full (L=50) ov 0.091 (7s)
+H10 chain 1.0    LUCJ L1 @336: s=1 ov 0.850 dE 162; s=1.34 ov 0.854 dE 162 | LUCJ L2 @572: s=1 ov 0.859 dE 163; s=0.71 ov 0.855 dE 162 | LUCJ L4 @1044: s=1 ov 0.873 dE 151; s=1.10 ov 0.875 dE 151 | UCJ full (L=50) ov 0.996 (4s)
+H12 chain 1.5    LUCJ L1 @476: s=1 ov 0.402 dE 478; s=0.53 ov 0.393 dE 476 | LUCJ L2 @808: s=1 ov 0.408 dE 501; s=0.28 ov 0.395 dE 475 | LUCJ L4 @1472: s=1 ov 0.439 dE 479; s=0.50 ov 0.420 dE 465 | UCJ full (L=72) ov 0.684 (119s)
+H12 ladder 1.5   LUCJ L1 @476: s=1 ov 0.330 dE 521; s=0.00 ov 0.313 dE 477 | LUCJ L2 @808: s=1 ov 0.294 dE 602; s=0.00 ov 0.313 dE 477 | LUCJ L4 @1472: s=1 ov 0.331 dE 590; s=0.00 ov 0.313 dE 477 | UCJ full (L=72) ov 0.139 (251s)
+H12 lattice 1.5  LUCJ L1 @476: s=1 ov 0.283 dE 497; s=0.30 ov 0.316 dE 472 | LUCJ L2 @808: s=1 ov 0.258 dE 540; s=0.24 ov 0.330 dE 469 | LUCJ L4 @1472: s=1 ov 0.290 dE 526; s=0.24 ov 0.337 dE 470 | UCJ full (L=72) ov 0.054 (136s)
+H12 chain 1.0    LUCJ L1 @476: s=1 ov 0.817 dE 196; s=1.11 ov 0.818 dE 196 | LUCJ L2 @808: s=1 ov 0.826 dE 197; s=0.60 ov 0.819 dE 196 | LUCJ L4 @1472: s=1 ov 0.840 dE 187; s=1.01 ov 0.840 dE 187 | UCJ full (L=72) ov 0.994 (68s)
+ALLDONE

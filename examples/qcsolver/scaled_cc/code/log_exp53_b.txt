@@ -1,0 +1,3 @@
+chain12_1.5 sCC-loc 0.05: m 35 p0 0.805 E-E0 126.7 | QCELS T 5.11 / 58.47 (800: 5.11 / 58.47) | QKSD best 7.67e+08 (f 4) (257s)
+chain12_1.5 sCC-loc 0.1: m 70 p0 0.888 E-E0 68.3 | QCELS T 6.16 / 48.47 (800: 6.16 / 48.47) | QKSD best 4.54e+08 (f 8) (457s)
+ALLDONE

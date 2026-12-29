@@ -1,0 +1,1 @@
+lattice12_1.5 SPA-OO: E-E0 162.2 mHa (check 162.2) pairs 6 conv True (375s)

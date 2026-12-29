@@ -1,0 +1,7 @@
+N2_2.0 frac 0.1: block CX full 1267 line 15867 | inter full 1391 line 15526 | exp45 per-string full 2006 line 16300
+N2_2.0 frac 0.2: block CX full 3208 line 40589 | inter full 3369 line 54491 | exp45 per-string full 4085 line 45028
+N2_2.0 frac 1.0: block CX full 13046 line 237179 | inter full 12223 line 302380 | exp45 per-string full 25079 line 261306
+N2_2.4 frac 0.1: block CX full 1688 line 15305 | inter full 1835 line 27292 | exp45 per-string full 2518 line 15642
+N2_2.4 frac 0.2: block CX full 4551 line 54596 | inter full 4769 line 104044 | exp45 per-string full 6103 line 65119
+N2_2.4 frac 1.0: block CX full 13139 line 303431 | inter full 12139 line 356868 | exp45 per-string full 34021 line 335412
+ALLDONE

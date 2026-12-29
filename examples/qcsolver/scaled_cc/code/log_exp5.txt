@@ -1,0 +1,12 @@
+H4_1.5     spread   1.80 Ha | HF Krylov n=11 best   0.0000 (D=2.0), D=2:   0.0000 | n=21 best  -0.0000 (D=3.0) | FB-QKD n=11 best: Lyap   0.0001 (dt=0.5,s=4)  ITE   0.0001 (dt=0.5,s=4)
+LiH_1.6    spread   6.62 Ha | HF Krylov n=11 best   0.0008 (D=1.5), D=2:   0.0202 | n=21 best   0.0000 (D=1.5) | FB-QKD n=11 best: Lyap   0.0192 (dt=0.2,s=4)  ITE   0.0028 (dt=0.2,s=4)
+BeH2_1.33  spread   3.06 Ha | HF Krylov n=11 best   0.0000 (D=1.0), D=2:   0.0296 | n=21 best  -0.0000 (D=3.0) | FB-QKD n=11 best: Lyap   0.0009 (dt=0.5,s=4)  ITE   0.0001 (dt=0.5,s=2)
+H2O_eq     spread   4.70 Ha | HF Krylov n=11 best   0.0001 (D=0.75), D=2:   1.6173 | n=21 best   0.0000 (D=1.0) | FB-QKD n=11 best: Lyap   0.0008 (dt=1.0,s=1)  ITE   0.0001 (dt=0.2,s=4)
+H6_1.5     spread   3.32 Ha | HF Krylov n=11 best   0.0457 (D=1.0), D=2:   0.5836 | n=21 best   0.0001 (D=1.5) | FB-QKD n=11 best: Lyap   0.6516 (dt=0.2,s=4)  ITE   0.2539 (dt=0.5,s=4)
+
+SQD error [mHa] interpolated at equal |D| (fraction of dim):
+H4_1.5     dim   36 | |D|=    5: zero=   nan lyapu=109.06 ite=   nan ite->=114.73 fci=114.73 | |D|=   11: zero= 72.61 lyapu= 70.24 ite= 69.12 ite->= 81.92 fci= 84.64 | |D|=   18: zero= 41.61 lyapu= 37.52 ite= 34.44 ite->= 40.51 fci= 45.72 |
+LiH_1.6    dim  225 | |D|=   34: zero=  0.18 lyapu=   nan ite=   nan ite->=   nan fci=   nan | |D|=   68: zero=   nan lyapu=   nan ite=   nan ite->=   nan fci=   nan | |D|=  112: zero=   nan lyapu=   nan ite=   nan ite->=   nan fci=   nan |
+BeH2_1.33  dim  225 | |D|=   34: zero= 12.52 lyapu=  3.98 ite=  3.98 ite->=  4.01 fci=  4.01 | |D|=   68: zero=  3.61 lyapu=   nan ite=   nan ite->=   nan fci=   nan | |D|=  112: zero=   nan lyapu=   nan ite=   nan ite->=   nan fci=   nan |
+H2O_eq     dim  225 | |D|=   34: zero= 17.37 lyapu= 15.40 ite=  8.84 ite->= 13.00 fci=  6.43 | |D|=   68: zero= 12.49 lyapu=   nan ite=   nan ite->=   nan fci=   nan | |D|=  112: zero=   nan lyapu=   nan ite=   nan ite->=   nan fci=   nan |
+H6_1.5     dim  400 | |D|=   60: zero=147.40 lyapu=117.75 ite=121.85 ite->=108.97 fci=113.95 | |D|=  120: zero= 45.60 lyapu= 51.57 ite= 44.87 ite->= 45.67 fci= 54.50 | |D|=  200: zero= 47.14 lyapu= 27.72 ite= 29.86 ite->= 23.23 fci= 21.38 |

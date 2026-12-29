@@ -1,0 +1,7 @@
+ladder12_1.5 MPS D8: ov 0.560 CX full 2253 line 4616 (7s)
+ladder12_1.5 MPS D16: ov 0.671 CX full 9142 line 19602 (14s)
+ladder12_1.5 MPS D32: ov 0.785 CX full 31864 line 69491 (33s)
+lattice12_1.5 MPS D8: ov 0.566 CX full 2226 line 4563 (7s)
+lattice12_1.5 MPS D16: ov 0.670 CX full 9114 line 19542 (13s)
+lattice12_1.5 MPS D32: ov 0.789 CX full 31801 line 69340 (18s)
+ALLDONE

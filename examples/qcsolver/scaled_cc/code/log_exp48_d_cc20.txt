@@ -1,0 +1,3 @@
+N2_2.0 sCC 10% r=1  p0 0.919 E-E0   115.1 | QCELS T: noise-free 15.73 sigma .05 33.31 (800 nodes: 15.73, 33.31) (1859s)
+N2_2.0 LUCJ L=4     p0 0.530 E-E0   212.8 | QCELS T: noise-free 58.47 sigma .05 102.62 (800 nodes: 58.47, 102.62) (3532s)
+ALLDONE

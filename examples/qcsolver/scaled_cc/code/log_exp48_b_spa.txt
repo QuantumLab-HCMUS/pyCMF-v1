@@ -1,0 +1,2 @@
+ladder12_1.5 SPA-OO: E-E0 168.9 mHa (check 168.9) pairs 6 conv True (427s)
+ladder12_1.5: RCCSD not converged in this environment

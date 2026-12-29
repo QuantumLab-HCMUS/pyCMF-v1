@@ -1,0 +1,14 @@
+chain6_1.5: fidelity with U = u: 1.000000000000
+chain6_1.5: fidelity with U = uT: 0.734280969537
+chain6_1.5: SPA-OO overlap 0.877, pairs 3, CX full 57 line 161 (28s)
+ladder8_1.5: fidelity with U = u: 1.000000000000
+ladder8_1.5: fidelity with U = uT: 0.557374086974
+ladder8_1.5: SPA-OO overlap 0.651, pairs 4, CX full 124 line 359 (92s)
+chain10_1.5: SPA-OO overlap 0.736, pairs 5, CX full 191 line 570 (145s)
+ladder10_1.5: SPA-OO overlap 0.397, pairs 5, CX full 195 line 566 (173s)
+N2_2.0: SPA-OO overlap 0.698, pairs 5, CX full 263 line 665 (135s)
+N2_2.4: SPA-OO overlap 0.561, pairs 5, CX full 243 line 674 (1376s)
+chain12_1.5: SPA-OO overlap 0.667, pairs 6, CX full 282 line 868 (272s)
+ladder12_1.5: SPA-OO overlap 0.360, pairs 6, CX full 282 line 859 (1549s)
+lattice12_1.5: SPA-OO overlap 0.359, pairs 6, CX full 282 line 863 (1274s)
+ALLDONE

@@ -1,0 +1,10 @@
+lattice12_1.5 canon 0.1: m 70 rustiq CX full 5942 line 36033 (18s)
+lattice12_1.5 canon 0.2: m 140 rustiq CX full 11220 line 68290 (19s)
+lattice12_1.5 canon 1.0: m 702 rustiq CX full 61402 line 402603 (30s)
+N2_2.0 canon 0.1: m 24 rustiq CX full 1374 line 5741 (12s)
+N2_2.0 canon 0.2: m 48 rustiq CX full 3411 line 17666 (12s)
+N2_2.0 canon 1.0: m 241 rustiq CX full 15861 line 116180 (16s)
+N2_2.4 canon 0.1: m 31 rustiq CX full 1773 line 7836 (14s)
+N2_2.4 canon 0.2: m 63 rustiq CX full 4831 line 26540 (15s)
+N2_2.4 canon 1.0: m 314 rustiq CX full 18901 line 145890 (23s)
+ALLDONE

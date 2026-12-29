@@ -1,0 +1,3 @@
+# Research scripts archived exactly as they were run for the sCC-ref manuscript; not linted.
+[lint]
+select = []

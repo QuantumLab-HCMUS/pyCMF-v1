@@ -1,0 +1,64 @@
+lattice12_1.5 sCC frac 0.1: m 70 s 0.371 model 6740 CX full 6180 line 76110 | r1 ov 0.808 (36s)
+lattice12_1.5 sCC frac 0.2: m 140 s 0.369 model 12449 CX full 15259 line 166924 | r1 ov 0.804 (55s)
+lattice12_1.5 sCC frac 1.0: m 702 s 0.365 model 73332 CX full 86214 line 908769 | r1 ov 0.813 (249s)
+lattice12_1.5 LUCJ L1: CX full 476 line 1057
+lattice12_1.5 LUCJ L2: CX full 808 line 1880
+lattice12_1.5 LUCJ L4: CX full 1416 line 3379
+lattice12_1.5 MPS D8: ov 0.566 CX full 2226 line 4563 (9s)
+lattice12_1.5 MPS D16: ov 0.670 CX full 9114 line 19542 (18s)
+   isometry (128, 16) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (128, 16) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+lattice12_1.5 MPS D32: ov 0.789 CX full 36940 line 77276 (36s)
+N2_2.0 sCC frac 0.1: m 24 s 0.711 model 1419 CX full 2006 line 16300 | r1 ov 0.919 (6s)
+N2_2.0 sCC frac 0.2: m 48 s 0.704 model 3853 CX full 4085 line 45028 | r1 ov 0.932 (11s)
+N2_2.0 sCC frac 1.0: m 241 s 0.700 model 24489 CX full 25079 line 261306 | r1 ov 0.938 r2 ov 0.971 r4 ov 0.979 r8 ov 0.980 (364s)
+N2_2.0 LUCJ L1: CX full 412 line 890
+N2_2.0 LUCJ L2: CX full 724 line 1730
+N2_2.0 LUCJ L4: CX full 1284 line 2910
+   isometry (32, 8) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (32, 8) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (32, 8) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (32, 8) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (32, 8) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (32, 8) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (32, 8) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (32, 8) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+N2_2.0 MPS D8: ov 0.829 CX full 2941 line 5421 (7s)
+   isometry (64, 16) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (64, 16) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (64, 16) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (64, 16) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+N2_2.0 MPS D16: ov 0.961 CX full 10654 line 21305 (13s)
+   isometry (128, 32) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (128, 32) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (128, 32) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (64, 4) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (128, 32) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (128, 32) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (128, 32) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (64, 4) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+N2_2.0 MPS D32: ov 0.980 CX full 41925 line 80870 (26s)
+N2_2.4 sCC frac 0.1: m 31 s 0.535 model 1845 CX full 2518 line 15642 | r1 ov 0.856 (4s)
+N2_2.4 sCC frac 0.2: m 63 s 0.534 model 5318 CX full 6103 line 65119 | r1 ov 0.860 (9s)
+N2_2.4 sCC frac 1.0: m 314 s 0.531 model 31935 CX full 34021 line 335412 | r1 ov 0.862 r2 ov 0.933 r4 ov 0.948 r8 ov 0.951 (296s)
+N2_2.4 LUCJ L1: CX full 404 line 882
+N2_2.4 LUCJ L2: CX full 708 line 1714
+N2_2.4 LUCJ L4: CX full 1268 line 2894
+   isometry (32, 8) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (32, 8) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+N2_2.4 MPS D8: ov 0.623 CX full 2375 line 4729 (5s)
+   isometry (64, 16) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (64, 16) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (64, 16) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (64, 16) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+N2_2.4 MPS D16: ov 0.904 CX full 10606 line 21241 (10s)
+   isometry (64, 32) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (128, 32) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (128, 32) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (128, 16) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (64, 32) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (128, 32) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (128, 32) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (128, 16) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+N2_2.4 MPS D32: ov 0.972 CX full 42291 line 81784 (19s)
+ALLDONE

@@ -1,0 +1,13 @@
+chain4_1.5    Lambda 0.574 (check 0.574) s_ct 0.908 ov 0.998 dE 1.5 | s* 0.913 ov 0.998 | BCH4 0.897 ov 0.998 (0s)
+chain6_1.5    Lambda 0.739 (check 0.739) s_ct 0.861 ov 0.992 dE 5.3 | s* 0.874 ov 0.992 | BCH4 0.857 ov 0.992 (0s)
+chain8_1.5    Lambda 0.897 (check 0.897) s_ct 0.815 ov 0.981 dE 11.3 | s* 0.835 ov 0.981 | BCH4 0.818 ov 0.981 (0s)
+chain10_1.5   Lambda 1.075 (check 1.075) s_ct 0.764 ov 0.961 dE 20.3 | s* 0.783 ov 0.961 | BCH4 0.772 ov 0.961 (9s)
+ladder4_1.5   Lambda 1.077 (check 1.077) s_ct 0.764 ov 0.995 dE 3.2 | s* 0.740 ov 0.994 | BCH4 0.676 ov 0.984 (0s)
+ladder6_1.5   Lambda 0.869 (check 0.869) s_ct 0.823 ov 0.990 dE 6.2 | s* 0.789 ov 0.991 | BCH4 0.773 ov 0.991 (0s)
+ladder8_1.5   Lambda 1.119 (check 1.119) s_ct 0.752 ov 0.977 dE 14.1 | s* 0.718 ov 0.979 | BCH4 0.709 ov 0.979 (1s)
+ladder10_1.5  Lambda 2.665 (check 2.665) s_ct 0.455 ov 0.855 dE 79.0 | s* 0.375 ov 0.907 | BCH4 0.372 ov 0.907 (7s)
+chain4_1.0    Lambda 0.260 (check 0.260) s_ct 0.978 ov 1.000 dE 0.1 | s* 0.983 ov 1.000 | BCH4 0.982 ov 1.000 (0s)
+chain6_1.0    Lambda 0.324 (check 0.324) s_ct 0.967 ov 1.000 dE 0.6 | s* 0.978 ov 1.000 | BCH4 0.976 ov 1.000 (0s)
+chain8_1.0    Lambda 0.377 (check 0.377) s_ct 0.956 ov 0.999 dE 1.6 | s* 0.973 ov 0.999 | BCH4 0.971 ov 0.999 (1s)
+chain10_1.0   Lambda 0.424 (check 0.424) s_ct 0.946 ov 0.998 dE 2.8 | s* 0.970 ov 0.998 | BCH4 0.967 ov 0.998 (19s)
+ALLDONE

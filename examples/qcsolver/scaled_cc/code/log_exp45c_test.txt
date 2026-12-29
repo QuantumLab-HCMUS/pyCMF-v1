@@ -1,0 +1,4 @@
+H6 chain 1.5 block frac 0.2: gates 21 CX 390 (level 3: 390) | fidelity with CI split product 1.000000000000
+H6 chain 1.5 block frac 1.0: gates 69 CX 1221 (level 3: 1221) | fidelity with CI split product 1.000000000000
+H6 chain 1.5 inter frac 0.2: gates 21 CX 432 (level 3: 432) | fidelity with CI split product 1.000000000000
+H6 chain 1.5 inter frac 1.0: gates 69 CX 1237 (level 3: 1237) | fidelity with CI split product 1.000000000000

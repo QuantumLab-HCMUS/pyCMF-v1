@@ -1,0 +1,6 @@
+N2_2.0: localized, 621 factors (canonical 241), energy check ok (11s)
+N2_2.0 local frac 0.05: m 31 s 0.584 ov 0.774 dE 240.3 | block CX 1643 line 16883 | inter CX 1797 line 20197 (20s)
+N2_2.0 local frac 0.1: m 62 s 0.684 ov 0.929 dE 76.9 | block CX 3045 line 30358 | inter CX 3352 line 44550 (38s)
+N2_2.0 local frac 0.2: m 124 s 0.696 ov 0.950 dE 51.4 | block CX 6291 line 68891 | inter CX 7068 line 79551 (76s)
+N2_2.0 local frac 0.4: m 248 s 0.700 ov 0.961 dE 35.1 | block CX 14963 line 209651 | inter CX 16738 line 238296 (152s)
+ALLDONE

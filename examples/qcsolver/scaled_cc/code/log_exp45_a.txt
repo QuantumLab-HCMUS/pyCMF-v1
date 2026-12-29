@@ -1,0 +1,41 @@
+chain8_1.5 sCC frac 0.1: m 8 s 0.756 model 538 CX full 734 line 3269 | r1 ov 0.802 (0s)
+chain8_1.5 sCC frac 0.2: m 16 s 0.932 model 1300 CX full 1400 line 9591 | r1 ov 0.880 (1s)
+chain8_1.5 sCC frac 1.0: m 80 s 0.835 model 5328 CX full 7422 line 43729 | r1 ov 0.973 (4s)
+chain8_1.5 LUCJ L1: CX full 220 line 430
+chain8_1.5 LUCJ L2: CX full 376 line 784
+chain8_1.5 LUCJ L4: CX full 680 line 1484
+chain8_1.5 MPS D8: ov 0.847 CX full 1229 line 2478 (6s)
+chain8_1.5 MPS D16: ov 0.936 CX full 4801 line 10208 (9s)
+chain8_1.5 MPS D32: ov 0.977 CX full 13926 line 30162 (19s)
+ladder8_1.5 sCC frac 0.1: m 15 s 0.707 model 1099 CX full 1300 line 8112 | r1 ov 0.909 (1s)
+ladder8_1.5 sCC frac 0.2: m 30 s 0.725 model 1837 CX full 2356 line 15040 | r1 ov 0.945 (2s)
+ladder8_1.5 sCC frac 1.0: m 152 s 0.718 model 10256 CX full 14241 line 81002 | r1 ov 0.966 (10s)
+ladder8_1.5 LUCJ L1: CX full 220 line 430
+ladder8_1.5 LUCJ L2: CX full 376 line 784
+ladder8_1.5 LUCJ L4: CX full 632 line 1352
+ladder8_1.5 MPS D8: ov 0.823 CX full 1265 line 2572 (2s)
+ladder8_1.5 MPS D16: ov 0.917 CX full 4789 line 10202 (7s)
+   isometry (64, 4) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (64, 4) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+ladder8_1.5 MPS D32: ov 0.963 CX full 15439 line 32711 (24s)
+chain10_1.5 sCC frac 0.1: m 18 s 0.821 model 1643 CX full 1748 line 18080 | r1 ov 0.780 (1s)
+chain10_1.5 sCC frac 0.2: m 36 s 0.823 model 3283 CX full 3448 line 41309 | r1 ov 0.851 (2s)
+chain10_1.5 sCC frac 1.0: m 181 s 0.783 model 15349 CX full 19109 line 176438 | r1 ov 0.947 (15s)
+chain10_1.5 LUCJ L1: CX full 334 line 604
+chain10_1.5 LUCJ L2: CX full 570 line 1131
+chain10_1.5 LUCJ L4: CX full 1002 line 2325
+   isometry (16, 8) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+   isometry (16, 8) failed ('HighLevelSynthesis is unable to synthesize "isometry"'); counted as unitary
+chain10_1.5 MPS D8: ov 0.715 CX full 1721 line 3490 (3s)
+chain10_1.5 MPS D16: ov 0.863 CX full 6956 line 14836 (8s)
+chain10_1.5 MPS D32: ov 0.916 CX full 22921 line 49781 (37s)
+ladder10_1.5 sCC frac 0.1: m 35 s 0.376 model 3137 CX full 2788 line 39399 | r1 ov 0.890 (6s)
+ladder10_1.5 sCC frac 0.2: m 70 s 0.372 model 5926 CX full 6579 line 72370 | r1 ov 0.896 (6s)
+ladder10_1.5 sCC frac 1.0: m 350 s 0.375 model 30225 CX full 37440 line 301598 | r1 ov 0.898 (56s)
+ladder10_1.5 LUCJ L1: CX full 334 line 604
+ladder10_1.5 LUCJ L2: CX full 570 line 1131
+ladder10_1.5 LUCJ L4: CX full 1010 line 2328
+ladder10_1.5 MPS D8: ov 0.664 CX full 1748 line 3576 (3s)
+ladder10_1.5 MPS D16: ov 0.783 CX full 6894 line 14793 (9s)
+ladder10_1.5 MPS D32: ov 0.865 CX full 22924 line 49903 (25s)
+ALLDONE

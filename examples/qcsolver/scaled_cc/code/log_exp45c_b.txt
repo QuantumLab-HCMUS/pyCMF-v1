@@ -1,0 +1,7 @@
+ladder12_1.5 frac 0.1: block CX full 5562 line 69530 | inter full 5651 line 90453 | exp45 per-string full 6734 line 73584
+ladder12_1.5 frac 0.2: block CX full 10962 line 150817 | inter full 10869 line 185756 | exp45 per-string full 14619 line 161223
+ladder12_1.5 frac 1.0: block CX full 54089 line 849499 | inter full 52109 line 1064787 | exp45 per-string full 84494 line 864933
+lattice12_1.5 frac 0.1: block CX full 5561 line 73650 | inter full 5734 line 98359 | exp45 per-string full 6180 line 76110
+lattice12_1.5 frac 0.2: block CX full 10543 line 163631 | inter full 10992 line 169280 | exp45 per-string full 15259 line 166924
+lattice12_1.5 frac 1.0: block CX full 57282 line 890082 | inter full 55050 line 1055538 | exp45 per-string full 86214 line 908769
+ALLDONE
