@@ -107,6 +107,10 @@ class KDFInts:
         self.single_precision = False
         #: threads of :meth:`build_rows` (one row of k-points per task)
         self.threads = 1
+        #: read the GDF blocks through one file handle kept open by this object instead of
+        #: one open (and one prefetch thread) per block in sr_loop; same data and unpacking
+        self.fast_read = True
+        self._reader = None
         self.t_ao = 0.
         self.t_mo = 0.
         # the AO cache may be filled from the threads of kbch
@@ -199,13 +203,15 @@ class KDFInts:
             return x
         t0 = logger.perf_counter()
         nao = self.mo_coeff[0].shape[0]
-        out = []
         kpair = self.kpts[[k1, k2]]
-        for lr, li, sign in self.with_df.sr_loop(kpair, compact=False):
-            if sign != 1:
-                raise NotImplementedError('density fitting with a non-positive metric')
-            out.append(lr + 1j * li)
-        out = out[0] if len(out) == 1 else numpy.vstack(out)
+        out = self._read_pair(kpair) if self.fast_read else None
+        if out is None:
+            out = []
+            for lr, li, sign in self.with_df.sr_loop(kpair, compact=False):
+                if sign != 1:
+                    raise NotImplementedError('density fitting with a non-positive metric')
+                out.append(lr + 1j * li)
+            out = out[0] if len(out) == 1 else numpy.vstack(out)
         out = out.reshape(-1, nao, nao)
         self.t_ao += logger.perf_counter() - t0
         with self._lock:
@@ -213,6 +219,54 @@ class KDFInts:
                 self._ao[k1, k2] = out
                 self._ao_mb += out.nbytes * 1e-6
         return out
+
+    def _read_pair(self, kpair):
+        '''The (k1, k2) block of the GDF file in one read (None: use sr_loop).  Same data
+        and unpacking as ``with_df.sr_loop(kpair, compact=False)`` for a 3D cell with a
+        positive metric; a file with a negative-metric part ('<dataname>-') is left to
+        sr_loop, which refuses it.'''
+        df_ = self.with_df
+        if not isinstance(df_._cderi, str) or df_.cell.dimension != 3:
+            return None
+        from pyscf.pbc.df.df import _load3c
+        from pyscf.pbc.lib.kpts_helper import is_zero
+        with self._lock:
+            if self._reader is None:
+                import h5py
+                with h5py.File(df_._cderi, 'r') as f:
+                    if df_._dataname + '-' in f:
+                        self.fast_read = False
+                        return None
+                ctx = _load3c(df_._cderi, df_._dataname)
+                self._reader = (ctx, ctx.__enter__())
+            getitem = self._reader[1]
+            kpti, kptj = kpair
+            j3c = getitem(kpti, kptj)
+            lpq = numpy.asarray(j3c[0:j3c.shape[0]])
+        nao = self.mo_coeff[0].shape[0]
+        if is_zero(kpair):
+            lr = numpy.asarray(lpq.real)
+            if lr.shape[1] != nao**2:
+                lr = lib.unpack_tril(lr).reshape(-1, nao**2)
+            return lr.astype(numpy.complex128)
+        if is_zero(kpti - kptj) and lpq.shape[1] != nao**2:
+            lr = lib.unpack_tril(numpy.asarray(lpq.real, order='C')).reshape(-1, nao**2)
+            li = lib.unpack_tril(numpy.asarray(lpq.imag, order='C'), lib.ANTIHERMI).reshape(-1, nao**2)
+            return lr + 1j * li
+        return numpy.asarray(lpq, dtype=numpy.complex128)
+
+    def close(self):
+        '''Close the file handle of :meth:`_read_pair` (it is reopened when needed).'''
+        with self._lock:
+            if self._reader is not None:
+                self._reader[0].__exit__(None, None, None)
+                self._reader = None
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
 
     def _half(self, lpq, k2, cols=None):
         c = numpy.ascontiguousarray(self.mo_coeff[k2] if cols is None else cols)

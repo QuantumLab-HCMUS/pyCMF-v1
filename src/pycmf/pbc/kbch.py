@@ -145,6 +145,10 @@ class _Sums:
         return self
 
 
+#: batch the quadruples of one (ki, kj) when c_ss = 0 (same sums as _triple, order of additions differs)
+BATCH = True
+
+
 def _triple(sums, i_ibz, weight, kb, li_a, g, gx, e, fock_blocks, coef, nq, second, diag_fov,
             jweight=1.):
     '''Terms of one k-point quadruple (ki, ka, kj, kb).
@@ -224,6 +228,85 @@ def _triple(sums, i_ibz, weight, kb, li_a, g, gx, e, fock_blocks, coef, nq, seco
     sums.y5[kb] += weight * numpy.dot(t_b.T, tbc.reshape(n_ia * no_j, nv_b))
 
 
+def _triple_batch(sums, i_ibz, items, coef, nq, second, foo_i, foo_j, row_i, row_j, e_o_i, e_o_j, e_v, f_vv,
+                  f_ov_i, ki, nk, shift, kappa=0.):
+    '''_triple for many quadruples (ki, ka, kj, kb) of one (ki, kj) at once, c_ss = 0 (no exchange),
+    first-order amplitudes. items: list of (ka, kb, weight, jweight), all with the same block shapes.
+    Same sums as calling _triple once per item (only the order of the additions differs).'''
+    (a1, b1), (a2, b2) = coef
+    assert b1 == 0 and b2 == 0
+    kas = [it[0] for it in items]
+    kbs = [it[1] for it in items]
+    w = numpy.array([it[2] for it in items])
+    jw = numpy.array([it[3] for it in items])
+    B = len(items)
+    la = numpy.stack([row_i[ka] for ka in kas])            # (B, naux, o_i, v_a)
+    lb = numpy.stack([row_j[kb] for kb in kbs])            # (B, naux, o_j, v_b)
+    _, naux, no_i, nv_a = la.shape
+    no_j, nv_b = lb.shape[2:]
+    n_ia, n_jb = no_i * nv_a, no_j * nv_b
+    g = numpy.matmul(la.reshape(B, naux, n_ia).transpose(0, 2, 1), lb.reshape(B, naux, n_jb)) * (1. / nk)
+    g = g.reshape(B, no_i, nv_a, no_j, nv_b)
+    e = numpy.stack([_denominator(e_o_i[:, None] - e_v[ka], e_o_j[:, None] - e_v[kb], shift, kappa)
+                     for ka, kb in zip(kas, kbs)])
+    t = g / e
+    numpy.conj(t, out=t)
+    tb1 = t * a1 if a1 != 1 else t
+    sums.c0[0] -= 4 * numpy.dot(w, numpy.einsum('bx,bx->b', tb1.reshape(B, -1), g.reshape(B, -1)).real)
+    m = numpy.matmul(la.reshape(B, naux, n_ia), tb1.reshape(B, n_ia, n_jb)).reshape(B, naux, no_j, nv_b)
+    for x, kb in enumerate(kbs):
+        if kb in nq:
+            nq[kb] += m[x]
+        else:
+            nq[kb] = m[x].copy()
+    for x, ka in enumerate(kas):
+        if ka == ki:
+            y = numpy.dot(f_ov_i.ravel(), tb1[x].reshape(n_ia, n_jb))
+            sums.y1[i_ibz] += (2 * jw[x]) * y.reshape(no_j, nv_b).T
+    if not second:
+        return
+    tbc = tb1.conj() if (a1, b1) == (a2, b2) else a2 * t.conj()
+    fvv_a = numpy.stack([f_vv[ka] for ka in kas])
+    fvv_b = numpy.stack([f_vv[kb] for kb in kbs])
+    y2 = numpy.matmul(fvv_a.transpose(0, 2, 1), tbc.transpose(0, 2, 1, 3, 4).reshape(B, nv_a, no_i * n_jb))
+    y2 = y2.reshape(B, nv_a, no_i, no_j, nv_b).transpose(0, 2, 1, 3, 4)
+    y3 = numpy.matmul(foo_i, tbc.reshape(B, no_i, nv_a * n_jb)).reshape(g.shape)
+    y3 -= y2
+    y2 = None
+    sums.c0[1] += 4 * numpy.dot(w, numpy.einsum('bx,bx->b', y3.reshape(B, -1), t.reshape(B, -1)).real)
+    xj = numpy.matmul(tbc.reshape(B, n_ia * no_j, nv_b), fvv_b).reshape(g.shape)
+    xj -= y3
+    t_j = t.reshape(B, n_ia, no_j, nv_b).transpose(0, 2, 1, 3).reshape(B, no_j, n_ia * nv_b)
+    x_j = xj.reshape(B, n_ia, no_j, nv_b).transpose(0, 2, 1, 3).reshape(B, no_j, n_ia * nv_b)
+    sums.coo[i_ibz] += numpy.einsum('b,bij->ij', jw, numpy.matmul(x_j, t_j.transpose(0, 2, 1)))
+    xj = x_j = None
+    z = numpy.matmul(foo_j, tbc.transpose(0, 3, 1, 2, 4).reshape(B, no_j, n_ia * nv_b))
+    y3 += z.reshape(B, no_j, no_i, nv_a, nv_b).transpose(0, 2, 3, 1, 4)
+    z = None
+    t_b = t.reshape(B, n_ia * no_j, nv_b)
+    pv = numpy.matmul(t_b.transpose(0, 2, 1), y3.reshape(B, n_ia * no_j, nv_b))
+    tb_j = tbc.reshape(B, n_ia, no_j, nv_b).transpose(0, 2, 1, 3).reshape(B, no_j, n_ia * nv_b)
+    sums.y4[i_ibz] += numpy.einsum('b,bij->ij', jw, numpy.matmul(tb_j, t_j.transpose(0, 2, 1)))
+    y5 = numpy.matmul(t_b.transpose(0, 2, 1), tbc.reshape(B, n_ia * no_j, nv_b))
+    for x, kb in enumerate(kbs):
+        sums.pvv[kb] += w[x] * pv[x]
+        sums.y5[kb] += w[x] * y5[x]
+
+
+BATCH_MB = 1000.   # temporary memory of one batch (about 7 arrays of B * n_ia * n_jb complex128)
+
+
+def _flush(batches, sums, i_ibz, coef, nq, second, f_oo, f_vv, f_ov, row_i, row_j, e_o, e_v, ki, kj, nk,
+           shift, kappa=0., maxb=64):
+    for (sha, shb), items in batches.items():
+        n_ia, n_jb = sha[1] * sha[2], shb[1] * shb[2]
+        nb = int(max(1, min(maxb, BATCH_MB * 1e6 // (7 * 16 * max(1, n_ia * n_jb)))))
+        for p in range(0, len(items), nb):
+            _triple_batch(sums, i_ibz, items[p:p + nb], coef, nq, second, f_oo[ki], f_oo[kj], row_i, row_j,
+                          e_o[ki], e_o[kj], e_v, f_vv, f_ov[ki], ki, nk, shift, kappa)
+    batches.clear()
+
+
 def correlation_potential(ints, sym, kconserv, mo_energy, mo_coeff, s1e, fock, occ, vir,
                           c_os=1., c_ss=1., shift=0., bch_order=2, log=None, little_group=True,
                           kappa=0., threads=1):
@@ -272,6 +355,8 @@ def correlation_potential(ints, sym, kconserv, mo_energy, mo_coeff, s1e, fock, o
         return [numpy.zeros((n, n), dtype=complex) for n in (nmo[k] for k in sym.ibz2bz)], 0., None
 
     my_ki = mpi.split(range(nk))
+    # same sums with the quadruples of one (ki, kj) batched over kb (SOS only; see _triple_batch)
+    use_batch = BATCH and not exchange
     t_amp = t_right = 0.
     nreduced = 0
     # threads: the loop over ki of every kj is split over threads (static round
@@ -288,10 +373,14 @@ def correlation_potential(ints, sym, kconserv, mo_energy, mo_coeff, s1e, fock, o
     def loop_reduced(kis, sums_, nq, i_ibz, kj, star, row_j, orbits):
         for ki in kis:
             row_i = ints.row(ki)
+            batches = {}
             for kb, w in orbits:
                 ka = kconserv[ki, kb, kj]
                 la, lb = row_i[ka], row_j[kb]
                 if la.shape[1] == 0 or lb.shape[1] == 0:
+                    continue
+                if use_batch:
+                    batches.setdefault((la.shape, lb.shape), []).append((ka, kb, star * w, w))
                     continue
                 g = _ovov(la, lb, 1. / nk)
                 if not exchange:
@@ -304,10 +393,14 @@ def correlation_potential(ints, sym, kconserv, mo_energy, mo_coeff, s1e, fock, o
                 e = _denominator(e_o[ki][:, None] - e_v[ka], e_o[kj][:, None] - e_v[kb], shift, kappa)
                 _triple(sums_, i_ibz, star * w, kb, la, g, gx, e, blocks, coef, nq, second,
                         f_ov[ki] if ki == ka else None, jweight=w)
+            if batches:
+                _flush(batches, sums_, i_ibz, coef, nq, second, f_oo, f_vv, f_ov, row_i, row_j, e_o, e_v,
+                       ki, kj, nk, shift, kappa)
 
     def loop_full(kis, sums_, nq, i_ibz, kj, star, row_j, orbits):
         for ki in kis:
             row_i = ints.row(ki)
+            batches = {}
             done = numpy.zeros(nk, dtype=bool)
             for ka in range(nk):
                 if done[ka]:
@@ -320,6 +413,9 @@ def correlation_potential(ints, sym, kconserv, mo_energy, mo_coeff, s1e, fock, o
                     done[kb] = True
                 if la.shape[1] == 0 or lb.shape[1] == 0:
                     # no occupied orbital at ki or kj
+                    continue
+                if use_batch:
+                    batches.setdefault((la.shape, lb.shape), []).append((ka, kb, star, 1.))
                     continue
                 g = _ovov(la, lb, 1. / nk)
                 if not exchange:
@@ -339,6 +435,9 @@ def correlation_potential(ints, sym, kconserv, mo_energy, mo_coeff, s1e, fock, o
                     e = _denominator(e_o[ki][:, None] - e_v[kb], e_o[kj][:, None] - e_v[ka], shift, kappa)
                     _triple(sums_, i_ibz, star, ka, lxa, gx, g, e,
                             blocks, coef, nq, second, f_ov[ki] if ki == kb else None)
+            if batches:
+                _flush(batches, sums_, i_ibz, coef, nq, second, f_oo, f_vv, f_ov, row_i, row_j, e_o, e_v,
+                       ki, kj, nk, shift, kappa)
 
     def right_terms(kj, kb, n, w, star):
         l_og, l_gv = ints.right(kj, kb)

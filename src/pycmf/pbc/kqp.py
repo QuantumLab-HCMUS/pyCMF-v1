@@ -64,6 +64,10 @@ from pyscf.lib import logger
 
 from pycmf.pbc import kintegrals
 
+#: tabulate the self-energy on all frequencies of the grid at once (no kappa); False: one
+#: frequency at a time
+VECTOR = True
+
 
 def _contract(l_first, l_second):
     '''sum_Q L[Q,p,q] L[Q,r,s] -> [p,q,r,s]'''
@@ -145,6 +149,19 @@ def tabulate(kt, e_p, grid, kconserv, e_o, e_v, ov, l_pv, l_op, alpha, beta, pai
         # resolvent is shared by all values of kappa
         w = w.reshape(npb, -1)
         d0 = d0.ravel()
+        if VECTOR and not any(kappas):
+            # all frequencies at once, in chunks of the (i a b) index (~32 MB of resolvents in all)
+            step = max(1, int(4e6 // max(1, grid.size * npb)))
+            for p0 in range(0, d0.size, step):
+                ww = w[:, p0:p0 + step]
+                # resolvents [p, g, x]
+                r = 1. / ((e_p[:, None, None] + grid[None, :, None]) + d0[None, None, p0:p0 + step])
+                x = numpy.matmul(r, ww[:, :, None])[:, :, 0]
+                dx = numpy.einsum('px,px->p', ww, r[:, i0]**2)
+                for n in range(nkap):
+                    out[n] += x
+                    dout[n] -= dx
+            return
         for g, x in enumerate(grid):
             d = (e_p + x)[:, None] + d0
             r = numpy.reciprocal(d)
