@@ -1,34 +1,42 @@
 """AdaSPA (SPA-OO + k ADAPT), HF + k ADAPT, sCC-ref and LUCJ(CCSD) as SQD sample sources, 12 and 16
-qubits.
+qubits, and the orbital controls.
 
-    python run_adaspa_large.py SYSTEM R NCAS K_HF K_SPA [noscc] [nogates]   -> adaspa_large_<key>.json
-    e.g.  python run_adaspa_large.py N2 1.75 8 32 32      python run_adaspa_large.py H8 2.0 8 32 32
+    python run_adaspa_large.py SYSTEM R NCAS K_HF K_SPA [spaorb | mp2no | fcino] [noscc] [nogates]
+    e.g.  python run_adaspa_large.py N2 1.75 8 32 32      python run_adaspa_large.py H8 2.0 8 32 32 spaorb
 
-K_HF, K_SPA: number of ADAPT operators from the closed-shell determinant and from the SPA-OO state. In
-the SPA-OO branch the pair excitations are part of the ansatz, so ADAPT re-optimises the pair angles; the
-circuit is built with the re-optimised angles 2 * theta[:K].
+SYSTEM is N2 (6 active electrons) or Hn (chain of n hydrogen atoms, n active electrons); K_HF, K_SPA are
+the numbers of ADAPT operators from the closed-shell determinant and from the SPA-OO state.
 
-The Hamiltonian is H_OBDF of OBMP2/cc-pVDZ in an active space (N2: 6 electrons; H_n chain: n electrons)
-and is kept only in the (K alpha, K beta) determinant sector (PySCF string order) instead of the full
-2^(2 NCAS) qubit space, so 16 qubits fit in about 1-1.5 GB. Circuit states are 2^(2 NCAS) statevectors of
-the decomposed circuit (products of Pauli rotations, not exact exponentials); a determinant (alpha string
-a, beta string b) is the basis state with qubit 2p = alpha p, 2p+1 = beta p, and carries the sign
-(-1)^(sum over alpha orbitals q of the number of beta orbitals p < q) relative to the PySCF convention
-(checked against the sparse simulator at start-up). "HF" labels the closed-shell determinant of the
-reference orbitals of H_OBDF (OBMP2 natural orbitals, semicanonical in the active occupied and virtual
-blocks), not Hartree-Fock orbitals. SQD: 10 repetitions, N = 1e2 ... 1e5 samples, product space of the
-sampled alpha/beta strings; M16 = smallest number of strings (largest marginal weight first) that reaches
-1.6 mHa. ADAPT: SparseADAPT, T2 screen 30 %, checkpoints 2, 4, 8, 12, 16, 24, 32. Gate counts: qiskit
-preset pass manager, optimisation level 3, basis of pycmf.qcsolver.lucj, 'all' = all-to-all, 'ladder' =
-coupling map of LUCJ. Option nogates skips all
-gate counts (no transpilation).
+Main run (-> adaspa_large_<key>.json): FCI oracle rows, LUCJ(CCSD), HF + k ADAPT, SPA-OO + k ADAPT
+(AdaSPA), sCC-ref. In the SPA-OO branch the pair excitations are part of the ansatz, so ADAPT re-optimises
+the pair angles; the circuit is built with the re-optimised angles 2 * theta[:K].
 
-sCC-ref (scaled coupled-cluster reference, method of a manuscript in preparation in the group): exp(s (T
-- T^dag))|HF> with the RCCSD amplitudes of the active Hamiltonian. Rows 'sCC s=1', 'sCC s_ct' (s_ct =
-arctan(Lambda) / Lambda, Lambda = norm of (T - T^dag)|HF>) and 'sCC s*' (energy-optimal s, an oracle) are
-exact exponentials; the circuit rows are one Trotter step at s_ct over the singlet factors c (tau -
-tau^dag) sorted by |c|, keeping the largest 10, 20, 40, 70 and 100 % of them. Option noscc skips this
-part.
+Controls (rows of kind 'HFS': closed-shell determinant + k ADAPT in another orbital basis; K_SPA unused):
+  spaorb  SPA-OO orbitals                                        -> adaspa_ctrl_<key>.json
+  mp2no   natural orbitals of the unrelaxed MP2 density of the active Hamiltonian, occupied and virtual
+          blocks diagonalised separately                         -> adaspa_mp2no_<key>.json
+  fcino   natural orbitals of the exact ground state (oracle)    -> adaspa_fcino_<key>.json
+
+The Hamiltonian is H_OBDF of OBMP2/cc-pVDZ in the active space and is kept only in the (K alpha, K beta)
+determinant sector (PySCF string order) instead of the full 2^(2 NCAS) qubit space, so 16 qubits fit in
+about 1-1.5 GB. Circuit states are 2^(2 NCAS) statevectors of the decomposed circuit (products of Pauli
+rotations, not exact exponentials); a determinant (alpha string a, beta string b) is the basis state with
+qubit 2p = alpha p, 2p+1 = beta p, and carries the sign (-1)^(sum over alpha orbitals q of the number of
+beta orbitals p < q) relative to the PySCF convention (checked against the sparse simulator at start-up).
+"HF" labels the closed-shell determinant of the reference orbitals of H_OBDF (OBMP2 natural orbitals,
+semicanonical in the active occupied and virtual blocks), not Hartree-Fock orbitals.
+
+SQD: 10 repetitions, N = 1e2 ... 1e5 samples, product space of the sampled alpha/beta strings; M16 =
+smallest number of strings (largest marginal weight first) that reaches 1.6 mHa. ADAPT: SparseADAPT, T2
+screen 30 %, checkpoints 2, 4, 8, 12, 16, 24, 32. Gate counts: qiskit preset pass manager, optimisation
+level 3, basis of pycmf.qcsolver.lucj, 'all' = all-to-all, 'ladder' = coupling map of LUCJ; nogates skips
+them.
+
+sCC-ref (scaled coupled-cluster reference): exp(s (T - T^dag))|HF> with the RCCSD amplitudes of the active
+Hamiltonian. Rows 'sCC s=1', 'sCC s_ct' (s_ct = arctan(Lambda) / Lambda, Lambda = norm of (T - T^dag)|HF>)
+and 'sCC s*' (energy-optimal s, an oracle) are exact exponentials; the circuit rows are one Trotter step
+at s_ct over the singlet factors c (tau - tau^dag) sorted by |c|, keeping the largest 10, 20, 40, 70 and
+100 % of them. noscc skips this part.
 """
 
 import itertools
@@ -59,6 +67,8 @@ from pycmf.qcsolver.sparse_adapt.adapt import SparseADAPT, active_mp2_t2
 name, R, ncas = sys.argv[1], float(sys.argv[2]), int(sys.argv[3])
 K_REF = {'HF': int(sys.argv[4]), 'SPA': int(sys.argv[5])}
 OPTS = set(sys.argv[6:])
+# orbital control instead of the main run
+CTRL = next((o for o in ('spaorb', 'mp2no', 'fcino') if o in OPTS), None)
 CHECKPOINTS = (2, 4, 8, 12, 16, 24, 32)
 SHOTS, NREP = (100, 1000, 10000, 100000), 10
 FRACS = (0.1, 0.2, 0.4, 0.7, 1.0)
@@ -118,9 +128,28 @@ def dense_h(g1, g2):
     return Hd
 
 
-HS = {b: dense_h(*INTS[b]) for b in INTS}
-GS = {}
+HS, GS = {}, {}
 for b in INTS:
+    if b == 'SPA' and CTRL in ('mp2no', 'fcino'):  # natural orbitals replace the SPA-OO orbitals
+        g1, g2 = INTS['HF']
+        if CTRL == 'mp2no':  # unrelaxed MP2 density, occupied and virtual blocks diagonalised separately
+            t2m = active_mp2_t2(g1, g2, K).transpose(0, 2, 1, 3)  # t[i,a,j,b] -> t[i,j,a,b]
+            tt = 2 * t2m - t2m.transpose(0, 1, 3, 2)
+            doo = 2 * np.eye(K) - 2 * np.einsum('ikab,jkab->ij', t2m, tt)
+            dvv = 2 * np.einsum('ijac,ijbc->ab', t2m, tt)
+            U = np.zeros((n, n))
+            wo, vo = np.linalg.eigh(doo)
+            wv, vv = np.linalg.eigh(dvv)
+            U[:K, :K], U[K:, K:] = vo[:, ::-1], vv[:, ::-1]
+            occn = np.concatenate([wo[::-1], wv[::-1]])
+        else:  # natural orbitals of the exact ground state (oracle)
+            dm = direct_spin1.make_rdm1(GS['HF'][1].reshape(ns, ns), n, nelec)
+            occn, U = np.linalg.eigh(dm)
+            occn, U = occn[::-1], U[:, ::-1]
+        assert np.abs(U.T @ U - np.eye(n)).max() < 1e-10
+        print('  %s occupations %s' % (CTRL, np.round(occn, 3)), flush=True)
+        INTS['SPA'] = (U.T @ g1 @ U, np.einsum('pqrs,pi,qj,rk,sl->ijkl', g2, U, U, U, U, optimize=True))
+    HS[b] = dense_h(*INTS[b])
     w, v = eigsh(HS[b], k=4, which='SA', tol=1e-11)
     for j in np.argsort(w):
         if spin_op.spin_square(v[:, j].reshape(ns, ns), n, nelec)[0] < 1e-6:
@@ -249,8 +278,10 @@ print(
     '  HF: err %.3f mHa, overlap %.3f;  SPA-OO err %.3f mHa'
     % (inf_hf['state_err_mHa'], inf_hf['overlap'], 1e3 * (e_spa - e_fci))
 )
-sqd_row('FCI (oracle)', 'HF', np.abs(GS['HF'][1]) ** 2, dict(kind='FCI'))
-sqd_row('FCI (oracle)', 'SPA', np.abs(GS['SPA'][1]) ** 2, dict(kind='FCI'))
+if CTRL is None:
+    sqd_row('FCI (oracle)', 'HF', np.abs(GS['HF'][1]) ** 2, dict(kind='FCI'))
+if CTRL != 'spaorb':
+    sqd_row('FCI (oracle)', 'SPA', np.abs(GS['SPA'][1]) ** 2, dict(kind='FCI'))
 
 gsd = sv.singlet_gsd_pool(n)
 pair_ops = [pair_generator(int(i), int(a)) for i, a in m.pairs]
@@ -292,46 +323,54 @@ ex = dict(kind='LUCJ')
 if 'nogates' not in OPTS:
     tl = lucj.transpile_lucj(lucj.lucj_circuit(lucj.lucj_operator(t1, t2, n), n, nelec), n)
     ex['ladder'] = [lucj.two_qubit_count(tl), 0]
-sqd_row('LUCJ(CCSD)', 'HF', np.abs(vl) ** 2, ex)
+if CTRL is None:
+    sqd_row('LUCJ(CCSD)', 'HF', np.abs(vl) ** 2, ex)
 
 key = '%s_%.2f_%d' % (name, R, ncas)
 scc = {}
 
 
 def dump():
-    json.dump(
-        dict(
-            key=key,
-            k=K_REF,
-            dim=d,
-            nstrings=ns,
-            e_fci=e_fci + ec,
-            hf_mHa=inf_hf['state_err_mHa'],
-            spa_oo_mHa=1e3 * (e_spa - e_fci),
-            pairs=[list(map(int, p)) for p in m.pairs],
-            theta=theta_spa.tolist(),
-            ccsd_converged=bool(conv),
-            ccsd_err_mHa=1e3 * (e_hf + e_cc - e_fci),
-            scc=scc,
-            shots=SHOTS,
-            rows=rows,
-        ),
-        open('adaspa_large_%s.json' % key, 'w'),
-        indent=1,
+    out = dict(
+        key=key,
+        k=K_REF,
+        dim=d,
+        nstrings=ns,
+        e_fci=e_fci + ec,
+        hf_mHa=inf_hf['state_err_mHa'],
+        spa_oo_mHa=1e3 * (e_spa - e_fci),
+        pairs=[list(map(int, p)) for p in m.pairs],
+        theta=theta_spa.tolist(),
+        ccsd_converged=bool(conv),
+        ccsd_err_mHa=1e3 * (e_hf + e_cc - e_fci),
+        shots=SHOTS,
+        rows=rows,
     )
+    if CTRL is None:
+        out['scc'] = scc
+    tag = {None: 'large', 'spaorb': 'ctrl'}.get(CTRL, CTRL)
+    json.dump(out, open('adaspa_%s_%s.json' % (tag, key), 'w'), indent=1)
 
 
 # ---- ADAPT branches
-START = {
-    'HF': (gsd, [], np.zeros(0)),
-    'SPA': (gsd + pair_ops, list(range(len(gsd), len(gsd) + K)), 0.5 * theta_spa),
-}
+if CTRL is None:
+    START = {
+        'HF': (gsd, [], np.zeros(0)),
+        'SPA': (gsd + pair_ops, list(range(len(gsd), len(gsd) + K)), 0.5 * theta_spa),
+    }
+else:  # closed-shell determinant + ADAPT in the SPA-OO orbitals (spaorb) or in natural orbitals
+    if CTRL == 'spaorb':
+        assert sorted(int(i) for i, a in m.pairs) == list(range(K))
+    START = {'HFS': (gsd, [], np.zeros(0))}
+    K_REF['HFS'] = K_REF['HF']
+LABEL = {'SPA': 'SPA-OO', 'HF': 'HF', 'HFS': 'HF/' + ('SPAorb' if CTRL == 'spaorb' else str(CTRL))}
 for ref, (pool, ops0, th0) in START.items():
-    g1, g2 = INTS[ref]
+    bas = 'SPA' if ref in ('SPA', 'HFS') else 'HF'
+    g1, g2 = INTS[bas]
     ad = SparseADAPT(g1, g2, 0.0, n, nelec, pool, trunc=1e-8)
     ad.set_t2_screen(sv.t2_operator(active_mp2_t2(g1, g2, K), K), frac=0.3)
     ad.ops, ad.theta = list(ops0), np.array(th0, float)
-    if ref == 'HF':
+    if ref != 'SPA':
         base = hf_circuit()
     else:
         ok = [
@@ -350,14 +389,14 @@ for ref, (pool, ops0, th0) in START.items():
             if done < kk:
                 break
         sel, ang = list(ad.ops)[len(ops0) :], np.asarray(ad.theta)[len(ops0) :]
-        name_ = '%s + %d ADAPT' % ('SPA-OO' if ref == 'SPA' else 'HF', done)
+        name_ = '%s + %d ADAPT' % (LABEL[ref], done)
         pair_theta = 2 * np.asarray(ad.theta)[:K] if ref == 'SPA' else np.zeros(0)  # re-optimised by ADAPT
-        c = base.copy() if ref == 'HF' else spa_circuit(ok[0], pair_theta)
+        c = base.copy() if ref != 'SPA' else spa_circuit(ok[0], pair_theta)
         for j, th in zip(sel, ang):
             c.append(rotation_gate(pool[j], th)[0], range(N))
         x = sector(qvec(c))
         ex = dict(
-            info(x, ref),
+            info(x, bas),
             kind=ref,
             k=done,
             n_grad=int(ad.stats['n_grad']) if kk else 0,
@@ -381,11 +420,11 @@ for ref, (pool, ops0, th0) in START.items():
             ),
             flush=True,
         )
-        sqd_row(name_ + ' (circuit)', ref, np.abs(x) ** 2, ex)
+        sqd_row(name_ + ' (circuit)', bas, np.abs(x) ** 2, ex)
         dump()
 
 # ---- sCC-ref
-if 'noscc' not in OPTS:
+if CTRL is None and 'noscc' not in OPTS:
     E = lambda p_, q_: (
         FermionOperator(((2 * p_, 1), (2 * q_, 0))) + FermionOperator(((2 * p_ + 1, 1), (2 * q_ + 1, 0)))
     )

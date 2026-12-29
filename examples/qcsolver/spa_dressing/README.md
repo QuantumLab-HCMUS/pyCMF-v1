@@ -18,10 +18,10 @@ cứu, không phải API của `pycmf`; nó chỉ dùng `pycmf.qcsolver` (`lucj`
 | `run_spa_sparse_adapt.py` | **SPA-OO làm trạng thái xuất phát cho ADAPT hàm sóng thưa** (`pycmf.qcsolver.sparse_adapt`: sàng lọc toán tử, không gian định thức), so với xuất phát từ HF |
 | `run_fixed_m_sqd.py` | **SQD ở kích thước không gian con cố định**: nguồn mẫu × bộ orbital (HF, SPA-OO), tham chiếu cổ điển, và chuỗi **SPA-OO → ADAPT → SQD** (tuỳ chọn `adapt`) |
 | `run_adaspa_circuits.py` | **Mạch AdaSPA** (SPA-OO + k toán tử ADAPT) và mạch đối chứng HF + ADAPT: số cổng hai qubit sau biên dịch, độ phủ với trạng thái cơ bản, SQD lấy mẫu từ chính mạch đó; LUCJ(CCSD) để so sánh |
-| `run_adaspa_large.py` | **AdaSPA và sCC-ref ở 12 và 16 qubit**: như `run_adaspa_circuits.py` (thêm nguồn mẫu sCC-ref) nhưng Hamiltonian chỉ giữ trong sector (K, K) định thức, nên chạy được 16 qubit với 1–1.5 GB; SQD 10 lần lặp, 10²–10⁵ mẫu |
-| `run_adaspa_ctrl.py`, `run_adaspa_no.py` | **Đối chứng orbital**: định thức vỏ đóng + ADAPT trong orbital SPA-OO, trong orbital tự nhiên MP2 (`mp2no`) và orbital tự nhiên của nghiệm chính xác |
+| `run_adaspa_large.py` | **AdaSPA và sCC-ref ở 12 và 16 qubit**: như `run_adaspa_circuits.py` (thêm nguồn mẫu sCC-ref) nhưng Hamiltonian chỉ giữ trong sector (K, K) định thức, nên chạy được 16 qubit với 1–1.5 GB; SQD 10 lần lặp, 10²–10⁵ mẫu. Tuỳ chọn **đối chứng orbital**: định thức vỏ đóng + ADAPT trong orbital SPA-OO (`spaorb`), orbital tự nhiên MP2 (`mp2no`), orbital tự nhiên của nghiệm chính xác (`fcino`) |
+| `test_adaspa.py` | Tự kiểm tra `run_adaspa_large.py`: chạy lại N2 1.75 Å 12 qubit (chính và `spaorb`) và so từng dòng với `results/`; chạy thử `mp2no`, `fcino` trên H4 |
 | `plot_adaspa_gates.py`, `check_spa_orbitals.py` | Hình sai số SQD theo số cổng (đọc `results/adaspa_large_*`, `adaspa_ctrl_*`); phép quay orbital của SPA-OO ở N2 |
-| `NOTE_P500.md` | Ghi chú bàn giao (29/12/2026): đang bàn gì, đã có gì, còn thiếu gì, cách chạy tiếp trên máy lớn |
+| `NOTE_P500.md` | Ghi chú kỹ thuật (29/12/2026): đã tính gì, chưa tính gì, cách chạy trên máy lớn, giới hạn bộ nhớ, các bẫy đã gặp |
 | `check_fci_support.py` | Số định thức của nghiệm chính xác trong orbital HF và orbital SPA-OO (giải thích cột `ndet`) |
 | `test_dressing.py`, `test_fastsim.py` | Tự kiểm tra: Hamiltonian so với CASCI của PySCF, phổ S², gradient so với sai phân hữu hạn, bản nhanh so với bản dày |
 | `results/` | Log và JSON của các lần chạy đã hoàn tất (xem bên dưới) |
@@ -32,7 +32,7 @@ Cần `pyscf`, `scipy`; hai script SQD cần thêm `ffsim`, `qiskit` và `pycmf`
 Chạy trong chính thư mục này (các script import lẫn nhau):
 
 ```
-python test_dressing.py ; python test_fastsim.py
+python test_dressing.py ; python test_fastsim.py ; python test_adaspa.py
 python run_dressing.py H4_2.0            # khoá: H4_{1.0,2.0,3.0}, H6_{1.0,2.0}, N2_{1.10,1.75,2.40}; 6-31G
 python run_ucj_study.py N2_1.75
 python run_sqd_study.py H6_2.0           # H6, H8 (minimal active space của chuỗi hydro)
@@ -41,9 +41,9 @@ python run_spa_sparse_adapt.py N2 1.75 6              # SYSTEM R NCAS [MAX_OPS];
 python check_fci_support.py N2 1.75 6
 python run_fixed_m_sqd.py N2 1.75 6 adapt guide       # SYSTEM R NCAS [adapt] [guide]; 'adapt' cần numba
 python run_adaspa_circuits.py N2 1.75 6 8 8           # SYSTEM R NCAS K_HF K_SPA; cần numba, openfermion
-python run_adaspa_large.py N2 1.75 8 32 32             # SYSTEM R NCAS K_HF K_SPA [noscc] [nogates]; 16 qubit: N2 ... 8, H8 ... 8
-python run_adaspa_ctrl.py N2 1.75 8 32 32              # đối chứng trong orbital SPA-OO
-python run_adaspa_no.py N2 1.75 8 32 32 mp2no          # đối chứng trong orbital tự nhiên (bỏ mp2no: của nghiệm chính xác)
+python run_adaspa_large.py N2 1.75 8 32 32             # SYSTEM R NCAS K_HF K_SPA [spaorb|mp2no|fcino] [noscc] [nogates]
+python run_adaspa_large.py N2 1.75 8 32 32 spaorb      # đối chứng trong orbital SPA-OO
+python run_adaspa_large.py N2 1.75 8 32 32 mp2no       # đối chứng trong orbital tự nhiên MP2 (fcino: của nghiệm chính xác)
 python plot_adaspa_gates.py results gates.pdf
 ```
 
@@ -243,8 +243,8 @@ Nhận xét:
 OBMP2, bán chính tắc trong từng khối), không phải orbital Hartree–Fock. Tài nguyên trên laptop: N2 khoảng
 570 s CPU và 0.85 GB, H8 2.0 Å khoảng 2000 s CPU và 1.5 GB.
 
-Nguồn mẫu thứ tư, **sCC-ref** (tham chiếu coupled-cluster có thang, phương pháp của một bản thảo đang soạn
-trong nhóm): exp(s(T − T†))|HF⟩ với biên độ RCCSD của Hamiltonian hoạt động, s_ct = arctan(Λ)/Λ,
+Nguồn mẫu thứ tư, **sCC-ref** (tham chiếu coupled-cluster có thang; mã gốc của phương pháp ở
+`examples/qcsolver/scaled_cc/`): exp(s(T − T†))|HF⟩ với biên độ RCCSD của Hamiltonian hoạt động, s_ct = arctan(Λ)/Λ,
 Λ = ‖(T − T†)|HF⟩‖. Mạch là một bước Trotter tại s_ct trên các thừa số singlet c(τ − τ†) xếp theo |c|, giữ
 10 / 20 / 40 / 70 / 100 % thừa số lớn nhất; các dòng `sCC s=1`, `sCC s_ct`, `sCC s*` là hàm mũ chính xác
 (s* tối ưu năng lượng, chỉ để tham khảo). Tuỳ chọn `noscc` bỏ phần này.
@@ -266,7 +266,7 @@ Số cổng hai qubit nhỏ nhất (kết nối mọi cặp) đạt 1.6 mHa vớ
 | H8 1.0 Å (70) | 192, 85 | không | không | không | không |
 | H8 2.0 Å (70) | 192, 217 | 834 (12; 70 = toàn bộ) | 1798 (32; 46) | 1512 (24; 45) | 942 (20 %; 70 = toàn bộ) |
 
-Đối chứng orbital ở 16 qubit (`run_adaspa_no.py`). Cột 2–5: số chuỗi mà hàm sóng chính xác cần để đạt 1.6 mHa
+Đối chứng orbital ở 16 qubit (tuỳ chọn `mp2no`, `fcino`). Cột 2–5: số chuỗi mà hàm sóng chính xác cần để đạt 1.6 mHa
 (chuỗi có trọng số biên lớn nhất trước) trong từng cơ sở; cột 6–7: số cổng của định thức + ADAPT trong orbital
 tự nhiên, cùng tiêu chí với bảng trên:
 
@@ -323,7 +323,7 @@ tử); `fci_support.txt` (check_fci_support); `fixedmlog_*.txt`, `fixed_m_sqd_*.
 `adapt`; JSON có đường sai số theo M của mọi nguồn trong hai bộ orbital); `adaspalog_*.txt`,
 `adaspa_circuits_*.json` (run_adaspa_circuits; mỗi dòng JSON có số cổng, độ phủ, sai số SQD và số gradient);
 `adaspa_large_*.json`, `adaspa_ctrl_*.json`, `adaspa_mp2no_*.json`, `adaspa_fcino_*.json` và các tệp `*_log.txt`
-cùng tên (run_adaspa_large, run_adaspa_ctrl, run_adaspa_no; khoá `scc` giữ số thừa số, Λ, s_ct, s*; mỗi dòng có `shots` = [số mẫu, số chuỗi trung
+cùng tên (run_adaspa_large và ba tuỳ chọn đối chứng của nó; khoá `scc` giữ số thừa số, Λ, s_ct, s*; mỗi dòng có `shots` = [số mẫu, số chuỗi trung
 bình, sai số SQD mHa], `M16`, `curve` = sai số theo số chuỗi, số cổng `all` / `ladder`, độ phủ, `pair_theta`).
 
 Ghi chú về khả năng tái lập:

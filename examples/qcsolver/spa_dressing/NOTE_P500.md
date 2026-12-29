@@ -1,35 +1,19 @@
-# Ghi chú bàn giao: AdaSPA-SQD (29/12/2026)
+# Ghi chú kỹ thuật: AdaSPA-SQD và sCC-ref làm nguồn mẫu cho SQD (29/12/2026)
 
-Ghi chú này dành cho một phiên làm việc khác (ví dụ trên máy P500) cần hiểu phiên trên laptop đang bàn gì và
-đã làm tới đâu. Mọi con số dưới đây lấy từ các tệp trong `results/`; chi tiết ở `README.md` cùng thư mục.
+Ghi chú cho một phiên làm việc khác (ví dụ trên máy P500) cần chạy tiếp các tính toán trong thư mục này.
+Mọi con số lấy từ các tệp trong `results/`; bảng đầy đủ ở `README.md` cùng thư mục.
 
-## 1. Bối cảnh: ba bản thảo dự kiến
+## 1. Tên gọi
 
-Công việc về các solver lượng tử trên Hamiltonian OBDF được tách thành ba bản thảo (quyết định ngày 28/12/2026):
+- **SPA-OO**: separable pair approximation có tối ưu orbital (`pycmf.qcsolver.spa.SPAOO`).
+- **AdaSPA**: mạch SPA-OO + k toán tử ADAPT (`pycmf.qcsolver.sparse_adapt`); **AdaSPA-SQD**: mạch đó làm
+  nguồn mẫu cho SQD thường.
+- **sCC-ref**: exp(s(T − T†))|HF⟩ với biên độ RCCSD và s_ct = arctan(Λ)/Λ; mã gốc của phương pháp ở
+  `examples/qcsolver/scaled_cc/`, ở đây chỉ có một khối trong `run_adaspa_large.py` để so sánh.
+- **"HF"** trong các bảng: định thức vỏ đóng trong orbital gốc của H_OBDF (orbital tự nhiên OBMP2, bán chính
+  tắc trong từng khối hoạt động), không phải orbital Hartree–Fock.
 
-1. **OBDF-guided SQD** — mã `pycmf.qcsolver.sqd`.
-2. **Sparse ADAPT-VQE chọn toán tử bằng OBDF** — mã `pycmf.qcsolver.sparse_adapt`
-   (ví dụ `examples/qcsolver/sparse_adapt/`). Trạng thái xuất phát là định thức vỏ đóng.
-3. **AdaSPA-SQD** — thư mục này. Chuỗi: mạch SPA-OO → thêm k toán tử ADAPT (dùng bộ máy của bản thảo 2) →
-   lấy mẫu → SQD thường (không phải OBDF-guided SQD).
-
-Tên gọi: **SPA-OO** = separable pair approximation có tối ưu orbital (`pycmf.qcsolver.spa.SPAOO`);
-**AdaSPA** = mạch SPA-OO + k toán tử ADAPT; **AdaSPA-SQD** = cả chuỗi.
-
-Ngày 29/12/2026 đã bàn việc gộp bản thảo 2 và 3. Kết luận hiện tại (chưa chốt hẳn): **giữ tách riêng**. Lý do:
-bản thảo 3 đã có dữ liệu và bản nháp, còn nửa sparse ADAPT chưa có bản nháp. Đừng tự tái cấu trúc theo hướng
-nào khi chưa có ý kiến của người phụ trách.
-
-Bản nháp bản thảo 3 (tiếng Anh, 9 trang) và bản tóm tắt tiếng Việt nằm trên laptop, cố ý không đưa vào repo
-công khai này.
-
-Bản thảo 3 so AdaSPA với một nguồn mẫu thứ hai, **sCC-ref** (tham chiếu coupled-cluster có thang,
-exp(s(T − T†))|HF⟩ với s_ct = arctan(Λ)/Λ). Đây là phương pháp của một bản thảo khác đang soạn trong nhóm (do
-một phiên khác phụ trách); bản thảo đó dùng SPA-OO làm trạng thái tham chiếu để so sánh và trích bản thảo 3.
-Ngày 29/12/2026 người phụ trách đồng ý đưa mã và số liệu sCC-ref vào repo: nó nằm trong `run_adaspa_large.py`
-(tuỳ chọn `noscc` để bỏ) và trong các dòng `sCC ...` của `results/adaspa_large_*`.
-
-## 2. Đã có gì
+## 2. Đã tính gì
 
 | Nội dung | Script | Kết quả |
 |---|---|---|
@@ -37,14 +21,14 @@ Ngày 29/12/2026 người phụ trách đồng ý đưa mã và số liệu sCC-
 | SQD ở kích thước cố định, Jastrow tối ưu tham số | `run_fixed_m_sqd.py` | `results/fixed_m_sqd_*` |
 | Mạch AdaSPA 12 qubit: số cổng, độ phủ, SQD | `run_adaspa_circuits.py` | `results/adaspa_circuits_*` |
 | 12 và 16 qubit, giao thức thống nhất, có sCC-ref | `run_adaspa_large.py` | `results/adaspa_large_*` |
-| Đối chứng: định thức + ADAPT trong orbital SPA-OO | `run_adaspa_ctrl.py` | `results/adaspa_ctrl_*` |
-| Đối chứng: như trên trong orbital tự nhiên | `run_adaspa_no.py` | `results/adaspa_mp2no_*`, `adaspa_fcino_*` |
+| Đối chứng: định thức + ADAPT trong orbital SPA-OO | `run_adaspa_large.py ... spaorb` | `results/adaspa_ctrl_*` |
+| Đối chứng: như trên trong orbital tự nhiên | `run_adaspa_large.py ... mp2no` / `fcino` | `results/adaspa_mp2no_*`, `adaspa_fcino_*` |
 
 Hệ đã chạy: N2 (6e,6o) và (6e,8o) ở 1.10 / 1.75 / 2.40 Å; chuỗi H6 và H8 ở 1.0 / 2.0 Å; H_OBDF của
 OBMP2/cc-pVDZ. Tiêu chí: số cổng hai qubit nhỏ nhất (Qiskit mức 3, kết nối mọi cặp) để SQD với 10⁴ mẫu đạt
 1.6 mHa.
 
-## 3. Kết luận đang dùng
+## 3. Kết quả chính
 
 - **N2 16 qubit:** AdaSPA cần 383–803 cổng; ADAPT từ định thức trong orbital gốc cần 1139–1776. SQD chỉ dùng
   16–20 trên 56 chuỗi.
@@ -60,28 +44,27 @@ OBMP2/cc-pVDZ. Tiêu chí: số cổng hai qubit nhỏ nhất (Qiskit mức 3, k
   H6 1.0 Å.
 - **LUCJ(CCSD) không tối ưu tham số** rẻ (92–192 cổng) nhưng sai 40–217 mHa ở cả mười hệ.
 
-Thông điệp dự kiến của bản thảo 3 vì thế hẹp: SQD trong cơ sở orbital cặp SPA-OO, mạch SPA là cách rẻ để dựng
-các bước đầu; phạm vi là tương quan mạnh kiểu cặp liên kết; chuỗi hydro cách đều trình bày là giới hạn.
+## 4. Chưa tính
 
-## 4. Còn thiếu (theo thứ tự ưu tiên đang bàn)
-
-1. **So sánh với Jastrow tối ưu tham số ở cùng số cổng, và ở 16 qubit.** Ở 12 qubit, Jastrow cục bộ tối ưu
-   (62–75 tham số, `run_fixed_m_sqd.py`) đã ngang hoặc hơn AdaSPA ở vài hệ: với 10⁴ mẫu, HF+locJ / SPA+locJ /
-   AdaSPA k = 4 cho 1.8 / 7.1 / 0.06 mHa (N2 1.10), 6.2 / 0.0 / 0.0 (N2 1.75), 8.1 / 0.0 / 0.0 (N2 2.40),
-   1.9 / 1.0 / 6.5 (H6 1.0), 0.0 / 0.4 / 1.2 (H6 2.0). Chưa chạy ở 16 qubit; chưa được người phụ trách duyệt chạy.
-2. **Hệ lớn hơn 16 qubit** (việc hợp với máy lớn). Xem mục 5 về bộ nhớ.
+1. **Jastrow tối ưu tham số ở cùng số cổng, và ở 16 qubit.** Ở 12 qubit, Jastrow cục bộ tối ưu (62–75 tham
+   số, `run_fixed_m_sqd.py`) đã ngang hoặc hơn AdaSPA ở vài hệ: với 10⁴ mẫu, HF+locJ / SPA+locJ / AdaSPA
+   k = 4 cho 1.8 / 7.1 / 0.06 mHa (N2 1.10), 6.2 / 0.0 / 0.0 (N2 1.75), 8.1 / 0.0 / 0.0 (N2 2.40),
+   1.9 / 1.0 / 6.5 (H6 1.0), 0.0 / 0.4 / 1.2 (H6 2.0).
+2. **Hệ lớn hơn 16 qubit.** Xem mục 5 về bộ nhớ.
 3. Nhiễu; cách định xứ khác cho chuỗi hydro; cách biên dịch khác (số cổng phụ thuộc trình biên dịch).
 
-## 5. Chạy tiếp trên máy lớn
+## 5. Chạy trên máy lớn
 
 ```
-PYTHONPATH=<repo>/src python run_adaspa_large.py N2 1.75 8 32 32      # cần numba, openfermion, ffsim, qiskit
-python run_adaspa_ctrl.py N2 1.75 8 32 32
-python run_adaspa_no.py N2 1.75 8 32 32 mp2no
+export PYTHONPATH=<repo>/src                              # cần numba, openfermion, ffsim, qiskit
+python test_adaspa.py                                     # tự kiểm tra, khoảng 1.5 phút
+python run_adaspa_large.py N2 1.75 8 32 32                # SYSTEM R NCAS K_HF K_SPA [spaorb|mp2no|fcino] [noscc] [nogates]
+python run_adaspa_large.py N2 1.75 8 32 32 spaorb
+python run_adaspa_large.py N2 1.75 8 32 32 mp2no
 ```
 
-Kiểm tra cài đặt: `python run_adaspa_large.py N2 1.75 6 16 16` chạy khoảng 20 s và phải tái lập
-`results/adaspa_large_N2_1.75_6.json` tới 1e-11 mHa (bộ sinh số ngẫu nhiên được gieo theo tên từng dòng).
+`test_adaspa.py` chạy lại N2 1.75 Å 12 qubit (lần chạy chính và đối chứng `spaorb`) và so từng dòng với
+`results/`; bộ sinh số ngẫu nhiên được gieo theo tên từng dòng nên số liệu SQD phải trùng tới sai số làm tròn.
 
 Giới hạn của script hiện tại khi tăng kích thước:
 - Hamiltonian được lưu **dày** trong sector (K, K): bộ nhớ 8·dim² byte. N2 (6e,8o): dim 3136, 79 MB.
@@ -91,8 +74,9 @@ Giới hạn của script hiện tại khi tăng kích thước:
   đã phân rã tăng theo số phép quay Pauli × 2^(2·NCAS).
 - Biên dịch Qiskit mức 3 trên bản đồ thang là phần chậm nhất ở k lớn; `nogates` bỏ hẳn bước đếm cổng.
 - SPA-OO dùng 12 điểm xuất phát (1 đơn vị + 11 ngẫu nhiên) và giữ nghiệm thấp nhất; ở H8 mất vài phút.
+- Tài nguyên đã đo trên laptop: N2 16 qubit khoảng 570 s CPU và 0.85 GB; H8 2.0 Å khoảng 2000 s CPU và 1.5 GB.
 
-## 6. Bẫy đã gặp (đừng lặp lại)
+## 6. Bẫy đã gặp
 
 - **Góc cặp:** ADAPT tối ưu lại mọi góc, kể cả góc của các cặp SPA. Mạch AdaSPA phải dùng `2 * ad.theta[:K]`,
   không dùng góc SPA-OO ban đầu. Bản đầu của `run_adaspa_circuits.py` mắc lỗi này (đã sửa, commit `5c8f620`).
@@ -100,17 +84,7 @@ Giới hạn của script hiện tại khi tăng kích thước:
   treo ở 2^16). Phải dùng `Statevector(circuit.decompose(reps=3))`: đó mới là tích các phép quay Pauli, trùng
   với mạch đã biên dịch. Chênh lệch năng lượng mạch – mô phỏng thưa là −1.5 đến +0.3 mHa.
 - **Chỉ số biên độ:** `active_mp2_t2` trả về `t[i,a,j,b]`, không phải `t[i,j,a,b]`.
-- **Nhãn "HF":** là định thức vỏ đóng trong orbital gốc của H_OBDF (orbital tự nhiên OBMP2, bán chính tắc trong
-  từng khối hoạt động), không phải orbital Hartree–Fock.
 - **Nhãn cặp đảo:** nếu sin²(θ/2) > 0.5 thì đổi nhãn hai orbital của cặp và θ → π − θ trước khi dựng mạch.
 - **Dấu định thức:** qubit 2p = alpha p, 2p+1 = beta p; dấu so với quy ước PySCF được kiểm tra lúc khởi động
   script (assert), đừng bỏ.
 - Ngưỡng 1.6 mHa với 10 lần lặp có nhiễu thống kê ở các điểm sát ngưỡng (ví dụ N2 1.10 Å 16 qubit: 1.59 mHa).
-
-## 7. Quy ước làm việc với repo
-
-- Luôn `git fetch` và fast-forward trước khi push; không force-push; chạy `ruff format` và `ruff check` trước
-  khi commit.
-- Repo này công khai: không đưa vào đây bản thảo, tài liệu nội bộ của nhóm, hay phương pháp chưa công bố.
-- Trước mỗi lần chạy nặng, ước lượng bộ nhớ, số luồng và thời gian, và báo người phụ trách nếu dự kiến quá
-  khoảng một giờ.
