@@ -87,4 +87,8 @@ Giới hạn của script hiện tại khi tăng kích thước:
 - **Nhãn cặp đảo:** nếu sin²(θ/2) > 0.5 thì đổi nhãn hai orbital của cặp và θ → π − θ trước khi dựng mạch.
 - **Dấu định thức:** qubit 2p = alpha p, 2p+1 = beta p; dấu so với quy ước PySCF được kiểm tra lúc khởi động
   script (assert), đừng bỏ.
+- **Orbital suy biến ở N2:** cặp π và π* suy biến nên orbital gốc, orbital tự nhiên MP2 và orbital tự nhiên
+  chính xác chỉ xác định tới một phép quay trong cặp. Tuỳ chọn `fcino` không tái lập từng chữ số giữa hai lần
+  chạy (lệch tới ~1 mHa ở k = 8); trên máy khác, các số N2 khác cũng có thể lệch, kể cả trong `test_adaspa.py`.
+  Chuỗi hydro không bị.
 - Ngưỡng 1.6 mHa với 10 lần lặp có nhiễu thống kê ở các điểm sát ngưỡng (ví dụ N2 1.10 Å 16 qubit: 1.59 mHa).

@@ -278,6 +278,14 @@ tự nhiên, cùng tiêu chí với bảng trên:
 | H8 1.0 Å | 39 | 39 | 39 | 42 | không | không |
 | H8 2.0 Å | 69 | 69 | 69 | 43 | 834 (toàn bộ) | 834 (toàn bộ) |
 
+Lưu ý về khả năng tái lập ở N2: hai orbital π (và π*) suy biến, nên mọi cơ sở trừ orbital SPA-OO chỉ được xác
+định tới một phép quay trong từng cặp suy biến, do nhiễu số quyết định. Trên cùng một máy, orbital gốc và
+orbital tự nhiên MP2 cho lại đúng từng chữ số; cột "tự nhiên chính xác" thì không, vì véc-tơ xuất phát của
+phép chéo hoá là ngẫu nhiên. Chạy lại N2 1.75 Å cho số cổng giống hệt ở k ≤ 8, nhưng sai số trạng thái lệch
+0.004 / 0.16 / 0.84 mHa ở k = 2 / 4 / 8 và sai số SQD lệch tới 0.25 mHa ở 10⁴ mẫu (3.5 mHa ở 100 mẫu); số
+chuỗi của nghiệm chính xác không đổi (19). Vì vậy cột đó nên đọc với sai số cỡ một mốc k, và trên máy khác
+các số N2 của `test_adaspa.py` có thể lệch theo cùng cơ chế. Chuỗi hydro không có suy biến này.
+
 Nhận xét:
 - N2 16 qubit: AdaSPA cần 383–803 cổng so với 1139–1776 của ADAPT từ định thức trong orbital gốc, và SQD chỉ
   dùng 16–20 trên 56 chuỗi. Phần lớn lợi thế đến từ cơ sở orbital: cùng ADAPT từ định thức nhưng trong orbital
