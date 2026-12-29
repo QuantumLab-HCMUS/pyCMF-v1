@@ -79,3 +79,19 @@ def test_approximate_flags(c222):
     m32 = _run(c222, ao_single=True, compute32=True, compute32_switch=0., max_cycle=4)
     assert kbch.COMPUTE32 is True
     assert abs(m32[0].e_tot - single[0].e_tot) < 1e-5
+
+
+def test_minao_start():
+    from pyscf.pbc import scf
+    from pycmf.pbc.kobmp2 import minao_start
+    cell = diamond()
+    ref = krhf(cell, [2, 2, 2], exxdiv=None)
+    a = _run(ref)
+    mf = scf.KRHF(cell, cell.make_kpts([2, 2, 2]), exxdiv=None).density_fit()
+    mf.with_df = ref.with_df
+    cache = {}
+    minao_start(mf, ao_cache=cache)
+    assert cache
+    b = _run(mf, ao_cache=cache)
+    assert b[0]._sym.nibz < 8                  # the start keeps the k-point symmetry
+    _close(a, b, 1e-8, 1e-6)

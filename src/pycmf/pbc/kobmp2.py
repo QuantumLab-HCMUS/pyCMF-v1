@@ -739,6 +739,58 @@ def remove_linear_dependency_(mf, threshold=1e-4):
     return mf
 
 
+def minao_start(mf, ao_cache=None, max_memory=None, threads=1, single=True):
+    '''Starting orbitals of k-point OBMP2 without a KRHF calculation: the Fock matrix of
+    PySCF's 'minao' guess density (what ``mf.max_cycle = 0`` diagonalizes), with the
+    exchange from one pass of :class:`kintegrals.KDFInts` over the three-index integrals
+    instead of PySCF's ``get_k``.  With ``ao_cache`` (a dict, then given to KOBMP2 as its
+    ``ao_cache``) the AO tensors read here serve the first KOBMP2 cycle.  The orbitals are
+    obtained at the irreducible k-points and expanded, so that they have the symmetry of the
+    mesh exactly.  Sets mf.mo_energy, mo_coeff, mo_occ (mf.e_tot = nan, mf.converged = False).
+
+    KOBMP2 optimizes the orbitals, so its converged result does not depend on the start
+    (up to the convergence thresholds).  Gaussian density fitting, exxdiv=None only.
+    '''
+    from pycmf.pbc.ksymm import KSymmetry
+    if mf.exxdiv is not None:
+        raise NotImplementedError('minao_start: exxdiv=None only')
+    cell, kpts = mf.cell, mf.kpts
+    if max_memory is None:
+        max_memory = mf.max_memory
+    ints = kintegrals.KDFInts(kintegrals.as_gdf(mf), kpts, max_memory, mf.verbose, mf.stdout,
+                              ao_cache=ao_cache)
+    ints.ao_single = ints.compute32 = bool(single)
+    ints.ao_min_frac = 0.
+    ints.threads = threads
+    s1e = numpy.asarray(mf.get_ovlp())
+    dm = numpy.asarray(mf.get_init_guess(cell, 'minao'))
+    # dm = 2 C C^H with C the natural orbitals scaled by sqrt(n/2)
+    cs, nocc = [], []
+    for s, d in zip(s1e, dm):
+        w, u = numpy.linalg.eigh(s)
+        sh = (u * w**.5).dot(u.conj().T)
+        x = (u * w**-.5).dot(u.conj().T)
+        n, v = numpy.linalg.eigh(sh.dot(d).dot(sh))
+        n, v = n[::-1], v[:, ::-1]
+        keep = n > 1e-8
+        cs.append(x.dot(v[:, keep]) * numpy.sqrt(n[keep] / 2.))
+        nocc.append(int(keep.sum()))
+    none = [numpy.zeros(0, dtype=int)] * len(kpts)
+    ints.update(cs, none, none, len(kpts), nocc)
+    vk = ints.build_rows(with_k=True)
+    vj = numpy.asarray(mf.get_j(cell, dm, hermi=1))
+    fock = mf.get_hcore() + vj - .5 * vk
+    fock = .5 * (fock + fock.conj().transpose(0, 2, 1))
+    sym = KSymmetry(cell, kpts)
+    e_ibz, c_ibz = mf.eig(fock[sym.ibz2bz], s1e[sym.ibz2bz])
+    mf.mo_coeff = numpy.asarray(sym.expand(c_ibz))
+    mf.mo_energy = numpy.asarray(sym.expand_scalar(e_ibz))
+    mf.mo_occ = mf.get_occ(mf.mo_energy, mf.mo_coeff)
+    mf.e_tot = numpy.nan
+    mf.converged = False
+    return mf
+
+
 def KO2BMP2(mf, c_os=None, **kwargs):
     '''k-point OBMP2 with scaled opposite-spin amplitudes only.
 
