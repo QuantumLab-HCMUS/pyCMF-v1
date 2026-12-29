@@ -1,0 +1,60 @@
+N2 R=1.75 OBDF(6e,8o) integrals  [1s]
+  SPA-OO done, pairs [(0, 5), (1, 3), (2, 4)], pair weights [0.049 0.145 0.145]  [33s]
+  dim 3136, strings 56, E_FCI -108.96295837  [43s]
+  HF: err 321.666 mHa, overlap 0.764;  SPA-OO err 80.639 mHa
+    FCI (oracle)                       HF    M16 23  10:42.61 20:3.48 28:0.79 36:0.10  [54s]
+    FCI (oracle)                       SPA   M16 19  10:31.78 18:1.98 22:0.49 32:0.12  [64s]
+  sign check (operator, Pauli terms, E(circuit) - E(sparse simulator) / mHa): ['740 8 -1.8e-12', '738 8 1.8e-12', '735 8 1.8e-12', '731 8 3.6e-12'] [66s]
+  CCSD: converged True, E_CCSD - E_FCI = 16.223 mHa  [66s]
+    LUCJ(CCSD)                         HF    M16 50  2:283.74 4:161.04 7:129.31 9:116.06  [76s]
+  HF + 0 ADAPT: sim err nan, circuit err 321.666 mHa, overlap 0.764, 2q gates all [0, 0] ladder [0, 0]  [78s]
+    HF + 0 ADAPT (circuit)             HF    M16 48  1:321.67 1:321.67 1:321.67 1:321.67  [86s]
+  HF + 2 ADAPT: sim err 149.055, circuit err 148.936 mHa, overlap 0.700, 2q gates all [166, 105] ladder [316, 285]  [88s]
+    HF + 2 ADAPT (circuit)             HF    M16 37  7:68.65 10:26.33 12:10.78 12:10.78  [96s]
+  HF + 4 ADAPT: sim err 118.315, circuit err 118.289 mHa, overlap 0.729, 2q gates all [462, 285] ladder [1185, 1124]  [101s]
+    HF + 4 ADAPT (circuit)             HF    M16 37  9:48.97 14:15.61 18:5.60 20:4.66  [111s]
+  HF + 8 ADAPT: sim err 76.671, circuit err 76.696 mHa, overlap 0.826, 2q gates all [793, 495] ladder [2226, 2094]  [120s]
+    HF + 8 ADAPT (circuit)             HF    M16 37  10:57.33 16:6.29 17:6.09 20:4.66  [128s]
+  HF + 12 ADAPT: sim err 54.622, circuit err 54.584 mHa, overlap 0.883, 2q gates all [1034, 635] ladder [3058, 2848]  [141s]
+    HF + 12 ADAPT (circuit)            HF    M16 25  9:59.07 16:6.16 19:3.44 24:1.37  [151s]
+  HF + 16 ADAPT: sim err 21.927, circuit err 21.905 mHa, overlap 0.963, 2q gates all [1211, 768] ladder [3537, 3246]  [166s]
+    HF + 16 ADAPT (circuit)            HF    M16 23  10:39.40 18:5.81 22:1.79 25:0.79  [177s]
+  HF + 24 ADAPT: sim err 5.328, circuit err 5.324 mHa, overlap 0.995, 2q gates all [1740, 1130] ladder [6033, 5634]  [200s]
+    HF + 24 ADAPT (circuit)            HF    M16 24  10:40.21 19:4.78 25:1.09 30:0.37  [212s]
+  HF + 32 ADAPT: sim err 3.239, circuit err 3.235 mHa, overlap 0.998, 2q gates all [2145, 1392] ladder [7659, 7121]  [1548s]
+    HF + 32 ADAPT (circuit)            HF    M16 23  11:41.56 20:5.55 26:0.97 31:0.27  [2096s]
+  SPA-OO + 0 ADAPT: sim err nan, circuit err 80.639 mHa, overlap 0.865, 2q gates all [9, 3] ladder [12, 4]  [2103s]
+    SPA-OO + 0 ADAPT (circuit)         SPA   M16 19  6:35.68 8:13.25 8:11.25 8:11.25  [2115s]
+  SPA-OO + 2 ADAPT: sim err 37.152, circuit err 37.424 mHa, overlap 0.923, 2q gates all [167, 111] ladder [599, 565]  [2118s]
+    SPA-OO + 2 ADAPT (circuit)         SPA   M16 20  10:37.47 15:8.56 18:4.19 20:0.61  [2133s]
+  SPA-OO + 4 ADAPT: sim err 9.109, circuit err 9.138 mHa, overlap 0.983, 2q gates all [384, 256] ladder [1227, 1174]  [2138s]
+    SPA-OO + 4 ADAPT (circuit)         SPA   M16 19  10:42.94 18:2.97 20:0.61 20:0.61  [2149s]
+  SPA-OO + 8 ADAPT: sim err 5.165, circuit err 5.179 mHa, overlap 0.994, 2q gates all [711, 450] ladder [2048, 1913]  [2158s]
+    SPA-OO + 8 ADAPT (circuit)         SPA   M16 19  11:16.75 17:2.63 21:0.55 23:0.37  [2168s]
+  SPA-OO + 12 ADAPT: sim err 3.709, circuit err 3.722 mHa, overlap 0.996, 2q gates all [767, 476] ladder [2231, 2011]  [2178s]
+    SPA-OO + 12 ADAPT (circuit)        SPA   M16 19  9:42.90 18:1.79 21:0.54 23:0.39  [2187s]
+  SPA-OO + 16 ADAPT: sim err 2.860, circuit err 2.873 mHa, overlap 0.998, 2q gates all [819, 500] ladder [2416, 2145]  [2197s]
+    SPA-OO + 16 ADAPT (circuit)        SPA   M16 19  10:26.87 18:2.74 21:0.53 26:0.26  [2206s]
+  SPA-OO + 24 ADAPT: sim err 1.909, circuit err 1.919 mHa, overlap 0.999, 2q gates all [1400, 848] ladder [4745, 4262]  [2227s]
+    SPA-OO + 24 ADAPT (circuit)        SPA   M16 19  10:24.72 18:1.79 22:0.51 29:0.19  [2237s]
+  SPA-OO + 32 ADAPT: sim err 0.686, circuit err 0.719 mHa, overlap 0.999, 2q gates all [2014, 1228] ladder [7709, 6967]  [2289s]
+    SPA-OO + 32 ADAPT (circuit)        SPA   M16 18  9:30.91 18:1.65 21:0.51 30:0.16  [2302s]
+done N2_1.75_8 in 2452 s
+     2460.76 real       570.38 user        15.90 sys
+           850460672  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+             2202916  page reclaims
+                3186  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                3052  voluntary context switches
+              401642  involuntary context switches
+       1781070407099  instructions retired
+        818698305516  cycles elapsed
+          1144440800  peak memory footprint

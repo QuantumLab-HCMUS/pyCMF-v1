@@ -1,0 +1,26 @@
+H8 R=2.00 OBDF(8e,8o) integrals  [0s]
+  pair (0, 7): orbital labels exchanged
+  pair (1, 6): orbital labels exchanged
+  pair (3, 4): orbital labels exchanged
+  SPA-OO done, pairs [(0, 7), (1, 6), (2, 5), (3, 4)], pair weights [0.158 0.17  0.17  0.158]  [100s]
+  dim 4900, strings 70, E_FCI -4.06790994  [126s]
+  HF: err 338.384 mHa, overlap 0.432;  SPA-OO err 19.375 mHa
+  sign check (operator, Pauli terms, E(circuit) - E(sparse simulator) / mHa): ['899 8 4.4e-12', '897 8 4.4e-12', '894 8 3.6e-12', '890 8 4.4e-12'] [129s]
+  CCSD: converged True, E_CCSD - E_FCI = -24.315 mHa  [130s]
+  HF/SPAorb + 0 ADAPT: sim err nan, circuit err 351.842 mHa, overlap 0.422, 2q gates all [0, 0] ladder [0, 0]  [132s]
+    HF/SPAorb + 0 ADAPT (circuit)      SPA   M16 70  1:351.84 1:351.84 1:351.84 1:351.84  [170s]
+  HF/SPAorb + 2 ADAPT: sim err 181.132, circuit err 181.132 mHa, overlap 0.617, 2q gates all [30, 14] ladder [52, 26]  [171s]
+    HF/SPAorb + 2 ADAPT (circuit)      SPA   M16 70  4:181.13 4:181.13 4:181.13 4:181.13  [213s]
+  HF/SPAorb + 4 ADAPT: sim err 19.375, circuit err 19.375 mHa, overlap 0.885, 2q gates all [60, 14] ladder [104, 26]  [215s]
+    HF/SPAorb + 4 ADAPT (circuit)      SPA   M16 61  11:47.49 16:19.50 16:18.58 16:18.58  [249s]
+  HF/SPAorb + 8 ADAPT: sim err 14.724, circuit err 14.724 mHa, overlap 0.897, 2q gates all [216, 126] ladder [519, 446]  [253s]
+    HF/SPAorb + 8 ADAPT (circuit)      SPA   M16 46  12:40.53 20:15.14 31:7.93 38:3.54  [294s]
+  HF/SPAorb + 12 ADAPT: sim err 12.831, circuit err 12.831 mHa, overlap 0.903, 2q gates all [384, 244] ladder [1099, 1003]  [302s]
+    HF/SPAorb + 12 ADAPT (circuit)     SPA   M16 43  12:42.92 22:13.00 36:3.52 41:1.70  [342s]
+  HF/SPAorb + 16 ADAPT: sim err 10.044, circuit err 10.044 mHa, overlap 0.912, 2q gates all [572, 383] ladder [2234, 2021]  [356s]
+    HF/SPAorb + 16 ADAPT (circuit)     SPA   M16 42  13:40.40 25:11.99 37:3.09 43:1.55  [395s]
+  HF/SPAorb + 24 ADAPT: sim err 5.207, circuit err 5.207 mHa, overlap 0.945, 2q gates all [1302, 877] ladder [6490, 6060]  [468s]
+    HF/SPAorb + 24 ADAPT (circuit)     SPA   M16 41  15:37.07 29:7.91 41:2.05 50:1.04  [518s]
+  HF/SPAorb + 32 ADAPT: sim err 2.268, circuit err 2.269 mHa, overlap 0.979, 2q gates all [1798, 1229] ladder [8767, 8104]  [666s]
+    HF/SPAorb + 32 ADAPT (circuit)     SPA   M16 43  17:44.38 34:4.56 46:1.40 57:0.34  [718s]
+done H8_2.00_8 in 718 s
