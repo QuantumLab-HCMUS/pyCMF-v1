@@ -92,7 +92,7 @@ Những điểm yếu còn lại, đã ghi trong phần Limitations:
 
 ## 5. Quy tắc làm việc người dùng đã đặt
 
-- Trả lời bằng tiếng Việt, gọi người dùng là "anh/chị".
+- Trả lời bằng tiếng Việt, gọi người dùng là "TS. Lân" và xưng "em".
 - **Trích dẫn:** chỉ trích bản đã xuất bản và phải tìm đúng bản xuất bản. Preprint chỉ được trích nếu chưa
   xuất bản và ra năm 2026. Kiểm tra từng tài liệu; nên trích nhiều.
 - **Mọi con số trong bài phải truy được về log hoặc JSON gốc,** không lấy từ báo cáo tóm tắt.
