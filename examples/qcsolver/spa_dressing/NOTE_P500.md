@@ -21,8 +21,13 @@ bản thảo 3 đã có dữ liệu và bản nháp, còn nửa sparse ADAPT ch�
 nào khi chưa có ý kiến của người phụ trách.
 
 Bản nháp bản thảo 3 (tiếng Anh, 9 trang) và bản tóm tắt tiếng Việt nằm trên laptop, cố ý không đưa vào repo
-công khai này. Trong bản thảo 3 còn một nguồn mẫu so sánh thứ hai của nhóm chưa công bố; mã và số liệu của nó
-cũng cố ý không có ở đây. Nếu cần, hỏi người phụ trách; đừng dựng lại nó trong repo công khai.
+công khai này.
+
+Bản thảo 3 so AdaSPA với một nguồn mẫu thứ hai, **sCC-ref** (tham chiếu coupled-cluster có thang,
+exp(s(T − T†))|HF⟩ với s_ct = arctan(Λ)/Λ). Đây là phương pháp của một bản thảo khác đang soạn trong nhóm (do
+một phiên khác phụ trách); bản thảo đó dùng SPA-OO làm trạng thái tham chiếu để so sánh và trích bản thảo 3.
+Ngày 29/12/2026 người phụ trách đồng ý đưa mã và số liệu sCC-ref vào repo: nó nằm trong `run_adaspa_large.py`
+(tuỳ chọn `noscc` để bỏ) và trong các dòng `sCC ...` của `results/adaspa_large_*`.
 
 ## 2. Đã có gì
 
@@ -31,7 +36,7 @@ cũng cố ý không có ở đây. Nếu cần, hỏi người phụ trách; đ
 | ADAPT thưa từ SPA-OO so với từ định thức | `run_spa_sparse_adapt.py` | `results/spa_sparse_adapt_*` |
 | SQD ở kích thước cố định, Jastrow tối ưu tham số | `run_fixed_m_sqd.py` | `results/fixed_m_sqd_*` |
 | Mạch AdaSPA 12 qubit: số cổng, độ phủ, SQD | `run_adaspa_circuits.py` | `results/adaspa_circuits_*` |
-| 12 và 16 qubit, giao thức thống nhất | `run_adaspa_large.py` | `results/adaspa_large_*` |
+| 12 và 16 qubit, giao thức thống nhất, có sCC-ref | `run_adaspa_large.py` | `results/adaspa_large_*` |
 | Đối chứng: định thức + ADAPT trong orbital SPA-OO | `run_adaspa_ctrl.py` | `results/adaspa_ctrl_*` |
 | Đối chứng: như trên trong orbital tự nhiên | `run_adaspa_no.py` | `results/adaspa_mp2no_*`, `adaspa_fcino_*` |
 
@@ -50,6 +55,9 @@ OBMP2/cc-pVDZ. Tiêu chí: số cổng hai qubit nhỏ nhất (Qiskit mức 3, k
   (1512) lớn hơn ADAPT từ định thức (834), vốn đạt ngưỡng bằng cách lấy mẫu toàn bộ không gian.
 - **Chuỗi hydro cách đều ở 1.0 Å là trường hợp xấu của AdaSPA** (H6: 2015 so với 566 cổng; H8: không nguồn nào
   đạt ngưỡng với 10⁴ mẫu, và với 10⁵ mẫu AdaSPA dừng ở 5.8 mHa).
+- **sCC-ref:** ở 16 qubit cần 1202–1570 cổng cho N2 (AdaSPA: 383–803) và 942 cổng cho H8 2.0 Å (AdaSPA: 1512,
+  nhưng sCC-ref đạt ngưỡng bằng cách lấy mẫu toàn bộ không gian). Ở 12 qubit nó rẻ hơn AdaSPA ở N2 2.40 Å và
+  H6 1.0 Å.
 - **LUCJ(CCSD) không tối ưu tham số** rẻ (92–192 cổng) nhưng sai 40–217 mHa ở cả mười hệ.
 
 Thông điệp dự kiến của bản thảo 3 vì thế hẹp: SQD trong cơ sở orbital cặp SPA-OO, mạch SPA là cách rẻ để dựng

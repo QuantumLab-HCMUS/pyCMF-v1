@@ -18,7 +18,7 @@ cứu, không phải API của `pycmf`; nó chỉ dùng `pycmf.qcsolver` (`lucj`
 | `run_spa_sparse_adapt.py` | **SPA-OO làm trạng thái xuất phát cho ADAPT hàm sóng thưa** (`pycmf.qcsolver.sparse_adapt`: sàng lọc toán tử, không gian định thức), so với xuất phát từ HF |
 | `run_fixed_m_sqd.py` | **SQD ở kích thước không gian con cố định**: nguồn mẫu × bộ orbital (HF, SPA-OO), tham chiếu cổ điển, và chuỗi **SPA-OO → ADAPT → SQD** (tuỳ chọn `adapt`) |
 | `run_adaspa_circuits.py` | **Mạch AdaSPA** (SPA-OO + k toán tử ADAPT) và mạch đối chứng HF + ADAPT: số cổng hai qubit sau biên dịch, độ phủ với trạng thái cơ bản, SQD lấy mẫu từ chính mạch đó; LUCJ(CCSD) để so sánh |
-| `run_adaspa_large.py` | **AdaSPA ở 12 và 16 qubit**: như `run_adaspa_circuits.py` nhưng Hamiltonian chỉ giữ trong sector (K, K) định thức, nên chạy được 16 qubit với 1–1.5 GB; SQD 10 lần lặp, 10²–10⁵ mẫu |
+| `run_adaspa_large.py` | **AdaSPA và sCC-ref ở 12 và 16 qubit**: như `run_adaspa_circuits.py` (thêm nguồn mẫu sCC-ref) nhưng Hamiltonian chỉ giữ trong sector (K, K) định thức, nên chạy được 16 qubit với 1–1.5 GB; SQD 10 lần lặp, 10²–10⁵ mẫu |
 | `run_adaspa_ctrl.py`, `run_adaspa_no.py` | **Đối chứng orbital**: định thức vỏ đóng + ADAPT trong orbital SPA-OO, trong orbital tự nhiên MP2 (`mp2no`) và orbital tự nhiên của nghiệm chính xác |
 | `plot_adaspa_gates.py`, `check_spa_orbitals.py` | Hình sai số SQD theo số cổng (đọc `results/adaspa_large_*`, `adaspa_ctrl_*`); phép quay orbital của SPA-OO ở N2 |
 | `NOTE_P500.md` | Ghi chú bàn giao (29/12/2026): đang bàn gì, đã có gì, còn thiếu gì, cách chạy tiếp trên máy lớn |
@@ -41,7 +41,7 @@ python run_spa_sparse_adapt.py N2 1.75 6              # SYSTEM R NCAS [MAX_OPS];
 python check_fci_support.py N2 1.75 6
 python run_fixed_m_sqd.py N2 1.75 6 adapt guide       # SYSTEM R NCAS [adapt] [guide]; 'adapt' cần numba
 python run_adaspa_circuits.py N2 1.75 6 8 8           # SYSTEM R NCAS K_HF K_SPA; cần numba, openfermion
-python run_adaspa_large.py N2 1.75 8 32 32             # SYSTEM R NCAS K_HF K_SPA [nogates]; 16 qubit: N2 ... 8, H8 ... 8
+python run_adaspa_large.py N2 1.75 8 32 32             # SYSTEM R NCAS K_HF K_SPA [noscc] [nogates]; 16 qubit: N2 ... 8, H8 ... 8
 python run_adaspa_ctrl.py N2 1.75 8 32 32              # đối chứng trong orbital SPA-OO
 python run_adaspa_no.py N2 1.75 8 32 32 mp2no          # đối chứng trong orbital tự nhiên (bỏ mp2no: của nghiệm chính xác)
 python plot_adaspa_gates.py results gates.pdf
@@ -243,21 +243,28 @@ Nhận xét:
 OBMP2, bán chính tắc trong từng khối), không phải orbital Hartree–Fock. Tài nguyên trên laptop: N2 khoảng
 570 s CPU và 0.85 GB, H8 2.0 Å khoảng 2000 s CPU và 1.5 GB.
 
-Số cổng hai qubit nhỏ nhất (kết nối mọi cặp) đạt 1.6 mHa với 10⁴ mẫu, trong các mốc k = 0, 2, 4, 8, 12, 16,
-24, 32; trong ngoặc: k, số chuỗi SQD dùng. "Không" = không mốc nào đạt:
+Nguồn mẫu thứ tư, **sCC-ref** (tham chiếu coupled-cluster có thang, phương pháp của một bản thảo đang soạn
+trong nhóm): exp(s(T − T†))|HF⟩ với biên độ RCCSD của Hamiltonian hoạt động, s_ct = arctan(Λ)/Λ,
+Λ = ‖(T − T†)|HF⟩‖. Mạch là một bước Trotter tại s_ct trên các thừa số singlet c(τ − τ†) xếp theo |c|, giữ
+10 / 20 / 40 / 70 / 100 % thừa số lớn nhất; các dòng `sCC s=1`, `sCC s_ct`, `sCC s*` là hàm mũ chính xác
+(s* tối ưu năng lượng, chỉ để tham khảo). Tuỳ chọn `noscc` bỏ phần này.
 
-| Hệ (số chuỗi) | LUCJ(CCSD): cổng (thang), sai số mHa | Định thức + ADAPT, orbital gốc | Như trên, orbital SPA-OO | AdaSPA |
-|---|---|---|---|---|
-| N2 1.10 Å, 12 qubit (20) | 92, 40 | 462 (4; 14) | 462 (4; 14) | 523 (4; 14) |
-| N2 1.75 Å, 12 qubit (20) | 92, 78 | 462 (4; 17) | 462 (4; 17) | 382 (4; 20) |
-| N2 2.40 Å, 12 qubit (20) | 92, 111 | 565 (8; 20) | 562 (8; 20) | 383 (4; 20) |
-| H6 1.0 Å (20) | 108, 56 | 566 (8; 16) | 2307 (32; 18) | 2015 (24; 18) |
-| H6 2.0 Å (20) | 108, 133 | 571 (8; 20) | 233 (8; 16) | 159 (4; 16) |
-| N2 1.10 Å, 16 qubit (56) | 149, 68 | 1776 (24; 19) | 478 (4; 14) | 803 (12; 16) |
-| N2 1.75 Å, 16 qubit (56) | 149, 129 | 1740 (24; 25) | 648 (8; 18) | 384 (4; 20) |
-| N2 2.40 Å, 16 qubit (56) | 149, 176 | 1139 (16; 27) | 562 (8; 20) | 383 (4; 20) |
-| H8 1.0 Å (70) | 192, 85 | không | không | không |
-| H8 2.0 Å (70) | 192, 217 | 834 (12; 70 = toàn bộ) | 1798 (32; 46) | 1512 (24; 45) |
+Số cổng hai qubit nhỏ nhất (kết nối mọi cặp) đạt 1.6 mHa với 10⁴ mẫu, trong các mốc k = 0, 2, 4, 8, 12, 16,
+24, 32 (sCC-ref: trong các mức 10–100 % thừa số); trong ngoặc: k hoặc tỉ lệ thừa số, số chuỗi SQD dùng.
+"Không" = không mốc nào đạt:
+
+| Hệ (số chuỗi) | LUCJ(CCSD): cổng (thang), sai số mHa | Định thức + ADAPT, orbital gốc | Như trên, orbital SPA-OO | AdaSPA | sCC-ref |
+|---|---|---|---|---|---|
+| N2 1.10 Å, 12 qubit (20) | 92, 40 | 462 (4; 14) | 462 (4; 14) | 523 (4; 14) | 723 (70 %; 13) |
+| N2 1.75 Å, 12 qubit (20) | 92, 78 | 462 (4; 17) | 462 (4; 17) | 382 (4; 20) | 740 (70 %; 20) |
+| N2 2.40 Å, 12 qubit (20) | 92, 111 | 565 (8; 20) | 562 (8; 20) | 383 (4; 20) | 277 (20 %; 20) |
+| H6 1.0 Å (20) | 108, 56 | 566 (8; 16) | 2307 (32; 18) | 2015 (24; 18) | 560 (40 %; 18) |
+| H6 2.0 Å (20) | 108, 133 | 571 (8; 20) | 233 (8; 16) | 159 (4; 16) | 369 (20 %; 20) |
+| N2 1.10 Å, 16 qubit (56) | 149, 68 | 1776 (24; 19) | 478 (4; 14) | 803 (12; 16) | 1202 (70 %; 20) |
+| N2 1.75 Å, 16 qubit (56) | 149, 129 | 1740 (24; 25) | 648 (8; 18) | 384 (4; 20) | 1464 (70 %; 25) |
+| N2 2.40 Å, 16 qubit (56) | 149, 176 | 1139 (16; 27) | 562 (8; 20) | 383 (4; 20) | 1570 (70 %; 26) |
+| H8 1.0 Å (70) | 192, 85 | không | không | không | không |
+| H8 2.0 Å (70) | 192, 217 | 834 (12; 70 = toàn bộ) | 1798 (32; 46) | 1512 (24; 45) | 942 (20 %; 70 = toàn bộ) |
 
 Đối chứng orbital ở 16 qubit (`run_adaspa_no.py`). Cột 2–5: số chuỗi mà hàm sóng chính xác cần để đạt 1.6 mHa
 (chuỗi có trọng số biên lớn nhất trước) trong từng cơ sở; cột 6–7: số cổng của định thức + ADAPT trong orbital
@@ -283,6 +290,10 @@ Nhận xét:
 - Chuỗi hydro cách đều ở 1.0 Å (H6, H8) là trường hợp xấu của AdaSPA: orbital cặp định xứ không làm hàm sóng
   gọn hơn, và ADAPT từ SPA-OO cần nhiều toán tử hơn. Với 10⁵ mẫu ở H8 1.0 Å, ADAPT từ định thức đạt ngưỡng
   (1222 cổng), AdaSPA dừng ở 5.8 mHa tại k = 32.
+- sCC-ref: ở 16 qubit cần 1202–1570 cổng cho N2 (nhiều hơn AdaSPA 1.5–4 lần) và 942 cổng cho H8 2.0 Å (ít hơn
+  AdaSPA, nhưng đạt ngưỡng bằng cách lấy mẫu toàn bộ không gian). Ở 12 qubit nó rẻ nhất ở N2 2.40 Å (277) và
+  H6 1.0 Å (560). Giữ 10 % thừa số là chưa đủ ở mọi hệ (17–162 mHa). Với 10⁵ mẫu ở H8 1.0 Å, sCC-ref đạt ngưỡng
+  ở mức 40 % (1781 cổng).
 - LUCJ(CCSD) không tối ưu tham số sai 40–217 mHa ở cả mười hệ. Chưa có phép so sánh với Jastrow tối ưu tham số
   ở cùng số cổng; ở 12 qubit, Jastrow cục bộ tối ưu (62–75 tham số) trong mục "SQD ở kích thước cố định" đã
   ngang hoặc hơn AdaSPA ở vài hệ.
@@ -312,7 +323,7 @@ tử); `fci_support.txt` (check_fci_support); `fixedmlog_*.txt`, `fixed_m_sqd_*.
 `adapt`; JSON có đường sai số theo M của mọi nguồn trong hai bộ orbital); `adaspalog_*.txt`,
 `adaspa_circuits_*.json` (run_adaspa_circuits; mỗi dòng JSON có số cổng, độ phủ, sai số SQD và số gradient);
 `adaspa_large_*.json`, `adaspa_ctrl_*.json`, `adaspa_mp2no_*.json`, `adaspa_fcino_*.json` và các tệp `*_log.txt`
-cùng tên (run_adaspa_large, run_adaspa_ctrl, run_adaspa_no; mỗi dòng có `shots` = [số mẫu, số chuỗi trung
+cùng tên (run_adaspa_large, run_adaspa_ctrl, run_adaspa_no; khoá `scc` giữ số thừa số, Λ, s_ct, s*; mỗi dòng có `shots` = [số mẫu, số chuỗi trung
 bình, sai số SQD mHa], `M16`, `curve` = sai số theo số chuỗi, số cổng `all` / `ladder`, độ phủ, `pair_theta`).
 
 Ghi chú về khả năng tái lập:

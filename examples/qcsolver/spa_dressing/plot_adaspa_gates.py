@@ -1,5 +1,5 @@
 """SQD error (10^4 samples) versus the number of two-qubit gates of the sampling circuit, for HF + k ADAPT,
-AdaSPA, LUCJ(CCSD) and the control (closed-shell determinant + ADAPT in the SPA-OO orbitals);
+AdaSPA, sCC-ref, LUCJ(CCSD) and the control (closed-shell determinant + ADAPT in the SPA-OO orbitals);
 12-qubit (top) and 16-qubit (bottom) active spaces.  Open markers: the sampled strings span the full space
 (SQD is then the exact diagonalisation).
 
@@ -35,6 +35,7 @@ ROWS = [
 SER = [
     ('HF', 'HF + ADAPT', '#257de0', 'o'),
     ('SPA', 'AdaSPA', '#f47230', 's'),
+    ('sCC', 'sCC-ref (10–100% of factors)', '#00b894', 'D'),
     ('LUCJ', 'LUCJ(CCSD)', '#f2a600', '^'),
 ]
 CTRL = [('HFS', 'closed-shell determinant + ADAPT, SPA-OO orbitals', '#7a5cc7', 'v')]

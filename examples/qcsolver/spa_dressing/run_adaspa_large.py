@@ -1,7 +1,7 @@
-"""AdaSPA (SPA-OO + k ADAPT), HF + k ADAPT and LUCJ(CCSD) as SQD sample sources, 12- and 16-qubit active
-spaces.
+"""AdaSPA (SPA-OO + k ADAPT), HF + k ADAPT, sCC-ref and LUCJ(CCSD) as SQD sample sources, 12 and 16
+qubits.
 
-    python run_adaspa_large.py SYSTEM R NCAS K_HF K_SPA [nogates]     -> adaspa_large_<key>.json
+    python run_adaspa_large.py SYSTEM R NCAS K_HF K_SPA [noscc] [nogates]   -> adaspa_large_<key>.json
     e.g.  python run_adaspa_large.py N2 1.75 8 32 32      python run_adaspa_large.py H8 2.0 8 32 32
 
 K_HF, K_SPA: number of ADAPT operators from the closed-shell determinant and from the SPA-OO state. In
@@ -22,23 +22,32 @@ sampled alpha/beta strings; M16 = smallest number of strings (largest marginal w
 preset pass manager, optimisation level 3, basis of pycmf.qcsolver.lucj, 'all' = all-to-all, 'ladder' =
 coupling map of LUCJ. Option nogates skips all
 gate counts (no transpilation).
+
+sCC-ref (scaled coupled-cluster reference, method of a manuscript in preparation in the group): exp(s (T
+- T^dag))|HF> with the RCCSD amplitudes of the active Hamiltonian. Rows 'sCC s=1', 'sCC s_ct' (s_ct =
+arctan(Lambda) / Lambda, Lambda = norm of (T - T^dag)|HF>) and 'sCC s*' (energy-optimal s, an oracle) are
+exact exponentials; the circuit rows are one Trotter step at s_ct over the singlet factors c (tau -
+tau^dag) sorted by |c|, keeping the largest 10, 20, 40, 70 and 100 % of them. Option noscc skips this
+part.
 """
 
 import itertools
 import json
+import math
 import sys
 import time
 import zlib
 
 import numpy as np
-from openfermion import FermionOperator, jordan_wigner
+from openfermion import FermionOperator, get_sparse_operator, hermitian_conjugated, jordan_wigner
 from pyscf import gto, scf
 from pyscf.fci import cistring, direct_spin1, spin_op
 from qiskit import QuantumCircuit
 from qiskit.circuit.library import PauliEvolutionGate
 from qiskit.quantum_info import SparsePauliOp, Statevector
 from qiskit.transpiler import generate_preset_pass_manager
-from scipy.sparse.linalg import eigsh
+from scipy.optimize import minimize_scalar
+from scipy.sparse.linalg import eigsh, expm_multiply
 
 import ffsim
 import pycmf
@@ -52,6 +61,7 @@ K_REF = {'HF': int(sys.argv[4]), 'SPA': int(sys.argv[5])}
 OPTS = set(sys.argv[6:])
 CHECKPOINTS = (2, 4, 8, 12, 16, 24, 32)
 SHOTS, NREP = (100, 1000, 10000, 100000), 10
+FRACS = (0.1, 0.2, 0.4, 0.7, 1.0)
 t0 = time.time()
 T = lambda: time.time() - t0
 if name == 'N2':
@@ -285,6 +295,7 @@ if 'nogates' not in OPTS:
 sqd_row('LUCJ(CCSD)', 'HF', np.abs(vl) ** 2, ex)
 
 key = '%s_%.2f_%d' % (name, R, ncas)
+scc = {}
 
 
 def dump():
@@ -301,6 +312,7 @@ def dump():
             theta=theta_spa.tolist(),
             ccsd_converged=bool(conv),
             ccsd_err_mHa=1e3 * (e_hf + e_cc - e_fci),
+            scc=scc,
             shots=SHOTS,
             rows=rows,
         ),
@@ -370,6 +382,76 @@ for ref, (pool, ops0, th0) in START.items():
             flush=True,
         )
         sqd_row(name_ + ' (circuit)', ref, np.abs(x) ** 2, ex)
+        dump()
+
+# ---- sCC-ref
+if 'noscc' not in OPTS:
+    E = lambda p_, q_: (
+        FermionOperator(((2 * p_, 1), (2 * q_, 0))) + FermionOperator(((2 * p_ + 1, 1), (2 * q_ + 1, 0)))
+    )
+    nv = n - K
+    fac = [(t1[i, a], E(K + a, i)) for i in range(K) for a in range(nv)]
+    ph = [(i, a) for i in range(K) for a in range(nv)]
+    for x_, (i, a) in enumerate(ph):
+        for j, b_ in ph[x_:]:
+            fac.append((t2[i, j, a, b_] * (0.5 if (i, a) == (j, b_) else 1.0), E(K + a, i) * E(K + b_, j)))
+    fac = [(float(c), tau - hermitian_conjugated(tau)) for c, tau in fac if abs(c) > 1e-10]
+    fac.sort(key=lambda z: -abs(z[0]))
+    KM = [get_sparse_operator(g, n_qubits=N).real.tocsc() for _, g in fac]
+    Amat = sum(c * k for (c, _), k in zip(fac, KM))
+    hfq = np.zeros(2**N)
+    hfq[int(''.join('1' if q < 2 * K else '0' for q in range(N)), 2)] = 1.0
+    Lam = float(np.linalg.norm(Amat @ hfq))
+    Lam_f = math.sqrt(2 * (t1**2).sum() + np.einsum('ijab,ijab->', t2, 2 * t2 - t2.transpose(0, 1, 3, 2)))
+    assert abs(Lam - Lam_f) < 1e-6, (Lam, Lam_f)
+    s_ct = math.atan(Lam) / Lam
+    en = lambda v: e_fci + 1e-3 * info(sector(v), 'HF')['state_err_mHa']
+    s_star = float(
+        minimize_scalar(
+            lambda s: en(expm_multiply(s * Amat, hfq)),
+            bounds=(0.0, 1.5),
+            method='bounded',
+            options=dict(xatol=1e-3),
+        ).x
+    )
+    scc.update(nfac=len(fac), Lambda=Lam, s_ct=s_ct, s_star=s_star)
+    print(
+        '  sCC-ref: %d factors, Lambda %.3f, s_ct %.3f, s* %.3f  [%.0fs]'
+        % (len(fac), Lam, s_ct, s_star, T()),
+        flush=True,
+    )
+    for lab, s in (('sCC s=1', 1.0), ('sCC s_ct', s_ct), ('sCC s*', s_star)):
+        x = sector(expm_multiply(s * Amat, hfq))
+        sqd_row(lab, 'HF', np.abs(x) ** 2, dict(info(x, 'HF'), kind='sCC exact'))
+        dump()
+    for fr in FRACS:
+        nk = max(1, int(round(fr * len(fac))))
+        v = hfq.copy()
+        c = hf_circuit()
+        npaul = 0
+        for (cc_, g), k in list(zip(fac, KM))[:nk]:
+            v = expm_multiply(s_ct * cc_ * k, v)
+            gate, nt = rotation_gate(g, s_ct * cc_)
+            c.append(gate, range(N))
+            npaul += nt
+        x = sector(v)
+        xc = sector(qvec(c))
+        ex = dict(
+            info(xc, 'HF'),
+            kind='sCC',
+            frac=fr,
+            nfac=nk,
+            n_pauli=npaul,
+            all=counts(c, 'all'),
+            product_err_mHa=info(x, 'HF')['state_err_mHa'],
+        )
+        print(
+            '  sCC top %d%%: %d factors, %d Pauli rotations, 2q gates %s, '
+            'E(circuit) - E(factor product) = %.2e mHa  [%.0fs]'
+            % (round(100 * fr), nk, npaul, ex['all'], ex['state_err_mHa'] - ex['product_err_mHa'], T()),
+            flush=True,
+        )
+        sqd_row('sCC s_ct, 1 step, top %d%% (circuit)' % round(100 * fr), 'HF', np.abs(xc) ** 2, ex)
         dump()
 
 dump()
