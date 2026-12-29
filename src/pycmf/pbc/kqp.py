@@ -324,6 +324,7 @@ def self_energy(mp, nvir=2, kpts_index=None, grid=None, mo_energy=None, nocc=Non
     ints.single_precision = getattr(mp, 'single_precision', False)
     ints.ao_single = getattr(mp, 'ao_single', False)
     ints.ao_min_frac = getattr(mp, 'ao_min_frac', .5)
+    ints.ao_time_reversal = getattr(mp, 'ao_time_reversal', False)
     ints.update(mo_coeff, occ, vir)
     if threads is None:
         threads = getattr(mp, 'threads', 1)

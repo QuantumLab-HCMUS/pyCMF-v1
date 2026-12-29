@@ -95,3 +95,29 @@ def test_minao_start():
     b = _run(mf, ao_cache=cache)
     assert b[0]._sym.nibz < 8                  # the start keeps the k-point symmetry
     _close(a, b, 1e-8, 1e-6)
+
+
+def test_time_reversal(monkeypatch):
+    # a 3^3 mesh: 13 couples (k, -k) besides Gamma (a 2^2^2 mesh has only k = -k)
+    mf = krhf(diamond(), [3, 3, 3])
+    ref = _run(mf)
+    seen = {'rt': [], 'rows': set(), 'pairs': None}
+    setup, store = kintegrals.KDFInts._rows_tr_setup, kintegrals.KDFInts._store
+
+    def setup_(self):
+        r = setup(self)
+        seen['rt'].append(r is not None)
+        seen['pairs'] = len(self._canonical_pairs())
+        return r
+
+    def store_(self, k, out):
+        if self.rows_time_reversal:         # (not the integrals of the self-energy)
+            seen['rows'].add(k)
+        return store(self, k, out)
+    monkeypatch.setattr(kintegrals.KDFInts, '_rows_tr_setup', setup_)
+    monkeypatch.setattr(kintegrals.KDFInts, '_store', store_)
+    tr = _run(mf, ao_time_reversal=True, rows_time_reversal=True, ao_cache={})
+    assert seen['rt'] and all(seen['rt'])
+    assert len(seen['rows']) == 14
+    assert seen['pairs'] < 27 * 28 // 2 * .6
+    _close(ref, tr, 1e-9, 1e-8)

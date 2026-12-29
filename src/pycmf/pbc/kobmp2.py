@@ -113,6 +113,11 @@ class KOBMP2(lib.StreamObject):
     #: smallest fraction of the AO tensors that must fit for the AO cache to be used
     #: (see KDFInts.ao_min_frac; 0 = partial cache)
     ao_min_frac = .5
+    #: read and cache one AO tensor of each couple related by time reversal
+    #: (see KDFInts.ao_time_reversal)
+    ao_time_reversal = False
+    #: store the (ov) rows of one k-point of each couple (k, -k) (see KDFInts.rows_time_reversal)
+    rows_time_reversal = False
     #: single-precision arithmetic of the per-cycle integrals (KDFInts.compute32) and of the
     #: batched quadruples (kbch.COMPUTE32), in the cycles whose previous cycle has
     #: |f_ov| >= compute32_switch; the later cycles are in double precision, so that the
@@ -168,7 +173,7 @@ class KOBMP2(lib.StreamObject):
              'kpt_symmetry', 'cell', 'mol', 'kpts', 'nkpts', 'max_memory', 'frozen',
              'with_df', 'mo_energy', 'mo_coeff', 'mo_occ', 'converged', 'e_tot',
              'e_corr', 'e_ref', 'e_hf', 'fock_hf', 'ip', 'ea', 'single_precision', 'ao_single',
-             'ao_min_frac', 'compute32', 'compute32_switch',
+             'ao_min_frac', 'ao_time_reversal', 'rows_time_reversal', 'compute32', 'compute32_switch',
              'direct_exchange', 'little_group', 'vir_window', 'occ_window', 'window_env', 'threads',
              'fock_shift', 'diis_start_grad', 'ao_cache', 'laplace', 'laplace_tol',
              'laplace_nquad', 'ring'}
@@ -264,7 +269,15 @@ class KOBMP2(lib.StreamObject):
 
     def _hcore(self):
         if 'h1e' not in self._cache:
-            self._cache['h1e'] = numpy.asarray(mpi.root_call(self._scf.get_hcore))
+            # minao_start leaves the core Hamiltonian in the shared AO cache: PySCF's
+            # pseudopotential part has a buffer of up to ~1.6 GB, better not repeated once
+            # the cache is full
+            h = None
+            if isinstance(self.ao_cache, dict) and self.ao_cache.get('h1e_key') == _hcore_key(self._scf):
+                h = self.ao_cache.get('h1e')
+            if h is None:
+                h = numpy.asarray(mpi.root_call(self._scf.get_hcore))
+            self._cache['h1e'] = h
         return self._cache['h1e']
 
     def _kconserv(self):
@@ -456,6 +469,8 @@ class KOBMP2(lib.StreamObject):
         ints.single_precision = self.single_precision
         ints.ao_single = self.ao_single
         ints.ao_min_frac = self.ao_min_frac
+        ints.ao_time_reversal = self.ao_time_reversal
+        ints.rows_time_reversal = self.rows_time_reversal
         # single precision only while the orbitals are far from convergence: the last
         # cycles (|f_ov| of the previous cycle below compute32_switch) are in double
         # precision, so that the converged result is that of double precision
@@ -741,7 +756,13 @@ def remove_linear_dependency_(mf, threshold=1e-4):
     return mf
 
 
-def minao_start(mf, ao_cache=None, max_memory=None, threads=1, single=True):
+def _hcore_key(mf):
+    cell = mf.cell
+    return (str(cell.atom), str(numpy.asarray(cell.lattice_vectors()).round(10).tolist()), str(cell.basis),
+            str(cell.pseudo), cell.nao, numpy.asarray(mf.kpts).round(10).tobytes())
+
+
+def minao_start(mf, ao_cache=None, max_memory=None, threads=1, single=True, time_reversal=False):
     '''Starting orbitals of k-point OBMP2 without a KRHF calculation: the Fock matrix of
     PySCF's 'minao' guess density (what ``mf.max_cycle = 0`` diagonalizes), with the
     exchange from one pass of :class:`kintegrals.KDFInts` over the three-index integrals
@@ -765,7 +786,13 @@ def minao_start(mf, ao_cache=None, max_memory=None, threads=1, single=True):
                               ao_cache=ao_cache)
     ints.ao_single = ints.compute32 = bool(single)
     ints.ao_min_frac = 0.
+    ints.ao_time_reversal = bool(time_reversal)
     ints.threads = threads
+    # before the AO cache fills (the pseudopotential part of PySCF has a large buffer)
+    h1e = numpy.asarray(mf.get_hcore())
+    if ao_cache is not None:
+        ao_cache['h1e'] = h1e
+        ao_cache['h1e_key'] = _hcore_key(mf)
     s1e = numpy.asarray(mf.get_ovlp())
     dm = numpy.asarray(mf.get_init_guess(cell, 'minao'))
     # dm = 2 C C^H with C the natural orbitals scaled by sqrt(n/2)
@@ -783,7 +810,7 @@ def minao_start(mf, ao_cache=None, max_memory=None, threads=1, single=True):
     ints.update(cs, none, none, len(kpts), nocc)
     vk = ints.build_rows(with_k=True)
     vj = numpy.asarray(mf.get_j(cell, dm, hermi=1))
-    fock = mf.get_hcore() + vj - .5 * vk
+    fock = h1e + vj - .5 * vk
     fock = .5 * (fock + fock.conj().transpose(0, 2, 1))
     sym = KSymmetry(cell, kpts)
     e_ibz, c_ibz = mf.eig(fock[sym.ibz2bz], s1e[sym.ibz2bz])

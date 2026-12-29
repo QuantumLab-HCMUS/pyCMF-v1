@@ -124,6 +124,21 @@ class KDFInts:
         #: precision arithmetic (complex64 AO blocks and coefficients; vk accumulated in
         #: double precision).  An approximation: check against False.
         self.compute32 = False
+        #: time reversal of the AO tensors, L^Q_{mu nu}(-k1, -k2) = conj(L^Q_{mu nu}(k1, k2))
+        #: (real AO and auxiliary functions): only one pair of each such couple is read and
+        #: cached (about half of the reads and of the cache; the other is its complex
+        #: conjugate, exact up to the accuracy of the density fitting, ~1e-10)
+        self.ao_time_reversal = False
+        #: time reversal of the (ov) rows: only the rows of one k-point of each couple
+        #: (k, -k) are stored; those of the other are obtained from them,
+        #: L_ia(k, k') = [U_o(k)^H conj(L(-k, -k')) U_v(k')]_ia with the unitary matrices
+        #: U(k) = C(-k)^T S(k) C(k) between the orbitals of k and the conjugate orbitals of -k
+        #: (block diagonal within degenerate sets).  Needs orbitals with the symmetry of the
+        #: mesh (checked: otherwise all rows are stored).  About half of the memory of the
+        #: rows, and half of their construction.
+        self.rows_time_reversal = False
+        self._rt = None
+        self._minus = None
         self.t_ao = 0.
         self.t_mo = 0.
         # the AO cache may be filled from the threads of kbch
@@ -153,8 +168,11 @@ class KDFInts:
         self._nocc = None if nocc is None else [int(n) for n in nocc]
         self._rows = {}
         self._h5 = None
+        self._rt = self._rows_tr_setup() if self.rows_time_reversal else None
         if nrows is None:
             nrows = self.nkpts
+        if self._rt is not None:
+            nrows = min(nrows, int(sum(self._rt['canon'])))
         nov = max(len(o) for o in occ) * max(len(v) for v in vir)
         naux = self.with_df.get_naoaux()
         need = nrows * self.nkpts * naux * nov * (8e-6 if self.single_precision else 16e-6)
@@ -165,9 +183,12 @@ class KDFInts:
         self._ao_limit = self.max_memory * .8 - need if self._incore else self.max_memory * .3
         nao = self.mo_coeff[0].shape[0]
         npair = self.nkpts * (self.nkpts + 1) // 2
+        if self.ao_time_reversal:
+            npair = len(self._canonical_pairs())
         ao_mb = npair * naux * nao**2 * (8e-6 if self.ao_single else 16e-6)
         if self._ao_limit < self.ao_min_frac * ao_mb and not self._ao:
             self._ao_limit = 0.
+        self._trim_cache()
         logger.debug(self, 'three-index (ov) integrals: %.0f MB for %d rows, %s',
                      need, nrows, 'in memory' if self._incore else 'in a temporary file')
         if not self._incore:
@@ -177,6 +198,38 @@ class KDFInts:
             logger.debug(self, 'three-index (ov) integrals of %d rows taken from the previous orbital sets',
                          len(kept))
         return self
+
+    def _rows_tr_setup(self):
+        '''U matrices of :attr:`rows_time_reversal` (None if the mesh has no -k for some k
+        or the orbitals of k and -k do not span conjugate spaces).'''
+        m = self._minus_k()
+        if any(x is None for x in m):
+            return None
+        if getattr(self, '_s1e', None) is None:
+            cell = self.with_df.cell
+            self._s1e = [numpy.asarray(s) for s in cell.pbc_intor('int1e_ovlp', hermi=1, kpts=self.kpts)]
+        uo, uv = [], []
+        for k in range(self.nkpts):
+            for c, u in ((self._co, uo), (self._cv, uv)):
+                if c[k].shape[1] != c[m[k]].shape[1]:
+                    logger.debug(self, 'rows_time_reversal off: different numbers of orbitals at k and -k')
+                    return None
+                x = c[m[k]].T.dot(self._s1e[k]).dot(c[k])
+                # (~1e-7 for the highest virtuals of a nearly linearly dependent basis)
+                if x.size and abs(x.conj().T.dot(x) - numpy.eye(x.shape[1])).max() > 1e-5:
+                    logger.debug(self, 'rows_time_reversal off: the orbitals of k-point %d and of -k '
+                                 'do not span conjugate spaces (%.2e, %s)', k,
+                                 abs(x.conj().T.dot(x) - numpy.eye(x.shape[1])).max(), 'occ' if c is self._co else 'vir')
+                    return None
+                u.append(x)
+        canon = [k <= m[k] for k in range(self.nkpts)]
+        return {'uo_h': [numpy.ascontiguousarray(u.conj().T) for u in uo], 'uv': uv, 'canon': canon}
+
+    def _tr_block(self, x, k1, k2):
+        '''L(k1, k2) from x = L(-k1, -k2) (complex128 (naux, o, v)).'''
+        rt = self._rt
+        y = numpy.matmul(rt['uo_h'][k1], x.conj())
+        return numpy.matmul(y, rt['uv'][k2])
 
     def _subset_rows(self, mo_coeff, occ, vir):
         '''Rows in memory of the new orbital sets cut from those of the previous call to
@@ -202,9 +255,56 @@ class KDFInts:
         return {k: [numpy.ascontiguousarray(x[:, po[k]][:, :, pv[ka]]) for ka, x in enumerate(row)]
                 for k, row in rows.items()}
 
+    def _trim_cache(self):
+        '''A cache shared with another object (ao_cache) may hold more than the limit of this
+        one: drop the blocks added last until it fits (they are read again when needed).'''
+        with self._lock:
+            self._ao_mb = sum(x.nbytes for x in self._ao.values()) * 1e-6
+            while self._ao and self._ao_mb > self._ao_limit:
+                x = self._ao.pop(next(reversed(self._ao)))
+                self._ao_mb -= x.nbytes * 1e-6
+
+    def _minus_k(self):
+        '''Index of -k in the mesh (None for a k-point whose partner is absent).'''
+        if self._minus is None:
+            b = self.with_df.cell.reciprocal_vectors()
+            f = self.kpts.dot(numpy.linalg.inv(b))
+            d = f[:, None, :] + f[None, :, :]
+            d = numpy.abs(d - numpy.round(d)).sum(axis=2)
+            self._minus = [int(numpy.argmin(r)) if r.min() < 1e-6 else None for r in d]
+        return self._minus
+
+    def _canonical(self, k1, k2):
+        '''(a, b, op): L(k1, k2) = op(L(a, b)) with a <= b the pair that is read and cached;
+        op 'n' (none), 'h' (conjugate transpose of mu nu), 'c' (conjugate), 't' (transpose).'''
+        cands = [(k1, k2, 'n'), (k2, k1, 'h')]
+        if self.ao_time_reversal:
+            m = self._minus_k()
+            if m[k1] is not None and m[k2] is not None:
+                cands += [(m[k1], m[k2], 'c'), (m[k2], m[k1], 't')]
+        # first by the pair, then without an operation if possible (a k-point equal to its -k)
+        return min((c for c in cands if c[0] <= c[1]), key=lambda c: (c[0], c[1], 'nhct'.index(c[2])))
+
+    def _canonical_pairs(self):
+        nk = self.nkpts
+        return {self._canonical(k1, k2)[:2] for k1 in range(nk) for k2 in range(k1, nk)}
+
     def _ao_pair(self, k1, k2, keep32=False):
         '''L^Q_{mu nu}(k1, k2) as a complex (naux, nao, nao) array (not to be modified);
         with keep32 a block cached in single precision is returned as it is.'''
+        if self.ao_time_reversal:
+            a, b, op = self._canonical(k1, k2)
+            x = self._ao_read(a, b, keep32)
+            if op == 'n':
+                return x
+            out = numpy.empty_like(x)
+            if op == 'h':
+                numpy.conjugate(x.transpose(0, 2, 1), out=out)
+            elif op == 'c':
+                numpy.conjugate(x, out=out)
+            else:
+                out[:] = x.transpose(0, 2, 1)
+            return out
         if k1 <= k2:
             return self._ao_read(k1, k2, keep32)
         x = self._ao_read(k2, k1, keep32)
@@ -231,7 +331,7 @@ class KDFInts:
         keep = out
         if self.ao_single:
             keep = out.astype(numpy.complex64)
-            out = keep.astype(numpy.complex128)
+            out = keep if keep32 else keep.astype(numpy.complex128)
         self.t_ao += logger.perf_counter() - t0
         with self._lock:
             if (k1, k2) not in self._ao and self._ao_mb + keep.nbytes * 1e-6 < self._ao_limit:
@@ -333,6 +433,11 @@ class KDFInts:
 
     def row(self, k):
         '''List over k' of L^Q_ia(k, k') with shape (naux, nocc_k, nvir_k').'''
+        rt = self._rt
+        if rt is not None and not rt['canon'][k]:
+            m = self._minus
+            base = self.row(m[k])
+            return [self._tr_block(base[m[kk]], k, kk) for kk in range(self.nkpts)]
         if k in self._rows:
             if self.single_precision:
                 return [x.astype(numpy.complex128) for x in self._rows[k]]
@@ -378,8 +483,10 @@ class KDFInts:
             cv = [numpy.ascontiguousarray(c, dtype=c64) for c in cv]
             if with_k:
                 c_occ = [c.astype(c64) for c in c_occ]
+        rt = self._rt
         def one(k):
             done = k in self._rows or (self._h5 is not None and str(k) in self._h5)
+            done = done or (rt is not None and not rt['canon'][k])   # obtained from the row of -k
             if done and not with_k:
                 return
             out = []
@@ -427,6 +534,10 @@ class KDFInts:
 
     def ov(self, k1, k2):
         '''L^Q_ia(k1, k2) for one pair of k-points.'''
+        rt = self._rt
+        if rt is not None and not rt['canon'][k1]:
+            m = self._minus
+            return self._tr_block(self.ov(m[k1], m[k2]), k1, k2)
         if k1 in self._rows:
             return self._rows[k1][k2].astype(numpy.complex128, copy=False)
         if self._h5 is not None and str(k1) in self._h5:
