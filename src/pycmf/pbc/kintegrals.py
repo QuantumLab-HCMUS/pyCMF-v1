@@ -127,7 +127,9 @@ class KDFInts:
         #: time reversal of the AO tensors, L^Q_{mu nu}(-k1, -k2) = conj(L^Q_{mu nu}(k1, k2))
         #: (real AO and auxiliary functions): only one pair of each such couple is read and
         #: cached (about half of the reads and of the cache; the other is its complex
-        #: conjugate, exact up to the accuracy of the density fitting, ~1e-10)
+        #: conjugate, exact up to the accuracy of the density fitting, ~1e-10).
+        #: Not for Hamiltonians without time-reversal symmetry or complex basis functions
+        #: (spin-orbit coupling, magnetic fields, complex AO or auxiliary functions).
         self.ao_time_reversal = False
         #: time reversal of the (ov) rows: only the rows of one k-point of each couple
         #: (k, -k) are stored; those of the other are obtained from them,
@@ -135,7 +137,8 @@ class KDFInts:
         #: U(k) = C(-k)^T S(k) C(k) between the orbitals of k and the conjugate orbitals of -k
         #: (block diagonal within degenerate sets).  Needs orbitals with the symmetry of the
         #: mesh (checked: otherwise all rows are stored).  About half of the memory of the
-        #: rows, and half of their construction.
+        #: rows, and half of their construction.  Same restriction as ao_time_reversal
+        #: (no spin-orbit coupling, magnetic field or complex basis functions).
         self.rows_time_reversal = False
         self._rt = None
         self._minus = None
@@ -217,9 +220,10 @@ class KDFInts:
                 x = c[m[k]].T.dot(self._s1e[k]).dot(c[k])
                 # (~1e-7 for the highest virtuals of a nearly linearly dependent basis)
                 if x.size and abs(x.conj().T.dot(x) - numpy.eye(x.shape[1])).max() > 1e-5:
+                    err = abs(x.conj().T.dot(x) - numpy.eye(x.shape[1])).max()
                     logger.debug(self, 'rows_time_reversal off: the orbitals of k-point %d and of -k '
-                                 'do not span conjugate spaces (%.2e, %s)', k,
-                                 abs(x.conj().T.dot(x) - numpy.eye(x.shape[1])).max(), 'occ' if c is self._co else 'vir')
+                                 'do not span conjugate spaces (%.2e, %s)', k, err,
+                                 'occ' if c is self._co else 'vir')
                     return None
                 u.append(x)
         canon = [k <= m[k] for k in range(self.nkpts)]
