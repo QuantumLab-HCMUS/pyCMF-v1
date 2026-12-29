@@ -108,6 +108,8 @@ class KOBMP2(lib.StreamObject):
     kpt_symmetry = True
     #: store the three-index (ov) tensors in single precision
     single_precision = False
+    #: keep the AO three-index tensors of the cache in single precision (see KDFInts.ao_single)
+    ao_single = False
     #: take the exchange matrices of the Hartree-Fock part from the pass over the
     #: three-index integrals that builds the amplitudes (plain KRHF with GDF, no MPI)
     direct_exchange = True
@@ -154,7 +156,7 @@ class KOBMP2(lib.StreamObject):
              'level_shift', 'kappa', 'occupation', 'diis', 'diis_space', 'diis_start_cycle',
              'kpt_symmetry', 'cell', 'mol', 'kpts', 'nkpts', 'max_memory', 'frozen',
              'with_df', 'mo_energy', 'mo_coeff', 'mo_occ', 'converged', 'e_tot',
-             'e_corr', 'e_ref', 'e_hf', 'fock_hf', 'ip', 'ea', 'single_precision',
+             'e_corr', 'e_ref', 'e_hf', 'fock_hf', 'ip', 'ea', 'single_precision', 'ao_single',
              'direct_exchange', 'little_group', 'vir_window', 'occ_window', 'window_env', 'threads',
              'fock_shift', 'diis_start_grad', 'ao_cache', 'laplace', 'laplace_tol',
              'laplace_nquad', 'ring'}
@@ -440,6 +442,7 @@ class KOBMP2(lib.StreamObject):
                                             self.verbose, self.stdout, ao_cache=self.ao_cache)
         ints = self._ints
         ints.single_precision = self.single_precision
+        ints.ao_single = self.ao_single
         ints.threads = self.threads
         nrows = len(set(mpi.split(range(nk))) | set(int(k) for k in sym.ibz2bz))
         # frozen environment of the virtual window: first cycle in the full

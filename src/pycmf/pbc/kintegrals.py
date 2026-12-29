@@ -111,6 +111,10 @@ class KDFInts:
         #: one open (and one prefetch thread) per block in sr_loop; same data and unpacking
         self.fast_read = True
         self._reader = None
+        #: keep the AO tensors of the cache in single precision (half the memory, so that the
+        #: cache holds twice as many blocks; every block is rounded to single precision on
+        #: reading, whether it is cached or not, so the results do not depend on the cache)
+        self.ao_single = False
         self.t_ao = 0.
         self.t_mo = 0.
         # the AO cache may be filled from the threads of kbch
@@ -152,7 +156,7 @@ class KDFInts:
         self._ao_limit = self.max_memory * .8 - need if self._incore else self.max_memory * .3
         nao = self.mo_coeff[0].shape[0]
         npair = self.nkpts * (self.nkpts + 1) // 2
-        if self._ao_limit < .5 * npair * naux * nao**2 * 16e-6 and not self._ao:
+        if self._ao_limit < .5 * npair * naux * nao**2 * (8e-6 if self.ao_single else 16e-6) and not self._ao:
             self._ao_limit = 0.
         logger.debug(self, 'three-index (ov) integrals: %.0f MB for %d rows, %s',
                      need, nrows, 'in memory' if self._incore else 'in a temporary file')
@@ -200,7 +204,7 @@ class KDFInts:
     def _ao_read(self, k1, k2):
         x = self._ao.get((k1, k2))
         if x is not None:
-            return x
+            return x.astype(numpy.complex128) if x.dtype == numpy.complex64 else x
         t0 = logger.perf_counter()
         nao = self.mo_coeff[0].shape[0]
         kpair = self.kpts[[k1, k2]]
@@ -213,11 +217,15 @@ class KDFInts:
                 out.append(lr + 1j * li)
             out = out[0] if len(out) == 1 else numpy.vstack(out)
         out = out.reshape(-1, nao, nao)
+        keep = out
+        if self.ao_single:
+            keep = out.astype(numpy.complex64)
+            out = keep.astype(numpy.complex128)
         self.t_ao += logger.perf_counter() - t0
         with self._lock:
-            if (k1, k2) not in self._ao and self._ao_mb + out.nbytes * 1e-6 < self._ao_limit:
-                self._ao[k1, k2] = out
-                self._ao_mb += out.nbytes * 1e-6
+            if (k1, k2) not in self._ao and self._ao_mb + keep.nbytes * 1e-6 < self._ao_limit:
+                self._ao[k1, k2] = keep
+                self._ao_mb += keep.nbytes * 1e-6
         return out
 
     def _read_pair(self, kpair):

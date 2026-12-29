@@ -322,6 +322,7 @@ def self_energy(mp, nvir=2, kpts_index=None, grid=None, mo_energy=None, nocc=Non
     ints = kintegrals.KDFInts(mp.with_df, mp.kpts, mp.max_memory, mp.verbose, mp.stdout,
                               ao_cache=getattr(mp, 'ao_cache', None))
     ints.single_precision = getattr(mp, 'single_precision', False)
+    ints.ao_single = getattr(mp, 'ao_single', False)
     ints.update(mo_coeff, occ, vir)
     if threads is None:
         threads = getattr(mp, 'threads', 1)
