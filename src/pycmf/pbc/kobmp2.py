@@ -116,7 +116,9 @@ class KOBMP2(lib.StreamObject):
     #: single-precision arithmetic of the per-cycle integrals (KDFInts.compute32) and of the
     #: batched quadruples (kbch.COMPUTE32), in the cycles whose previous cycle has
     #: |f_ov| >= compute32_switch; the later cycles are in double precision, so that the
-    #: converged result is the double-precision one
+    #: converged result is the double-precision one.  The quadruples read the module-level
+    #: kbch.COMPUTE32, set by every build: objects that build at the same time in one
+    #: process must have the same compute32 settings (see kbch.COMPUTE32)
     compute32 = False
     compute32_switch = 1e-3   # default conv_tol_grad of conv_tol 1e-6
     #: take the exchange matrices of the Hartree-Fock part from the pass over the
@@ -747,6 +749,8 @@ def minao_start(mf, ao_cache=None, max_memory=None, threads=1, single=True):
     ``ao_cache``) the AO tensors read here serve the first KOBMP2 cycle.  The orbitals are
     obtained at the irreducible k-points and expanded, so that they have the symmetry of the
     mesh exactly.  Sets mf.mo_energy, mo_coeff, mo_occ (mf.e_tot = nan, mf.converged = False).
+    No Hartree-Fock result: a KOBMP2 started from it has e_corr = nan (e_tot - mf.e_tot), and
+    HF energies or band gaps must come from a converged KRHF.
 
     KOBMP2 optimizes the orbitals, so its converged result does not depend on the start
     (up to the convergence thresholds).  Gaussian density fitting, exxdiv=None only.

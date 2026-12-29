@@ -300,6 +300,10 @@ def _triple_batch(sums, i_ibz, items, coef, nq, second, foo_i, foo_j, row_i, row
 
 #: arithmetic of the batched quadruples in single precision (complex64; the sums are
 #: accumulated in double precision).  An approximation: check against False.
+#: A module-level switch: KOBMP2.build sets it for its own cycle (KOBMP2.compute32), so two
+#: KOBMP2 objects that build at the same time in one process (threads, or an object that
+#: drives another inside its cycle) overwrite each other's setting.  Run such objects one
+#: after the other, or with the same compute32 settings.
 COMPUTE32 = False
 BATCH_MB = 1000.   # temporary memory of one batch (about 7 arrays of B * n_ia * n_jb complex128)
 
