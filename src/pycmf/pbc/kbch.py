@@ -240,8 +240,12 @@ def _triple_batch(sums, i_ibz, items, coef, nq, second, foo_i, foo_j, row_i, row
     w = numpy.array([it[2] for it in items])
     jw = numpy.array([it[3] for it in items])
     B = len(items)
-    la = numpy.stack([row_i[ka] for ka in kas])            # (B, naux, o_i, v_a)
-    lb = numpy.stack([row_j[kb] for kb in kbs])            # (B, naux, o_j, v_b)
+    cdt = numpy.complex64 if COMPUTE32 else numpy.complex128
+    rdt = numpy.float32 if COMPUTE32 else numpy.float64
+    la = numpy.stack([row_i[ka] for ka in kas]).astype(cdt, copy=False)   # (B, naux, o_i, v_a)
+    lb = numpy.stack([row_j[kb] for kb in kbs]).astype(cdt, copy=False)   # (B, naux, o_j, v_b)
+    if COMPUTE32:
+        foo_i, foo_j, f_ov_i = foo_i.astype(cdt), foo_j.astype(cdt), f_ov_i.astype(cdt)
     _, naux, no_i, nv_a = la.shape
     no_j, nv_b = lb.shape[2:]
     n_ia, n_jb = no_i * nv_a, no_j * nv_b
@@ -249,7 +253,8 @@ def _triple_batch(sums, i_ibz, items, coef, nq, second, foo_i, foo_j, row_i, row
     g = g.reshape(B, no_i, nv_a, no_j, nv_b)
     e = numpy.stack([_denominator(e_o_i[:, None] - e_v[ka], e_o_j[:, None] - e_v[kb], shift, kappa)
                      for ka, kb in zip(kas, kbs)])
-    t = g / e
+    numpy.reciprocal(e, out=e)
+    t = g * e.astype(rdt, copy=False)
     numpy.conj(t, out=t)
     tb1 = t * a1 if a1 != 1 else t
     sums.c0[0] -= 4 * numpy.dot(w, numpy.einsum('bx,bx->b', tb1.reshape(B, -1), g.reshape(B, -1)).real)
@@ -258,7 +263,7 @@ def _triple_batch(sums, i_ibz, items, coef, nq, second, foo_i, foo_j, row_i, row
         if kb in nq:
             nq[kb] += m[x]
         else:
-            nq[kb] = m[x].copy()
+            nq[kb] = m[x].astype(numpy.complex128)
     for x, ka in enumerate(kas):
         if ka == ki:
             y = numpy.dot(f_ov_i.ravel(), tb1[x].reshape(n_ia, n_jb))
@@ -266,8 +271,8 @@ def _triple_batch(sums, i_ibz, items, coef, nq, second, foo_i, foo_j, row_i, row
     if not second:
         return
     tbc = tb1.conj() if (a1, b1) == (a2, b2) else a2 * t.conj()
-    fvv_a = numpy.stack([f_vv[ka] for ka in kas])
-    fvv_b = numpy.stack([f_vv[kb] for kb in kbs])
+    fvv_a = numpy.stack([f_vv[ka] for ka in kas]).astype(cdt, copy=False)
+    fvv_b = numpy.stack([f_vv[kb] for kb in kbs]).astype(cdt, copy=False)
     y2 = numpy.matmul(fvv_a.transpose(0, 2, 1), tbc.transpose(0, 2, 1, 3, 4).reshape(B, nv_a, no_i * n_jb))
     y2 = y2.reshape(B, nv_a, no_i, no_j, nv_b).transpose(0, 2, 1, 3, 4)
     y3 = numpy.matmul(foo_i, tbc.reshape(B, no_i, nv_a * n_jb)).reshape(g.shape)
@@ -293,6 +298,9 @@ def _triple_batch(sums, i_ibz, items, coef, nq, second, foo_i, foo_j, row_i, row
         sums.y5[kb] += w[x] * y5[x]
 
 
+#: arithmetic of the batched quadruples in single precision (complex64; the sums are
+#: accumulated in double precision).  An approximation: check against False.
+COMPUTE32 = False
 BATCH_MB = 1000.   # temporary memory of one batch (about 7 arrays of B * n_ia * n_jb complex128)
 
 

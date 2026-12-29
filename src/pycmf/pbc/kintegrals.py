@@ -115,6 +115,15 @@ class KDFInts:
         #: cache holds twice as many blocks; every block is rounded to single precision on
         #: reading, whether it is cached or not, so the results do not depend on the cache)
         self.ao_single = False
+        #: the AO cache is used only if at least this fraction of the AO tensors fits
+        #: (0.5: all-or-nothing as before; 0: partial cache, filled in reading order;
+        #: every AO block is read once per cycle, so the time saved is proportional to
+        #: the cached fraction)
+        self.ao_min_frac = .5
+        #: build_rows (the (ov) rows and the exchange matrices of every cycle) in single
+        #: precision arithmetic (complex64 AO blocks and coefficients; vk accumulated in
+        #: double precision).  An approximation: check against False.
+        self.compute32 = False
         self.t_ao = 0.
         self.t_mo = 0.
         # the AO cache may be filled from the threads of kbch
@@ -156,7 +165,8 @@ class KDFInts:
         self._ao_limit = self.max_memory * .8 - need if self._incore else self.max_memory * .3
         nao = self.mo_coeff[0].shape[0]
         npair = self.nkpts * (self.nkpts + 1) // 2
-        if self._ao_limit < .5 * npair * naux * nao**2 * (8e-6 if self.ao_single else 16e-6) and not self._ao:
+        ao_mb = npair * naux * nao**2 * (8e-6 if self.ao_single else 16e-6)
+        if self._ao_limit < self.ao_min_frac * ao_mb and not self._ao:
             self._ao_limit = 0.
         logger.debug(self, 'three-index (ov) integrals: %.0f MB for %d rows, %s',
                      need, nrows, 'in memory' if self._incore else 'in a temporary file')
@@ -192,19 +202,20 @@ class KDFInts:
         return {k: [numpy.ascontiguousarray(x[:, po[k]][:, :, pv[ka]]) for ka, x in enumerate(row)]
                 for k, row in rows.items()}
 
-    def _ao_pair(self, k1, k2):
-        '''L^Q_{mu nu}(k1, k2) as a complex (naux, nao, nao) array (not to be modified).'''
+    def _ao_pair(self, k1, k2, keep32=False):
+        '''L^Q_{mu nu}(k1, k2) as a complex (naux, nao, nao) array (not to be modified);
+        with keep32 a block cached in single precision is returned as it is.'''
         if k1 <= k2:
-            return self._ao_read(k1, k2)
-        x = self._ao_read(k2, k1)
+            return self._ao_read(k1, k2, keep32)
+        x = self._ao_read(k2, k1, keep32)
         out = numpy.empty_like(x)
         numpy.conjugate(x.transpose(0, 2, 1), out=out)
         return out
 
-    def _ao_read(self, k1, k2):
+    def _ao_read(self, k1, k2, keep32=False):
         x = self._ao.get((k1, k2))
         if x is not None:
-            return x.astype(numpy.complex128) if x.dtype == numpy.complex64 else x
+            return x.astype(numpy.complex128) if x.dtype == numpy.complex64 and not keep32 else x
         t0 = logger.perf_counter()
         nao = self.mo_coeff[0].shape[0]
         kpair = self.kpts[[k1, k2]]
@@ -360,18 +371,27 @@ class KDFInts:
             nao = self.mo_coeff[0].shape[0]
             vk = numpy.zeros((nk, nao, nao), dtype=numpy.complex128)
             c_occ = [numpy.ascontiguousarray(c[:, :n]) for c, n in zip(self.mo_coeff, self._nocc)]
+        co, cv = self._co, self._cv
+        if self.compute32:
+            c64 = numpy.complex64
+            co = [numpy.ascontiguousarray(c, dtype=c64) for c in co]
+            cv = [numpy.ascontiguousarray(c, dtype=c64) for c in cv]
+            if with_k:
+                c_occ = [c.astype(c64) for c in c_occ]
         def one(k):
             done = k in self._rows or (self._h5 is not None and str(k) in self._h5)
             if done and not with_k:
                 return
             out = []
             for ka in range(nk):
-                lpq = self._ao_pair(k, ka)
+                lpq = self._ao_pair(k, ka, keep32=self.compute32)
                 t0 = logger.perf_counter()
+                if self.compute32:
+                    lpq = lpq.astype(numpy.complex64, copy=False)
                 k_cols = with_k and c_occ[ka].shape[1] > 0
                 if not done:
                     # occupied side first (see _sandwich)
-                    out.append(self._sandwich(lpq, self._co[k], self._cv[ka]))
+                    out.append(self._sandwich(lpq, co[k], cv[ka]))
                 if k_cols:
                     half = self._half(lpq, ka, c_occ[ka])
                     naux, nao, nocc = half.shape

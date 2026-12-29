@@ -110,6 +110,12 @@ class KOBMP2(lib.StreamObject):
     single_precision = False
     #: keep the AO three-index tensors of the cache in single precision (see KDFInts.ao_single)
     ao_single = False
+    #: smallest fraction of the AO tensors that must fit for the AO cache to be used
+    #: (see KDFInts.ao_min_frac; 0 = partial cache)
+    ao_min_frac = .5
+    #: single-precision arithmetic of the per-cycle integrals (KDFInts.compute32) and of the
+    #: batched quadruples (kbch.COMPUTE32 is set from it in kernel); an approximation
+    compute32 = False
     #: take the exchange matrices of the Hartree-Fock part from the pass over the
     #: three-index integrals that builds the amplitudes (plain KRHF with GDF, no MPI)
     direct_exchange = True
@@ -157,6 +163,7 @@ class KOBMP2(lib.StreamObject):
              'kpt_symmetry', 'cell', 'mol', 'kpts', 'nkpts', 'max_memory', 'frozen',
              'with_df', 'mo_energy', 'mo_coeff', 'mo_occ', 'converged', 'e_tot',
              'e_corr', 'e_ref', 'e_hf', 'fock_hf', 'ip', 'ea', 'single_precision', 'ao_single',
+             'ao_min_frac', 'compute32',
              'direct_exchange', 'little_group', 'vir_window', 'occ_window', 'window_env', 'threads',
              'fock_shift', 'diis_start_grad', 'ao_cache', 'laplace', 'laplace_tol',
              'laplace_nquad', 'ring'}
@@ -443,6 +450,8 @@ class KOBMP2(lib.StreamObject):
         ints = self._ints
         ints.single_precision = self.single_precision
         ints.ao_single = self.ao_single
+        ints.ao_min_frac = self.ao_min_frac
+        ints.compute32 = self.compute32
         ints.threads = self.threads
         nrows = len(set(mpi.split(range(nk))) | set(int(k) for k in sym.ibz2bz))
         # frozen environment of the virtual window: first cycle in the full
@@ -535,6 +544,7 @@ class KOBMP2(lib.StreamObject):
         if self.verbose >= logger.WARN:
             self.check_sanity()
         self.dump_flags()
+        kbch.COMPUTE32 = bool(self.compute32)
         if self.occupation != 'aufbau':
             raise NotImplementedError("only occupation='aufbau' for periodic systems")
         mo_energy, mo_coeff, nocc = mpi.bcast(self._init_orbitals())
